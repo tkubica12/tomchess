@@ -48,7 +48,9 @@ Při dalším nasazení `runtime.bicep` předejte také `apiDomain`, aktuální 
 
 Nastavte proměnné GitHub Actions `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, `AZURE_RESOURCE_GROUP`, `AZURE_DEPLOY_CLIENT_ID` (výstup `deployClientId`, nikoli identita API), `AZURE_ACR_NAME` (výstup `registryName`), `GOOGLE_CLIENT_ID` a `API_BASE` (HTTPS origin API bez koncového lomítka). Nepřidávejte do GitHubu žádné přihlašovací údaje. Token pro SWA získá workflow při nasazení z Azure. Přihlášení přes OIDC je omezené na `main`.
 
-Workflow **Azure** ověřuje šablony v PR. Po změně aplikace na `main` nebo ručním spuštění nad `main` sestaví web a jeden image pro `tomchess-api-vnet` a `tomchess-worker-vnet`, ověří obě verze, nastavení škálování, `/healthz` na přímém i veřejném hostiteli a vydá `frontend/dist`. Pro návrat verze vraťte změnu aplikace přes PR a znovu nasaďte.
+Workflow **Azure** ověřuje šablony v PR. Automatické i ruční vydání čeká na úspěšný běh **CI** pro `push` do `main` se stejným SHA. Po neúspěchu nejdřív opravte nebo zopakujte odpovídající CI, pak spusťte vydání aktuálního `main`. Starší commit nelze vydat přes novější.
+
+Workflow sestaví web a jeden image pro `tomchess-api-vnet` a `tomchess-worker-vnet`. Před publikováním `frontend/dist` ověří obě verze, nastavení škálování, `/healthz` a připravenost enginů přes `/api/ready` na přímém i veřejném hostiteli. Pro návrat verze vraťte změnu aplikace přes PR a znovu nasaďte.
 
 ## Přechod na vlastní síť a ověření
 
