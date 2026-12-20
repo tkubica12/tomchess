@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { ApiError, api } from "../api/client";
-import type { GameState, GameSummary, SetupChoice } from "../api/types";
+import type { GameState, GameSummary, ProfileResponse, SetupChoice } from "../api/types";
 import { useApp } from "../app/context";
 import { Tempo } from "../app/Tempo";
 import { Board } from "../game/Board";
@@ -8,6 +8,7 @@ import { lastMoveKeys } from "../lib/chess";
 import { linkProps, navigate, paths } from "../lib/router";
 import { t } from "../i18n";
 import { GameRow } from "./GameRow";
+import { RatingTeaser } from "./RatingTeaser";
 
 export function defaultSetup(levelId: string | undefined): SetupChoice {
   return { mode: "rated", color: "white", levelId: levelId ?? "maia-800", timeControl: "10+5" };
@@ -32,11 +33,13 @@ export function HomeScreen() {
   const [active, setActive] = useState<GameState | null | undefined>(undefined);
   const [recent, setRecent] = useState<GameSummary[] | null>(null);
   const [starting, setStarting] = useState<"rated" | "training" | null>(null);
+  const [profile, setProfile] = useState<ProfileResponse | null>(null);
 
   useEffect(() => {
     let cancelled = false;
     api.activeGame().then((res) => !cancelled && setActive(res.game), () => !cancelled && setActive(null));
     api.games().then((res) => !cancelled && setRecent(res.games.slice(0, 6)), () => !cancelled && setRecent([]));
+    api.profile().then((res) => !cancelled && setProfile(res), () => undefined);
     return () => {
       cancelled = true;
     };
@@ -77,7 +80,7 @@ export function HomeScreen() {
         <div className="home__pull">
           {active ? (
             <a className="card pull pull--live" {...linkProps(paths.game(active.id))}>
-              <span className="card__tab">{active.mode === "rated" ? t("game.mode.rated") : t("game.mode.training")}</span>
+              <span className="card__tab">{t(`game.mode.${active.mode}`)}</span>
               <span className="pull__board">
                 <Board
                   mini
@@ -128,6 +131,7 @@ export function HomeScreen() {
               </div>
             </div>
           )}
+          {profile && profile.ratings.length > 0 && <RatingTeaser profile={profile} />}
         </div>
 
         <section className="home__recent drawer" aria-labelledby="recent-title">

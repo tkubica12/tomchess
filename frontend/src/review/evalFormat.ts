@@ -8,11 +8,20 @@ export function decimal(value: number, digits = 1): string {
   return value.toFixed(digits).replace(".", ",");
 }
 
-/** White's expected points (0–1) from the engine's win/draw/loss permille. Mates clamp to 0 or 1. */
+const WIN_K = 0.00368208;
+
+/**
+ * White's expected points (0–1) on the Lichess win% curve from centipawns, the same scale the server grades
+ * moves with. Mates count as 0 or 1; a finished game uses its result.
+ */
 export function expectedPoints(ev: Eval): number {
-  if (ev.mate !== null && ev.mate !== 0) return ev.mate > 0 ? 1 : 0;
-  const [w, d] = ev.wdl;
-  return Math.min(1, Math.max(0, (w + d / 2) / 1000));
+  if (ev.mate !== null) {
+    if (ev.mate !== 0) return ev.mate > 0 ? 1 : 0;
+    const [w, d] = ev.wdl;
+    return Math.min(1, Math.max(0, (w + d / 2) / 1000));
+  }
+  const cp = Math.max(-1000, Math.min(1000, ev.cp ?? 0));
+  return 1 / (1 + Math.exp(-WIN_K * cp));
 }
 
 /** Engine score from White's view: "+1,2", "−0,3", "0,0", "M3", "−M2"; a finished mate shows the result. */

@@ -1,5 +1,6 @@
 import type {
   AnalysisResponse,
+  AnalysisStatus,
   AppConfig,
   CoachAnswer,
   CoachReview,
@@ -8,10 +9,16 @@ import type {
   EvaluateResult,
   GameState,
   GameSummary,
+  ImportPreview,
+  ImportResult,
+  ImportStatus,
+  LiveComment,
   Me,
+  ProfileResponse,
   ReadyStatus,
   Settings,
   SetupChoice,
+  TimeClass,
   TryResult,
 } from "./types";
 
@@ -142,4 +149,18 @@ export const api = {
     request<CoachAnswer>(`/api/games/${encodeURIComponent(id)}/coach/ask`, { method: "POST", body }),
   retryReview: (id: string) =>
     request<CoachReview>(`/api/games/${encodeURIComponent(id)}/coach/review`, { method: "POST" }),
+
+  // Profile, import and live comments (stage 3).
+  profile: () => request<ProfileResponse>("/api/profile"),
+  imports: () => request<{ chesscom: ImportStatus | null }>("/api/imports"),
+  importPreview: (body: { source: "chesscom"; username?: string; months: number }) =>
+    request<ImportPreview>("/api/imports/preview", { method: "POST", body }),
+  importGames: (body: { source: "chesscom"; username?: string; months: number; timeClasses: TimeClass[]; analyse: number }) =>
+    request<ImportResult>("/api/imports", { method: "POST", body }),
+  analyse: (id: string) =>
+    request<{ status: AnalysisStatus }>(`/api/games/${encodeURIComponent(id)}/analyse`, { method: "POST" }),
+  liveComment: (id: string, ply: number, signal?: AbortSignal) =>
+    request<LiveComment>(`/api/games/${encodeURIComponent(id)}/coach/comment`, { method: "POST", body: { ply }, signal }),
+  setCoachComments: (id: string, enabled: boolean) =>
+    request<GameState>(`/api/games/${encodeURIComponent(id)}/coach`, { method: "POST", body: { enabled } }),
 };

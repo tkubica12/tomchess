@@ -1,0 +1,991 @@
+/* ===================================================================== profile */
+
+.profile__grid {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: var(--space-4) var(--space-6);
+  align-items: start;
+}
+
+.profile__grid--empty {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.profile__col {
+  display: grid;
+  gap: var(--space-4);
+  align-content: start;
+}
+
+.profile__card {
+  margin-top: 1.5rem;
+}
+
+.pf-caption {
+  margin: 0 0 var(--space-2);
+  padding: 0;
+  font-family: var(--font-display);
+  font-weight: 760;
+  font-stretch: 86%;
+  font-size: var(--step--1);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--card-ink-2);
+}
+
+.pf-note {
+  color: var(--card-ink-2);
+  font-size: var(--step--1);
+  line-height: 1.5;
+  max-width: 52ch;
+}
+
+/* ---------------------------------------------------------------- charts */
+
+.spark {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.spark__line {
+  fill: none;
+  stroke: var(--card-ink);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.spark__dot {
+  fill: var(--card-ink-2);
+}
+
+.spark__end {
+  fill: var(--card-head);
+  stroke: var(--card);
+  stroke-width: 2;
+}
+
+.spark .is-win {
+  fill: var(--stamp-win);
+}
+
+.spark .is-loss {
+  fill: var(--stamp-loss);
+}
+
+.spark .is-draw {
+  fill: var(--stamp-draw);
+}
+
+.spark .is-tom {
+  fill: var(--card-ink);
+}
+
+.spark .is-com {
+  fill: #1b6f80;
+}
+
+.share {
+  display: block;
+  height: 0.4rem;
+  border-radius: 999px;
+  background: var(--card-rule);
+  overflow: hidden;
+}
+
+.share__fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--card-ink-2);
+}
+
+.share--bad .share__fill {
+  background: var(--cls-mistake);
+}
+
+.share--thin {
+  background: repeating-linear-gradient(135deg, var(--card-rule) 0 4px, transparent 4px 8px);
+}
+
+/* ---------------------------------------------------------------- rating */
+
+.pf-rating__tc {
+  font-family: var(--font-display);
+  font-weight: 760;
+  font-stretch: 86%;
+  color: var(--card-ink-2);
+}
+
+.pf-rating__body {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.pf-rating__figure {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+}
+
+.pf-rating__number {
+  font-family: var(--font-display);
+  font-weight: 840;
+  font-stretch: 78%;
+  font-size: var(--step-5);
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+
+.pf-rating__rd {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-stretch: 86%;
+  font-size: var(--step-1);
+  color: var(--card-ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.pf-rating__stamp {
+  align-self: center;
+  margin-left: var(--space-2);
+}
+
+.pf-rating__games {
+  color: var(--card-ink-2);
+}
+
+.pf-rating__spark {
+  margin-block: var(--space-2);
+}
+
+.pf-rating__more {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-5);
+  margin: var(--space-2) 0 0;
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--card-rule);
+}
+
+.pf-rating__more div {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+
+.pf-rating__more dt {
+  font-size: var(--step--1);
+  color: var(--card-ink-2);
+}
+
+.pf-rating__more dd {
+  margin: 0;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.pf-rating__more-rd {
+  font-weight: 400;
+  color: var(--card-ink-2);
+  font-size: var(--step--1);
+}
+
+.pf-rating__ext {
+  flex-basis: 100%;
+}
+
+.pf-rating__ext dd {
+  font-weight: 400;
+}
+
+/* ---------------------------------------------------------------- weaknesses */
+
+/* Written on the ruling: every weakness takes three ruled lines. */
+.pf-weak__list {
+  list-style: none;
+  margin: 0;
+  padding: 0 var(--space-4) 1.75rem;
+}
+
+.pf-weak__item {
+  display: grid;
+  grid-template-rows: repeat(3, 1.75rem);
+}
+
+.pf-weak__top,
+.pf-weak__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.pf-weak__top {
+  align-items: flex-end;
+}
+
+.pf-weak__label {
+  min-width: 0;
+  font-weight: 700;
+  line-height: 1.4;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pf-weak__pct {
+  flex: none;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-stretch: 86%;
+  font-size: var(--step-1);
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+}
+
+.pf-weak__item .share {
+  align-self: center;
+}
+
+.is-thin .pf-weak__pct {
+  font-family: var(--font-ui);
+  font-weight: 400;
+  font-stretch: 100%;
+  font-size: var(--step--1);
+  color: var(--card-ink-2);
+}
+
+.pf-weak__count {
+  font-size: var(--step--1);
+  color: var(--card-ink-2);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.pf-weak__examples {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.pf-weak__examples-label {
+  margin-right: var(--space-1);
+  font-size: var(--step--1);
+  color: var(--card-ink-2);
+}
+
+/* A small filed tab per example; its hit area grows to a full touch target. */
+.pf-chip {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  min-width: 2.25rem;
+  height: 1.5rem;
+  padding: 0 var(--space-2);
+  border-radius: 4px;
+  background: var(--tab-games);
+  color: var(--tab-games-ink);
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-stretch: 86%;
+  font-size: var(--step--1);
+  text-decoration: none;
+  transition: transform 140ms var(--ease-out), box-shadow 140ms var(--ease-out);
+}
+
+.pf-chip::before {
+  content: "";
+  position: absolute;
+  inset: -0.625rem -0.125rem;
+}
+
+.pf-chip:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 2px 0 var(--card-ink);
+}
+
+.pf-chip:focus-visible {
+  outline: 3px solid var(--card-ink);
+  outline-offset: 2px;
+}
+
+/* ---------------------------------------------------------------- phases + time */
+
+.pf-phases__body,
+.pf-trend__body {
+  display: grid;
+  gap: var(--space-5);
+}
+
+.pf-stats {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.pf-stat {
+  display: grid;
+  grid-template-columns: 7rem minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 1.75rem;
+}
+
+.pf-stat dt {
+  font-weight: 700;
+}
+
+.pf-stat dd {
+  display: grid;
+  grid-template-columns: 3.5rem minmax(0, 1fr) 5.5rem;
+  align-items: center;
+  gap: var(--space-3);
+  margin: 0;
+}
+
+.pf-stat__pct {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-stretch: 86%;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.pf-stat__count {
+  font-size: var(--step--1);
+  color: var(--card-ink-2);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.pf-stat.is-thin .pf-stat__pct {
+  grid-column: 1 / 3;
+  text-align: left;
+  font-family: var(--font-ui);
+  font-weight: 400;
+  font-stretch: 100%;
+  font-size: var(--step--1);
+  color: var(--card-ink-2);
+}
+
+.pf-stat.is-thin .share {
+  display: none;
+}
+
+.pf-stats + .pf-note {
+  margin-top: var(--space-3);
+}
+
+/* ---------------------------------------------------------------- trend */
+
+.pf-acc {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-6);
+  margin: 0 0 var(--space-3);
+}
+
+.pf-acc dt {
+  font-size: var(--step--1);
+  color: var(--card-ink-2);
+}
+
+.pf-acc dd {
+  margin: 0;
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  font-family: var(--font-display);
+  font-weight: 820;
+  font-stretch: 82%;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+
+.pf-acc__now dd {
+  font-size: var(--step-4);
+}
+
+.pf-acc__before dd {
+  font-size: var(--step-2);
+  color: var(--card-ink-2);
+}
+
+.pf-delta {
+  font-family: var(--font-ui);
+  font-weight: 700;
+  font-stretch: 100%;
+  font-size: var(--step--1);
+}
+
+.pf-delta.is-up,
+.pf-moves__item.is-fewer .pf-moves__arrow {
+  color: var(--stamp-win);
+}
+
+.pf-delta.is-down,
+.pf-moves__item.is-more .pf-moves__arrow {
+  color: var(--stamp-loss);
+}
+
+.pf-legend {
+  display: flex;
+  gap: var(--space-4);
+  margin-top: var(--space-2);
+  font-size: var(--step--1);
+  color: var(--card-ink-2);
+}
+
+.pf-legend__item::before {
+  content: "";
+  display: inline-block;
+  width: 0.55rem;
+  height: 0.55rem;
+  margin-right: var(--space-2);
+  border-radius: 50%;
+  background: var(--card-ink);
+}
+
+.pf-legend__item.is-com::before {
+  background: #1b6f80;
+}
+
+.pf-moves {
+  list-style: none;
+  margin: 0 0 var(--space-2);
+  padding: 0;
+}
+
+.pf-moves__item {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--card-rule);
+}
+
+.pf-moves__label {
+  min-width: 0;
+}
+
+.pf-moves__value {
+  flex: none;
+  font-size: var(--step--1);
+  color: var(--card-ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.pf-moves__arrow {
+  display: inline-block;
+  width: 1.1em;
+  font-weight: 800;
+  font-size: var(--step-0);
+  color: var(--card-ink-2);
+}
+
+/* ---------------------------------------------------------------- openings */
+
+.pf-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.pf-table th,
+.pf-table td {
+  padding: var(--space-2) var(--space-4);
+  text-align: left;
+  vertical-align: baseline;
+}
+
+.pf-table .num {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.pf-table thead th {
+  padding-block: var(--space-3) var(--space-2);
+  font-family: var(--font-display);
+  font-weight: 760;
+  font-stretch: 86%;
+  font-size: var(--step--1);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--card-ink-2);
+}
+
+.pf-table tbody tr {
+  border-top: 1px solid var(--card-rule);
+}
+
+.pf-table tbody tr:last-child th,
+.pf-table tbody tr:last-child td {
+  padding-bottom: var(--space-4);
+}
+
+.pf-table tbody th {
+  font-weight: 400;
+}
+
+.pf-table__name {
+  display: block;
+  font-weight: 700;
+}
+
+.pf-table__sub {
+  display: block;
+  font-size: var(--step--1);
+  color: var(--card-ink-2);
+}
+
+.pf-piece {
+  display: inline-block;
+  width: 0.7rem;
+  height: 0.7rem;
+  margin-right: var(--space-2);
+  border: 1.5px solid var(--card-ink);
+  border-radius: 50%;
+  vertical-align: -1px;
+}
+
+.pf-piece--white {
+  background: var(--card-raised);
+}
+
+.pf-piece--black {
+  background: var(--card-ink);
+}
+
+/* ---------------------------------------------------------------- import */
+
+.pf-import__body {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.pf-import__status {
+  color: var(--card-ink-2);
+}
+
+.pf-import__inline {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.pf-import__inline .input {
+  flex: 1;
+  min-width: 0;
+}
+
+.pf-import__account {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  font-weight: 700;
+}
+
+.pf-import__change {
+  padding-inline: var(--space-4);
+}
+
+.pf-import__months,
+.pf-preview__tc {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.pf-import__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.pf-preview {
+  display: grid;
+  gap: var(--space-3);
+  padding-top: var(--space-4);
+  border-top: 2px dashed var(--card-rule);
+}
+
+.pf-preview__period {
+  color: var(--card-ink-2);
+  font-size: var(--step--1);
+}
+
+.pf-preview__found {
+  font-family: var(--font-display);
+  font-weight: 760;
+  font-stretch: 88%;
+  font-size: var(--step-1);
+}
+
+.pf-preview .choice__hint {
+  font-variant-numeric: tabular-nums;
+}
+
+.pf-done {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-3) var(--space-4);
+  padding-top: var(--space-4);
+  border-top: 2px dashed var(--card-rule);
+}
+
+.pf-done__stamp {
+  font-size: var(--step-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.pf-done .btn {
+  grid-column: 1 / -1;
+  justify-self: start;
+}
+
+/* ---------------------------------------------------------------- empty */
+
+.pf-empty__body {
+  display: grid;
+  gap: var(--space-4);
+  justify-items: start;
+}
+
+.pf-empty__body p {
+  max-width: 48ch;
+}
+
+/* ===================================================================== home teaser */
+
+.teaser {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) 7.5rem;
+  align-items: center;
+  gap: var(--space-4);
+  margin-top: var(--space-6);
+  padding: var(--space-4) var(--space-5);
+  color: var(--card-ink);
+  text-decoration: none;
+  transition: transform var(--pull) var(--ease-out);
+}
+
+.teaser:hover {
+  transform: translateY(-3px);
+}
+
+.teaser__figure {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+
+.teaser__number {
+  font-family: var(--font-display);
+  font-weight: 840;
+  font-stretch: 78%;
+  font-size: var(--step-4);
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.teaser__rd {
+  color: var(--card-ink-2);
+  font-size: var(--step--1);
+  font-variant-numeric: tabular-nums;
+}
+
+.teaser__text {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.teaser__meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+  color: var(--card-ink-2);
+  font-size: var(--step--1);
+}
+
+.teaser__stamp {
+  font-size: 0.6875rem;
+}
+
+.teaser__weak {
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.teaser__weak-label {
+  font-weight: 400;
+  color: var(--card-ink-2);
+}
+
+/* ===================================================================== games list: imported rows */
+
+.rowslot {
+  position: relative;
+}
+
+.rowslot--action .row {
+  padding-right: 8.5rem;
+}
+
+.rowslot__action {
+  position: absolute;
+  top: 50%;
+  right: var(--space-3);
+  transform: translateY(-50%);
+}
+
+.rows .rowslot__action.btn--quiet {
+  min-height: 2.5rem;
+  padding-inline: var(--space-4);
+  background: var(--card-raised);
+  color: var(--card-ink);
+  border-color: var(--card-rule);
+}
+
+.rows .rowslot__action.btn--quiet:hover:not(:disabled) {
+  background: #fff;
+  border-color: var(--card-ink-2);
+}
+
+.rowslot__action.btn:active:not(:disabled) {
+  transform: translateY(calc(-50% + 1px));
+}
+
+.rowslot__note {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--card-ink-2);
+  font-size: var(--step--1);
+  white-space: nowrap;
+}
+
+.row__source {
+  display: inline-block;
+  padding: 0 0.4rem;
+  border-radius: 3px;
+  background: #1b6f80;
+  color: #fff;
+  font-family: var(--font-display);
+  font-weight: 760;
+  font-stretch: 86%;
+  line-height: 1.35;
+}
+
+/* The home drawer is too narrow for the action; the games page and the review offer it. */
+.home__recent .rowslot--action .row {
+  padding-right: var(--space-4);
+}
+
+.home__recent .rowslot__action {
+  display: none;
+}
+
+/* ===================================================================== live coach (game sidebar) */
+
+.live {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  max-height: 46%;
+}
+
+.live__head {
+  padding-right: var(--space-3);
+}
+
+.live__switch {
+  font-size: var(--step--1);
+  color: var(--card-ink-2);
+}
+
+/* The comments are written on the ruling, one line per 1.75rem. */
+.live__body {
+  display: grid;
+  align-content: start;
+  padding: 0 var(--space-4) 1.75rem;
+  overflow-y: auto;
+  min-height: 0;
+}
+
+.live__thinking,
+.live__hint,
+.live__error {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  line-height: 1.75rem;
+  font-size: var(--step--1);
+  color: var(--card-ink-2);
+}
+
+.live__thinking .dots {
+  color: var(--cls-brilliant, var(--card-ink-2));
+}
+
+.live__error {
+  color: #9f2417;
+}
+
+.live__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.live__item {
+  display: grid;
+}
+
+.live__move {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-family: var(--font-display);
+  font-weight: 780;
+  font-stretch: 88%;
+  line-height: 1.75rem;
+}
+
+.live__item.is-old {
+  color: var(--card-ink-2);
+}
+
+.live__item.is-old .prose p {
+  font-size: var(--step--1);
+}
+
+.live__thinking .live__move {
+  color: var(--card-ink);
+  font-size: var(--step-0);
+}
+
+@media (max-width: 1000px) {
+  .profile__grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .profile__col {
+    display: contents;
+  }
+
+  .pf-rating {
+    order: 1;
+  }
+
+  .pf-weak {
+    order: 2;
+  }
+
+  .pf-phases {
+    order: 3;
+  }
+
+  .pf-trend {
+    order: 4;
+  }
+
+  .pf-open {
+    order: 5;
+  }
+
+  .pf-import {
+    order: 6;
+  }
+}
+
+@media (max-width: 900px) {
+  .live {
+    max-height: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .profile__grid--empty {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .pf-stat {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+
+  .pf-stat dd {
+    grid-template-columns: 3.5rem minmax(0, 1fr) 4.5rem;
+  }
+
+  .pf-weak__examples-label {
+    display: none;
+  }
+
+  .pf-table th,
+  .pf-table td {
+    padding-inline: var(--space-3);
+  }
+
+  .pf-table th:first-child {
+    padding-right: var(--space-1);
+  }
+
+  .teaser {
+    grid-template-columns: auto minmax(0, 1fr);
+    padding-inline: var(--space-4);
+  }
+
+  .teaser__spark {
+    display: none;
+  }
+
+  /* The date has its own line here; the action shares it, bottom right. */
+  .rowslot--action .row {
+    padding-right: var(--space-4);
+  }
+
+  .rowslot__action {
+    top: auto;
+    bottom: var(--space-2);
+    transform: none;
+  }
+
+  .rowslot__action.btn:active:not(:disabled) {
+    transform: translateY(1px);
+  }
+
+  .pf-table__name {
+    font-size: var(--step--1);
+    hyphens: auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .teaser,
+  .pf-chip {
+    transition: none;
+  }
+
+  .teaser:hover,
+  .pf-chip:hover {
+    transform: none;
+  }
+}
+
+/* review: imported game not analysed yet */
+.rv-status__actions {
+  padding: 0 var(--space-4) var(--space-4);
+}
+

@@ -5,7 +5,8 @@ export type Route =
   | { name: "setup"; mode?: "rated" | "training" }
   | { name: "games" }
   | { name: "game"; id: string }
-  | { name: "review"; id: string }
+  | { name: "review"; id: string; ply?: number }
+  | { name: "profile" }
   | { name: "settings" }
   | { name: "about" }
   | { name: "notFound" };
@@ -21,7 +22,12 @@ export function parseRoute(pathname: string, search = ""): Route {
   const game = /^\/partie\/([A-Za-z0-9_-]{4,64})$/.exec(path);
   if (game) return { name: "game", id: game[1] };
   const review = /^\/partie\/([A-Za-z0-9_-]{4,64})\/rozbor$/.exec(path);
-  if (review) return { name: "review", id: review[1] };
+  if (review) {
+    const tah = new URLSearchParams(search).get("tah");
+    const ply = tah !== null && /^\d{1,4}$/.test(tah) ? Number(tah) : undefined;
+    return ply === undefined ? { name: "review", id: review[1] } : { name: "review", id: review[1], ply };
+  }
+  if (path === "/profil") return { name: "profile" };
   if (path === "/nastaveni") return { name: "settings" };
   if (path === "/o-aplikaci") return { name: "about" };
   return { name: "notFound" };
@@ -32,7 +38,8 @@ export const paths = {
   setup: (mode?: "rated" | "training") => (mode ? `/nova?druh=${mode === "training" ? "trenink" : "ostra"}` : "/nova"),
   games: () => "/partie",
   game: (id: string) => `/partie/${id}`,
-  review: (id: string) => `/partie/${id}/rozbor`,
+  review: (id: string, ply?: number) => (ply === undefined ? `/partie/${id}/rozbor` : `/partie/${id}/rozbor?tah=${ply}`),
+  profile: () => "/profil",
   settings: () => "/nastaveni",
   about: () => "/o-aplikaci",
 };

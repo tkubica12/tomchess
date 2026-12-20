@@ -25,8 +25,10 @@ describe("formatEval", () => {
 });
 
 describe("expectedPoints", () => {
-  it("counts a draw as half a point", () => {
-    expect(expectedPoints(ev(0, null, [600, 300, 100]))).toBeCloseTo(0.75);
+  it("follows the Lichess win curve from centipawns, not the steeper engine WDL", () => {
+    expect(expectedPoints(ev(0, null, [600, 300, 100]))).toBeCloseTo(0.5);
+    expect(expectedPoints(ev(100, null, [400, 590, 10]))).toBeCloseTo(0.591, 3);
+    expect(expectedPoints(ev(-5000, null, [0, 0, 1000]))).toBeCloseTo(0.0246, 3);
   });
 
   it("clamps mates to a decided result", () => {

@@ -15,7 +15,9 @@ import time
 import chess
 
 from ..analysis.classify import BAD, BEST_EPS, BLUNDER, EXCELLENT, INACCURACY, MISTAKE, ep, other, variant
+from ..analysis import motifs
 from ..analysis.evaluate import ANALYSIS_VERSION, line_dict
+from ..games.rules import build_board
 from . import notation
 from .validate import Facts, check
 
@@ -62,6 +64,10 @@ MORE_TASK = ("Vysvětli tento tah podrobněji v 5–8 větách: myšlenku nebo h
              "a jedno pravidlo pro příště.")
 ASK_TASK = ("Odpověz na otázku hráče ve 2–4 větách. Pokud se ptá na konkrétní tah, fakta obsahují jeho propočet "
             "enginem: řekni, jak dobrý je ve srovnání s nejlepším tahem a proč, podle ověřené varianty.")
+COMMENT_TASK = ("Okomentuj hráčův právě zahraný tah v tréninkové partii jednou až dvěma krátkými větami "
+                "(nejvýš 30 slov). Řekni, co tah udělal; u chyby proč a co bylo lepší, u dobrého tahu ho pochval. "
+                "Nepiš procenta ani jiná čísla kromě čísla tahu. Varianty mají čísla tahů; tah s třemi tečkami "
+                "hraje černý, nepřipisuj tahy soupeře hráči.")
 REVIEW_TASK = ("Napiš krátké shrnutí partie (2–3 věty) a ke každému klíčovému momentu 2–3 věty výkladu. "
                "Odpověz pouze jako JSON ve tvaru {\"summary\": \"...\", \"moments\": {\"<ply>\": \"...\"}} "
                "s klíči ply z faktů.")
@@ -90,6 +96,16 @@ def _move_label(board: chess.Board, san_cz: str) -> str:
     return f"{board.fullmove_number}. {san_cz}" if board.turn == chess.WHITE else f"{board.fullmove_number}… {san_cz}"
 
 
+def _numbered(board: chess.Board, cz: list[str]) -> str:
+    """``4. Jg5 4… d5 5. exd5``: move numbers make clear which side plays which move."""
+    out = []
+    for i, san in enumerate(cz):
+        white = (board.turn == chess.WHITE) == (i % 2 == 0)
+        number = board.fullmove_number + (i + (0 if board.turn == chess.WHITE else 1)) // 2
+        out.append(f"{number}. {san}" if white else f"{number}… {san}")
+    return " ".join(out)
+
+
 def _variant_facts(var: dict | None, facts: Facts) -> dict | None:
     if not var or not var.get("moves"):
         return None
@@ -109,7 +125,7 @@ def move_facts(analysis: dict, game: dict, ply: int) -> tuple[dict, Facts, list[
         "pozice": {"naTahu": COLOR_CZ[pos["turn"]], "hráčHraje": "bílými" if human == "white" else "černými",
                    "fen": pos["fen"]},
     }
-    numbers = [_pct(ep(pos["eval"]["wdl"], human))]
+    numbers = [_pct(ep(pos["eval"], human))]
     data["pozice"]["vyhlídkyHráče%"] = numbers[0]
     if pos["eval"].get("mate"):
         facts.mate = True
@@ -122,7 +138,7 @@ def move_facts(analysis: dict, game: dict, ply: int) -> tuple[dict, Facts, list[
         numbers += [before, after]
         data["zahranýTah"] = {
             "tah": _move_label(board, san_cz),
-            "kdo": "hráč" if a["by"] == "human" else "soupeř (bot)",
+            "kdo": "hráč" if a["by"] == "human" else ("soupeř" if game.get("mode") == "imported" else "soupeř (bot)"),
             "známka": CLASS_CZ[a["cls"]],
             "důvody": [REASON_CZ[r] for r in a["reasons"] if r in REASON_CZ],
             "vyhlídkyTáhnoucíhoPřed%": before,
@@ -148,7 +164,7 @@ def move_facts(analysis: dict, game: dict, ply: int) -> tuple[dict, Facts, list[
         facts.add_line(cz)
         if line.get("mate"):
             facts.mate = True
-        others.append({"tahy": cz, "vyhlídkyTáhnoucího%": _pct(ep(line["wdl"], pos["turn"]))})
+        others.append({"tahy": cz, "vyhlídkyTáhnoucího%": _pct(ep(line, pos["turn"]))})
         numbers.append(others[-1]["vyhlídkyTáhnoucího%"])
     if others:
         data["nejlepšíVariantyEnginu"] = others
@@ -362,7 +378,7 @@ class Coach:
         best = line_dict(board, top[0])
         best_cz = notation.czech_line(board, best["pv"][:8])
         facts.add_line(best_cz)
-        best_ep = ep(best["wdl"], mover)
+        best_ep = ep(best, mover)
         if best.get("mate"):
             facts.mate = True
         fen = board.fen()
@@ -390,7 +406,7 @@ class Coach:
             elif line is not None:
                 asked_cz = notation.czech_line(board, line["pv"][:8])
                 facts.add_line(asked_cz)
-                asked_ep = ep(line["wdl"], mover)
+                asked_ep = ep(line, mover)
                 loss = max(0.0, best_ep - asked_ep)
                 verdict = ("stejně dobrý jako nejlepší" if loss <= BEST_EPS or line["uci"] == best["uci"] else
                            "výborný" if loss < EXCELLENT else "dobrý" if loss < INACCURACY else
@@ -418,3 +434,79 @@ class Coach:
                     f"Engine tu doporučuje {best_cz[0]}.") if best_cz else "Na tohle ti neumím spolehlivě odpovědět."
         return {"question": question, "ply": ply, "moves": branch, "checked": checked,
                 "answer": {"text": text, "variants": _referenced(text, variants, True), "tier": "main"}}
+
+    # ----------------------------------------------------------- live comments
+
+    async def comment(self, user_id: str, game: dict, ply: int) -> dict:
+        """Short comment on the human move ``ply`` of an active training game (LLM-8, fast tier).
+
+        The move never waits for it: the client asks after the move was accepted and drops stale answers.
+        """
+        if not self.enabled:
+            raise CoachError(503, "coach_unavailable")
+        if game.get("mode") != "training":
+            raise CoachError(409, "not_training")
+        if game.get("status") != "active":
+            raise CoachError(409, "game_not_active")
+        if not game.get("coachComments"):
+            raise CoachError(409, "coach_comments_off")
+        moves = game["moves"]
+        if not 0 <= ply < len(moves) or moves[ply]["by"] != "human":
+            raise CoachError(422, "invalid_ply")
+        played = moves[ply]
+        item_id = f"comments:{game['gameId']}"
+        found = await self.repo.get(user_id, item_id)
+        cache, etag = found if found else ({"id": item_id, "type": "comments", "userId": user_id,
+                                            "gameId": game["gameId"], "items": {}, "ttl": 14 * 24 * 3600}, None)
+        hit = cache["items"].get(str(ply))
+        if hit and hit.get("uci") == played["uci"]:
+            return hit["result"]
+
+        board = build_board(game.get("initialFen"),
+                            list(game.get("setupMoves") or []) + [m["uci"] for m in moves[:ply]])
+        move = chess.Move.from_uci(played["uci"])
+        mover = "white" if board.turn == chess.WHITE else "black"
+        lines = [line_dict(board, ln) for ln in await self.engines.quick_eval(board, multipv=2, time_s=0.3) if ln.pv]
+        best = lines[0] if lines else None
+        same = next((ln for ln in lines if ln["uci"] == played["uci"]), None)
+        if same is None:
+            own = await self.engines.quick_eval(board, multipv=1, time_s=0.2, root_moves=[move])
+            same = line_dict(board, own[0]) if own and own[0].pv else None
+        cls = None
+        facts = Facts()
+        label = _move_label(board, notation.to_czech(played["san"]))
+        facts.moves.add(notation.bare(notation.to_czech(played["san"])))
+        data: dict = {"zahranýTah": {"tah": label, "hráčHraje": "bílými" if mover == "white" else "černými"}}
+        if best is not None and same is not None:
+            loss = max(0.0, ep(best, mover) - ep(same, mover))
+            cls = ("best" if loss <= BEST_EPS or same["uci"] == best["uci"] else "excellent" if loss < EXCELLENT
+                   else "good" if loss < INACCURACY else "inaccuracy" if loss < MISTAKE
+                   else "mistake" if loss < BLUNDER else "blunder")
+            data["zahranýTah"]["známka"] = CLASS_CZ[cls]
+            reply = notation.czech_line(board, same["pv"][:3])
+            facts.add_line(reply)
+            if len(reply) > 1:
+                data["zahranýTah"]["pravděpodobnéPokračování"] = _numbered(board, reply)
+            if cls in BAD and best["uci"] != same["uci"]:
+                better = notation.czech_line(board, best["pv"][:3])
+                facts.add_line(better)
+                data["lepšíTah"] = _numbered(board, better[:1])
+                data["lepšíPokračování"] = _numbered(board, better)
+            if best.get("mate") or same.get("mate"):
+                facts.mate = True
+            after = board.copy(stack=False)
+            after.push(move)
+            loose = [chess.square_name(sq) for sq in motifs.hanging(after, board.turn)]
+            if loose:
+                data["nekrytéFiguryPoTahu"] = loose
+        await self._spend(user_id)
+        tier = "fast"
+        raw = await self._complete(COMMENT_TASK, data, tier, max_tokens=300)
+        text = check(raw, facts).text
+        if not text:
+            text = f"Tah {label}: {data['zahranýTah'].get('známka', 'zahráno')}."
+        result = {"ply": ply, "uci": played["uci"], "san": played["san"], "cls": cls, "text": text,
+                  "tier": "fast" if self.settings.azure_openai_fast_deployment else "main"}
+        cache["items"][str(ply)] = {"uci": played["uci"], "result": result}
+        await self._store(cache, etag)
+        return result

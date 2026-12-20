@@ -178,7 +178,7 @@ def register_review(app: FastAPI, repo, engines, games: GameService, coach: Coac
             if not found or not found[0].pv:
                 raise GameError(503, "engines_not_ready")
             line = line_dict(board, found[0])
-        loss = max(0.0, ep(pos["eval"]["wdl"], mover) - ep(line["wdl"], mover))
+        loss = max(0.0, ep(pos["eval"], mover) - ep(line, mover))
         cls = _verdict(loss, line["uci"] == best["uci"])
         return {"accepted": loss < INACCURACY, "cls": cls, "loss": round(loss, 4), "san": board.san(move),
                 "best": {"uci": best["uci"], "san": best["san"]},

@@ -66,7 +66,7 @@ def make_settings(**overrides) -> Settings:
 
 
 class Harness:
-    def __init__(self, settings=None, repo=None, llm=None):
+    def __init__(self, settings=None, repo=None, llm=None, chesscom=None):
         self.tokens = TokenFactory()
         self.clock = Clock()
         self.repo = repo or MemoryRepository()
@@ -79,7 +79,8 @@ class Harness:
             return None
 
         self.app = create_app(self.settings, repo=self.repo, engines=self.engines, queue=self.queue, llm=llm,
-                              google_keys=self.tokens.keys(), now=self.clock, sleep=no_sleep)
+                              google_keys=self.tokens.keys(), now=self.clock, sleep=no_sleep,
+                              chesscom=chesscom)
         self.client = TestClient(self.app, base_url="https://localhost:8000")
         self.client.__enter__()
         self.csrf = None

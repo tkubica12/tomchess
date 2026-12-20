@@ -19,6 +19,7 @@ from .coach.service import Coach
 from .config import Settings
 from .engines.core import EngineManager
 from .games.service import game_item_id
+from .learning.stats import game_stat
 from .storage import Conflict, NotFound
 
 log = logging.getLogger("tomchess.worker")
@@ -75,7 +76,12 @@ class AnalysisWorker:
         await self._set_game_analysis(user_id, game_id, {"status": "running", "startedAt": started})
         if not await self.engines.ensure_ready(timeout=180):
             raise RuntimeError("engines not ready")
-        human_elo = int(game.get("opponent", {}).get("oppoElo", 800))
+        if game.get("mode") == "imported":
+            # The player's own chess.com rating picks the Maia level for "common human move" hints.
+            own = (game.get("external") or {}).get("rating") or 800
+            human_elo = int(min(1800, max(400, round(own / 100) * 100)))
+        else:
+            human_elo = int(game.get("opponent", {}).get("oppoElo", 800))
         positions = await evaluate_positions(
             self.engines, game, depth=self.settings.analysis_depth, max_time_s=self.settings.analysis_max_time_s,
             human_elo=human_elo)
@@ -99,6 +105,7 @@ class AnalysisWorker:
             "completedAt": completed,
         }
         await self.repo.upsert(analysis)
+        await self.repo.upsert(game_stat(game, analysis))
         await self._set_game_analysis(user_id, game_id, {
             "status": "done", "version": ANALYSIS_VERSION, "completedAt": completed})
         log.info("analysed game with %d plies in %.1f s", len(positions) - 1, (completed - started) / 1000)

@@ -10,6 +10,7 @@ import { AboutScreen } from "../screens/AboutScreen";
 import { GamesScreen } from "../screens/GamesScreen";
 import { HomeScreen } from "../screens/HomeScreen";
 import { LoginScreen } from "../screens/LoginScreen";
+import { ProfileScreen } from "../screens/ProfileScreen";
 import { SettingsScreen } from "../screens/SettingsScreen";
 import { SetupScreen } from "../screens/SetupScreen";
 import { WakeCard } from "../screens/WakeCard";
@@ -218,6 +219,11 @@ function Rail({ route }: { route: Route }) {
             {t("nav.games")}
           </a>
         </li>
+        <li>
+          <a className="tab tab--profile" aria-current={current(["profile"])} {...linkProps(paths.profile())}>
+            {t("nav.profile")}
+          </a>
+        </li>
       </ul>
       <span className="rail__spacer" />
       <a className="tab tab--settings" aria-current={current(["settings", "about"])} aria-label={t("nav.settings")} {...linkProps(paths.settings())}>
@@ -238,7 +244,9 @@ function Screen({ route }: { route: Route }) {
     case "game":
       return <GameScreen key={route.id} gameId={route.id} />;
     case "review":
-      return <ReviewScreen key={route.id} gameId={route.id} />;
+      return <ReviewScreen key={route.id} gameId={route.id} initialPly={route.ply} />;
+    case "profile":
+      return <ProfileScreen />;
     case "settings":
       return <SettingsScreen />;
     case "about":

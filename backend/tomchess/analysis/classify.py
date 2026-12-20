@@ -1,8 +1,10 @@
 """Move classes, accuracy, key moments and review branches computed from engine evaluations.
 
 All inputs are the per-position engine facts from :mod:`evaluate`; nothing here asks a language model.
-Expected points (EP) are read from Stockfish WDL for the side that moved: ``(win + draw / 2) / 1000``.
-Thresholds follow docs/requirements.md (inaccuracy 0.05, mistake 0.10, blunder 0.15).
+Expected points (EP) for the side that moved come from the engine score on the Lichess win% curve
+(a logistic of centipawns, mates count as 1 or 0). Stockfish WDL is shown to the player but is too steep near
+equality to grade beginners: +0.9 -> +0.25 would cost 0.20 EP there (a "blunder"), 0.065 here (inaccuracy).
+Thresholds follow docs/requirements.md (inaccuracy 0.05, mistake 0.10, blunder 0.15), i.e. Lichess' 0.1/0.2/0.3.
 """
 
 from __future__ import annotations
@@ -24,9 +26,25 @@ CLASSES = ("brilliant", "great", "best", "excellent", "good", "book", "inaccurac
 BAD = ("inaccuracy", "mistake", "blunder", "miss")
 
 
-def ep(wdl, color: str) -> float:
-    w, d, l = wdl
-    return (w + d / 2) / 1000 if color == "white" else (l + d / 2) / 1000
+WIN_K = 0.00368208
+CP_CLAMP = 1000
+
+
+def white_ep(score: dict) -> float:
+    """White's expected points from ``{cp, mate, wdl}``; a finished game (mate 0) uses its result."""
+    mate = score.get("mate")
+    if mate is not None:
+        if mate == 0:
+            w, d, _ = score["wdl"]
+            return (w + d / 2) / 1000
+        return 1.0 if mate > 0 else 0.0
+    cp = max(-CP_CLAMP, min(CP_CLAMP, score.get("cp") or 0))
+    return 1 / (1 + math.exp(-WIN_K * cp))
+
+
+def ep(score: dict, color: str) -> float:
+    white = white_ep(score)
+    return white if color == "white" else 1 - white
 
 
 def other(color: str) -> str:
@@ -81,6 +99,19 @@ def _played_line(positions: list[dict], ply: int) -> tuple[list[str], list[str]]
     return ucis, sans
 
 
+CHANCE_MATE_MAX = 3  # a forced mate counts as a real chance for the player only when it is short
+
+
+def phase_of(board: chess.Board, ply: int) -> str:
+    """Opening / middlegame / endgame by the number of minor and major pieces (Lichess divider idea)."""
+    pieces = sum(1 for p in board.piece_map().values() if p.piece_type not in (chess.PAWN, chess.KING))
+    if pieces <= 6:
+        return "endgame"
+    if ply < 20 and pieces > 10:
+        return "opening"
+    return "middlegame"
+
+
 def classify_move(positions: list[dict], ply: int, prev: dict | None, standard_start: bool) -> dict:
     before, after = positions[ply], positions[ply + 1]
     color = before["turn"]
@@ -92,12 +123,12 @@ def classify_move(positions: list[dict], ply: int, prev: dict | None, standard_s
     lines = before.get("lines") or []
     best = lines[0] if lines else None
 
-    ep_before = ep(before["eval"]["wdl"], color)
+    ep_before = ep(before["eval"], color)
     same = next((line for line in lines if line["uci"] == played["uci"]), None)
     if after["eval"].get("mate") == 0 or same is None:
-        ep_after = ep(after["eval"]["wdl"], color)
+        ep_after = ep(after["eval"], color)
     else:
-        ep_after = ep(same["wdl"], color)
+        ep_after = ep(same, color)
     loss = round(max(0.0, ep_before - ep_after), 4)
     forced = board.legal_moves.count() == 1
     is_best = best is not None and (best["uci"] == played["uci"] or loss <= BEST_EPS)
@@ -153,10 +184,10 @@ def classify_move(positions: list[dict], ply: int, prev: dict | None, standard_s
             reasons.append("missed_win")
     else:
         sacrifice = played_change <= -2 and ep_after >= 0.45 and ep_before < 0.97 and loss <= EXCELLENT
-        second_gap = ep(lines[0]["wdl"], color) - ep(lines[1]["wdl"], color) if len(lines) >= 2 else 0.0
+        second_gap = ep(lines[0], color) - ep(lines[1], color) if len(lines) >= 2 else 0.0
         recapture = prev is not None and prev.get("captureSquare") == move.to_square and board.is_capture(move)
         only_move = is_best and second_gap >= ONLY_MOVE_GAP and not recapture and not (
-            ep_before > 0.9 and ep(lines[1]["wdl"], color) > 0.75)
+            ep_before > 0.9 and ep(lines[1], color) > 0.75)
         if sacrifice:
             cls = "brilliant"
             reasons.append("sacrifice")
@@ -170,6 +201,17 @@ def classify_move(positions: list[dict], ply: int, prev: dict | None, standard_s
             cls = "excellent"
         else:
             cls = "good"
+
+    # Real opportunities in this position (what the best move achieves), used for the player's profile.
+    chances: list[str] = []
+    best_recaptures = (best is not None and prev is not None and prev.get("captureSquare") is not None
+                       and chess.Move.from_uci(best["uci"]).to_square == prev["captureSquare"])
+    if best_mate and best_mate <= CHANCE_MATE_MAX:
+        chances.append("mate")
+    if best is not None and best_change >= 2 and not best_recaptures:
+        chances.append("material")
+        if best["pv"] and motifs.forks(board, chess.Move.from_uci(best["pv"][0])):
+            chances.append("fork")
 
     fen = before["fen"]
     mine_uci, mine_san = _played_line(positions, ply)
@@ -205,6 +247,8 @@ def classify_move(positions: list[dict], ply: int, prev: dict | None, standard_s
         "better": better,
         "human": human,
         "refutation": refutation,
+        "phase": phase_of(board, ply),
+        "chances": chances,
         "captureSquare": move.to_square if board.is_capture(move) else None,
         "materialChange": {"played": played_change, "best": best_change},
     }

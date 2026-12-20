@@ -175,6 +175,11 @@ button:disabled {
   --tab-color-ink: var(--tab-games-ink);
 }
 
+.tab--profile {
+  --tab-color: var(--tab-profile);
+  --tab-color-ink: var(--tab-profile-ink);
+}
+
 .tab--settings {
   --tab-color: var(--tab-profile);
   --tab-color-ink: var(--tab-profile-ink);
