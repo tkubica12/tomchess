@@ -7,7 +7,7 @@
 1. Ověřte kapacitu pro ACA i serverless Cosmos a oprávnění k přidělování rolí také u existujícího Foundry. Použijte skutečný prefix OIDC repozitáře (u nových repozitářů obsahuje neměnná ID).
 
 ```powershell
-$prefix = gh api repos/{owner}/{repo}/actions/oidc/customization/sub --jq .sub_claim_prefix
+$prefix = gh api 'repos/{owner}/{repo}/actions/oidc/customization/sub' --jq .sub_claim_prefix
 $base = az deployment group create --subscription $subscription -g $group -n foundation `
   --template-file .\infra\main.bicep --parameters "githubSubjectPrefix=$prefix" `
   "foundryGroup=$foundryGroup" "foundryAccount=$foundryAccount" `
@@ -16,7 +16,7 @@ $base = az deployment group create --subscription $subscription -g $group -n fou
 
 2. Do registru nahrajte image sestavený z adresáře `backend` s tagem commitu. Před prvním vydáním lze použít prázdný HTTP server na portu 8000 se stejnou cestou k image v ACR. Do fronty do té doby neposílejte zprávy.
 
-3. Nasaďte `infra/runtime.bicep` do stejné skupiny. Parametry `image`, `frontendOrigin`, `googleClientId`, `openAIEndpoint` jsou úplná adresa image, HTTPS origin webu bez koncového lomítka, veřejné ID OAuth a endpoint Azure OpenAI hlavního účtu. Modely musí být na účtu již nasazené. `allowedEmails`, `sessionSecret` a `chesscomLinks` předejte zabezpečenými parametry ARM (například odkazy na Key Vault ve vlastním souboru parametrů mimo repozitář). Použijte náhodný klíč alespoň 32 bajtů. Nevypisujte hodnoty do konzole ani do historie příkazů. Worker nemá přístup k proměnným přihlášení.
+3. Nasaďte `infra/runtime.bicep` do stejné skupiny. Parametry `image`, `frontendOrigin`, `publicApiUrl`, `googleClientId`, `openAIEndpoint` jsou úplná adresa image, HTTPS origin webu a API bez koncových lomítek, veřejné ID OAuth a endpoint Azure OpenAI hlavního účtu. `publicApiUrl` musí odpovídat `API_BASE`, aby se OAuth callback neodvozoval z interního požadavku za TLS terminací. Modely musí být na účtu již nasazené. `allowedEmails`, `sessionSecret` a `chesscomLinks` předejte zabezpečenými parametry ARM (například odkazy na Key Vault ve vlastním souboru parametrů mimo repozitář). Použijte náhodný klíč alespoň 32 bajtů. Nevypisujte hodnoty do konzole ani do historie příkazů. Worker nemá přístup k proměnným přihlášení.
 
 4. Před změnou DNS ověřte, že cílové záznamy nikomu jinému nepatří. Pro první vydání certifikátu ponechte `apiDomain` i `certificateId` prázdné.
 
