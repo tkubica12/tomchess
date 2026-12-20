@@ -58,7 +58,7 @@ flowchart LR
     JOB -.-> AI
 ```
 
-API i úloha rozboru přistupují k prostředkům Azure přes spravovanou identitu. Klient nečte databázi ani frontu a nevolá Foundry přímo. Diagram ukazuje cílové produkční prostředí podle šablon z `0b074d4`, které zatím nejsou v `main` ([stav v kapitole 5](#5-nasazení)): Cosmos DB a frontu obě úlohy dosáhnou jen přes privátní endpointy uvnitř virtuální sítě, z internetu je dostupné jen API na vstupu ACA (podrobnosti v [kapitole 5](#síť-a-přístup-k-datům)). Čárkovaně vedené Application Insights šablony nezakládají a aplikace do nich zatím nic neposílá.
+API i úloha rozboru přistupují k prostředkům Azure přes spravovanou identitu. Klient nečte databázi ani frontu a nevolá Foundry přímo. Diagram ukazuje produkční prostředí podle šablon v `infra/` ([kapitola 5](#5-nasazení)): Cosmos DB a frontu obě úlohy dosáhnou jen přes privátní endpointy uvnitř virtuální sítě, z internetu je dostupné jen API na vstupu ACA (podrobnosti v [kapitole 5](#síť-a-přístup-k-datům)). Čárkovaně vedené Application Insights šablony nezakládají a aplikace do nich zatím nic neposílá.
 
 ## 3. Komponenty
 
@@ -356,12 +356,7 @@ Body: krok 5 XP (`lessonStep:{lekce}:{krok}`), lekce 20 XP a zvládnutý reperto
 
 **Volba regionu:** pro ACA (API i Job), Cosmos DB, frontu a registr je zvolen společný region **Germany West Central**, protože každý tah čte a zapisuje stav partie. API i worker se napojí na stávající hlavní prostředek Azure AI Foundry bez ohledu na jeho region. Foundry se kvůli tomu nepřesouvá ani nenahrazuje. Static Web Apps obsah distribuuje globálně.
 
-**Cíl a stav této větve:** prostředky, síť a postup vydání v této kapitole popisují cílové produkční prostředí podle šablon a workflow z commitu `0b074d4` (relace Azure nasazení). Ten zatím není v `main`. Adresář `infra/` a `.github/workflows/deploy.yml` na této větvi i v `main` odpovídají předchozímu prostředí:
-
-- šablony nemají vlastní virtuální síť, privátní endpointy ani vypnutý veřejný přístup k Cosmos DB a frontě (klíče jsou vypnuté už tam),
-- workflow používá proměnné `ACR_NAME` a `AZURE_CLIENT_ID` a nečeká na `ci.yml`. Před nasazením webu ověří připravenou revizi API, `cooldownPeriod: 1200` a `GET /healthz`, ale ne připravenost enginů přes `GET /api/ready`.
-
-Popsaný stav platí až po začlenění `0b074d4` a nasazení šablon správcem. Že prostředí takto skutečně běží, ověří kontroly v [roadmapě](roadmap.md#f0-průzkumy-a-příprava). Názvy proměnných prostředí aplikace a schéma Cosmos DB jsou v obou verzích stejné.
+**Stav:** šablony v `infra/` a workflow `.github/workflows/deploy.yml` popsané v této kapitole jsou v `main` od #9 (původně commit `0b074d4` relace Azure nasazení). První vydání z `main` podle nového workflow 20. 12. 2026 prošlo. Šablony do Azure nasazuje správce. Že prostředí takto skutečně běží, ověřují kontroly v [roadmapě](roadmap.md#f0-průzkumy-a-příprava). Názvy proměnných prostředí aplikace a schéma Cosmos DB se proti předchozímu prostředí nezměnily.
 
 | Prostředek | Poznámka |
 |---|---|
@@ -375,7 +370,7 @@ Popsaný stav platí až po začlenění `0b074d4` a nasazení šablon správcem
 | Spravované síťové prostředky ACA | Nejsou v šablonách. Platforma je zakládá ve vlastní spravované skupině prostředků a nemají se měnit. Pro externí prostředí typu workload profiles ve vlastní síti se [podle dokumentace](https://learn.microsoft.com/azure/container-apps/custom-virtual-networks#managed-resources) účtuje jeden Standard Load Balancer a dvě statické veřejné IPv4 Standard (vstup a výstup). Podle ARM je ve spravované skupině vidět load balancer se dvěma pravidly a jedna příchozí statická IP. |
 | Hlavní prostředek Foundry s nasazením GPT-6.2 Sol | Existující sdílená služba, projekt potřebuje jen právo volat model |
 
-Application Insights a pracovní prostor Log Analytics jsou zatím jen plán ([kapitola 10](#10-pozorovatelnost)). Šablony z `0b074d4` je nezakládají a prostředí ACA v nich nemá nastavený cíl logů.
+Application Insights a pracovní prostor Log Analytics jsou zatím jen plán ([kapitola 10](#10-pozorovatelnost)). Šablony v `infra/` je nezakládají a prostředí ACA v nich nemá nastavený cíl logů.
 
 ### Síť a přístup k datům
 
@@ -389,10 +384,10 @@ Application Insights a pracovní prostor Log Analytics jsou zatím jen plán ([k
 ### Infrastruktura a vydání
 
 - **Infrastruktura jako kód:** Bicep definuje prostředky včetně sítě, databáze, kontejneru a oprávnění. Šablony nasazuje správce, ne CI: workflow nesmí měnit přiřazení rolí ani DNS a šablony jen překládá kvůli kontrole. Identifikátory prostředí se předávají mimo Git.
-- **Proměnné GitHub Actions:** jen proměnné repozitáře bez přihlašovacích údajů. Cílové workflow z `0b074d4` čte `AZURE_DEPLOY_CLIENT_ID` (nasazovací identita pro OIDC, odlišná od běhové identity aplikace), `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, `AZURE_RESOURCE_GROUP`, `AZURE_ACR_NAME`, `API_BASE` a `GOOGLE_CLIENT_ID`. Workflow na této větvi a v `main` místo prvního a pátého názvu zatím čte `AZURE_CLIENT_ID` a `ACR_NAME`. Federované přihlášení přes OIDC platí v obou verzích jen pro větev `main`.
+- **Proměnné GitHub Actions:** jen proměnné repozitáře bez přihlašovacích údajů. Workflow `deploy.yml` čte `AZURE_DEPLOY_CLIENT_ID` (nasazovací identita pro OIDC, odlišná od běhové identity aplikace), `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, `AZURE_RESOURCE_GROUP`, `AZURE_ACR_NAME`, `API_BASE` a `GOOGLE_CLIENT_ID`. Federované přihlášení přes OIDC platí jen pro větev `main`.
 - **Obraz:** návrh počítá s binárním Stockfishem a váhami Maia-3 přímo v obrazu. Studený start ověří [průzkum](roadmap.md#otevřené-otázky-a-průzkumy); alternativou k PyTorch je ONNX Runtime.
 
-**Cílový postup vydání** po pushi do `main` podle workflow z `0b074d4`:
+**Postup vydání** po pushi do `main` (`deploy.yml`):
 
 1. Workflow počká, až pro stejný commit (SHA) projde `ci.yml`. Jinak vydání skončí.
 2. Sestaví web s `VITE_API_BASE` a `VITE_GOOGLE_CLIENT_ID` z proměnných a obraz podle `backend/Dockerfile` s kontextem `backend/`, označený SHA commitu.
@@ -480,7 +475,7 @@ Při aktivní hře, rozboru, lekci nebo tréninku (`kind: training`) posílá kl
 ## 7. Bezpečnost a soukromí
 
 - **Oprávnění:** každý dotaz na partii, rozbor, profil nebo lekci ověří, že patří přihlášenému hráči (u hry s přáteli účastníkovi).
-- **Síť a data (cílové prostředí z `0b074d4`):** z internetu je dostupné jen API. Cosmos DB a fronta mají vypnutý veřejný přístup i klíče a obsluhují jen spravovanou identitu přes privátní endpoint ve virtuální síti ([kapitola 5](#síť-a-přístup-k-datům)).
+- **Síť a data:** z internetu je dostupné jen API. Cosmos DB a fronta mají vypnutý veřejný přístup i klíče a obsluhují jen spravovanou identitu přes privátní endpoint ve virtuální síti ([kapitola 5](#síť-a-přístup-k-datům)).
 - **Nasazení:** GitHub Actions nemá uložená tajemství Azure. Přihlašuje se přes OIDC jen z `main`, samostatnou nasazovací identitou bez práva měnit role nebo DNS.
 - **Vstupy:** tahy ve formátu UCI ověřuje python-chess. Klient nemůže zadat libovolný výpočet ani přímo ovládat enginy. Rozhraní pro jazykový model mají limity podle LLM-7.
 - **Hlavičky webu:** Content Security Policy v `staticwebapp.config.json` povolí `connect-src` jen pro API a služby Google pro přihlášení.
@@ -555,7 +550,7 @@ Dobíhání po každém sezení tvoří zhruba 30 % doby běhu API. **Nejde o ce
 
 ## 10. Pozorovatelnost
 
-**Plán, zatím nezavedený:** OpenTelemetry bude posílat data do Application Insights se vzorkováním. Šablony z `0b074d4` Application Insights ani Log Analytics nezakládají a aplikace telemetrii zatím neodesílá. Do té doby jsou k dispozici jen metriky platformy Azure, například počet replik. Sledovat chceme:
+**Plán, zatím nezavedený:** OpenTelemetry bude posílat data do Application Insights se vzorkováním. Šablony v `infra/` Application Insights ani Log Analytics nezakládají a aplikace telemetrii zatím neodesílá. Do té doby jsou k dispozici jen metriky platformy Azure, například počet replik. Sledovat chceme:
 
 - délku studeného startu a dobu do připravenosti enginů,
 - odezvu potvrzení tahu a tahu soupeře (p50 a p95),
