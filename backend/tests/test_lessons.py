@@ -1,6 +1,7 @@
 """Stage 3c: lessons – catalog integrity, tablebase client, goal and practice runs, find steps, lesson puzzles."""
 
 import asyncio
+import re
 
 import chess
 import httpx
@@ -8,7 +9,7 @@ import pytest
 
 from tomchess.engines.core import EngineManager, FakeEngines
 from tomchess.lessons import runs
-from tomchess.lessons.catalog import Lesson, build, catalog
+from tomchess.lessons.catalog import STEP_TEXT, Lesson, build, catalog
 from tomchess.lessons.tablebase import FakeTablebase, LichessTablebase
 from tomchess.lessons.tablebase import parse as tablebase_parse
 from tomchess.training.puzzles import PuzzleBank
@@ -54,6 +55,22 @@ def test_catalog_content_is_complete_and_playable():
             assert step["side"] == ("white" if board.turn else "black")
             if step["type"] == "goal" and step["goal"] == "promote":
                 assert board.pieces(chess.PAWN, board.turn), (lesson.id, step["id"])
+
+
+def test_english_catalog_teaches_the_same_chess_in_english():
+    czech, english = catalog(), catalog("en")
+    czech_only = re.compile(r"(?i:[čďěňřšťůž])|\b[DVSJ]x?[a-h][1-8]")
+    assert [c["id"] for c in english.courses] == [c["id"] for c in czech.courses]
+    for lesson_id, lesson in czech.lessons.items():
+        other = english.lessons[lesson_id]
+        assert (other.kind, other.side, other.total) == (lesson.kind, lesson.side, lesson.total)
+        assert [(n.uci, n.fen) for n in other.nodes.values()] == [(n.uci, n.fen) for n in lesson.nodes.values()]
+        assert [{k: v for k, v in s.items() if k not in STEP_TEXT} for s in other.steps] == \
+            [{k: v for k, v in s.items() if k not in STEP_TEXT} for s in lesson.steps]
+        texts = [other.title, other.summary, *other.intro, *(n.purpose for n in other.nodes.values()),
+                 *(ln.title for ln in other.lines), *(str(s[k]) for s in other.steps for k in STEP_TEXT if k in s)]
+        for text in texts:
+            assert text and not czech_only.search(text), (lesson_id, text)
 
 
 @pytest.mark.parametrize("moves, error", [

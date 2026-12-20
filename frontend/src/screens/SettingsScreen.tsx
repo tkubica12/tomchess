@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { Settings } from "../api/types";
 import { useApp } from "../app/context";
 import { linkProps, paths } from "../lib/router";
-import { t } from "../i18n";
+import { LANGUAGES, t } from "../i18n";
 
 export function SettingsScreen() {
   const app = useApp();
@@ -17,6 +17,7 @@ export function SettingsScreen() {
         chesscomUsername: draft.chesscomUsername?.trim() || null,
         coachComments: draft.coachComments,
         theme: draft.theme,
+        language: draft.language ?? "cs",
       });
       setState("saved");
     } catch {
@@ -35,6 +36,28 @@ export function SettingsScreen() {
           <h2 className="card__title">{t("settings.cardTitle")}</h2>
         </div>
         <div className="card__body settings__body">
+          <fieldset className="field">
+            <legend className="field__label">{t("settings.language")}</legend>
+            <div className="choice">
+              {LANGUAGES.map((language) => (
+                <label key={language} className="choice__item">
+                  <input
+                    type="radio"
+                    name="language"
+                    value={language}
+                    lang={language}
+                    checked={(draft.language ?? "cs") === language}
+                    onChange={() => setDraft({ ...draft, language })}
+                  />
+                  <span className="choice__face" lang={language}>
+                    <span className="choice__title">{t(`settings.language.${language}`)}</span>
+                  </span>
+                </label>
+              ))}
+            </div>
+            <span className="field__hint">{t("settings.language.hint")}</span>
+          </fieldset>
+
           <label className="field">
             <span className="field__label">{t("settings.chesscom")}</span>
             <input

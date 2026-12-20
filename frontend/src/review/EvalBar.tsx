@@ -1,5 +1,5 @@
 import type { Color, Eval } from "../api/types";
-import { t } from "../i18n";
+import { formatPercent, t } from "../i18n";
 import { expectedPoints, formatEval, wdlPercents } from "./evalFormat";
 
 /**
@@ -31,7 +31,7 @@ export function EvalBar({ ev, orientation, busy }: { ev: Eval | null; orientatio
 export function WdlLine({ ev }: { ev: Eval | null }) {
   if (!ev) return <p className="wdl wdl--empty">{t("eval.none")}</p>;
   const [w, d, l] = wdlPercents(ev.wdl);
-  const pc = (n: number) => `${n}\u00a0%`;
+  const pc = formatPercent;
   return (
     <p className="wdl" aria-label={`${t("wdl.label")}: ${t("wdl.white", { p: pc(w) })}, ${t("wdl.draw", { p: pc(d) })}, ${t("wdl.black", { p: pc(l) })}`}>
       <span className="wdl__item">

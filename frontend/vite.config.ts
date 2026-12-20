@@ -59,6 +59,48 @@ function staticWebAppConfig(apiBase: string): Plugin {
   };
 }
 
+const MANIFEST = {
+  id: "/",
+  name: "TomChess",
+  short_name: "TomChess",
+  description: "Šachy proti lidsky hrajícímu soupeři, rozbor partií a trénink.",
+  lang: "cs",
+  dir: "ltr" as const,
+  start_url: "/",
+  scope: "/",
+  display: "standalone" as const,
+  orientation: "any" as const,
+  background_color: "#111418",
+  theme_color: "#111418",
+  categories: ["games", "education"],
+  icons: [
+    { src: "pwa-64x64.png", sizes: "64x64", type: "image/png" },
+    { src: "pwa-192x192.png", sizes: "192x192", type: "image/png" },
+    { src: "pwa-512x512.png", sizes: "512x512", type: "image/png" },
+    { src: "maskable-icon-512x512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
+  ],
+};
+
+/** The same app in English; the client points <link rel="manifest"> here for an English account. */
+function englishManifest(): Plugin {
+  const manifest = {
+    ...MANIFEST,
+    description: "Chess against a human-like opponent, game reviews and training.",
+    lang: "en",
+  };
+  return {
+    name: "tomchess-english-manifest",
+    apply: "build",
+    generateBundle() {
+      this.emitFile({
+        type: "asset",
+        fileName: "manifest-en.webmanifest",
+        source: JSON.stringify(manifest) + "\n",
+      });
+    },
+  };
+}
+
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, ".", "VITE_");
   const apiBase = env.VITE_API_BASE || LOCAL_API;
@@ -66,30 +108,12 @@ export default defineConfig(({ mode }) => {
     plugins: [
       react(),
       staticWebAppConfig(apiBase),
+      englishManifest(),
       VitePWA({
         registerType: "prompt",
         injectRegister: false,
         includeAssets: ["favicon.svg", "apple-touch-icon-180x180.png"],
-        manifest: {
-          name: "TomChess",
-          short_name: "TomChess",
-          description: "Šachy proti lidsky hrajícímu soupeři, rozbor partií a trénink.",
-          lang: "cs",
-          dir: "ltr",
-          start_url: "/",
-          scope: "/",
-          display: "standalone",
-          orientation: "any",
-          background_color: "#111418",
-          theme_color: "#111418",
-          categories: ["games", "education"],
-          icons: [
-            { src: "pwa-64x64.png", sizes: "64x64", type: "image/png" },
-            { src: "pwa-192x192.png", sizes: "192x192", type: "image/png" },
-            { src: "pwa-512x512.png", sizes: "512x512", type: "image/png" },
-            { src: "maskable-icon-512x512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
-          ],
-        },
+        manifest: MANIFEST,
         workbox: {
           globPatterns: ["**/*.{js,css,html,svg,png,woff2}"],
           navigateFallback: "/index.html",

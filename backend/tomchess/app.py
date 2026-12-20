@@ -42,6 +42,7 @@ from .learning.api import register_learning
 from .learning.imports import ChessCom, Importer
 from .platform import Platform
 from .review import register_review
+from .i18n import DEFAULT_LANG, PROFILE_ID
 from .storage import Conflict
 from .lessons.api import register_lessons
 from .lessons.tablebase import LichessTablebase
@@ -91,9 +92,9 @@ class SettingsIn(BaseModel):
     coachComments: bool | None = None
     chesscomUsername: str | None = Field(default=None, max_length=50)
     theme: str | None = Field(default=None, pattern="^(system|light|dark)$")
+    language: str | None = Field(default=None, pattern="^(cs|en)$")
 
 
-PROFILE_ID = "profile"
 
 
 def default_profile(user_id: str, now: int) -> dict:
@@ -102,7 +103,8 @@ def default_profile(user_id: str, now: int) -> dict:
         "type": "profile",
         "userId": user_id,
         "createdAt": now,
-        "settings": {"lastSetup": None, "coachComments": True, "chesscomUsername": None, "theme": "system"},
+        "settings": {"lastSetup": None, "coachComments": True, "chesscomUsername": None, "theme": "system",
+                     "language": DEFAULT_LANG},
     }
 
 

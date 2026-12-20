@@ -1,5 +1,5 @@
 import type { MoveClass } from "../api/types";
-import type { MessageKey } from "../i18n";
+import { getLocale, type MessageKey } from "../i18n";
 
 export const CLASS_ORDER: MoveClass[] = ["brilliant", "great", "best", "excellent", "good", "book", "inaccuracy", "mistake", "blunder", "miss"];
 
@@ -47,5 +47,5 @@ export function reasonKey(code: string): MessageKey | null {
 }
 
 export function capitalize(text: string): string {
-  return text ? text[0].toLocaleUpperCase("cs-CZ") + text.slice(1) : text;
+  return text ? text[0].toLocaleUpperCase(getLocale()) + text.slice(1) : text;
 }

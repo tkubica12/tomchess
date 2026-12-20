@@ -2,7 +2,8 @@
 
 Every move in the text must come from the verified lines handed to the model; sentences that cite
 another move, claim a mate or a material gain the facts do not contain, or quote numbers that are not
-in the facts are dropped. Check and mate signs, move order and the squares pieces stand on are taken
+in the facts are dropped. Claims are recognised in Czech and in English alike, whatever the account language, so an
+English text can never pass an unverified claim. Moves are printed in the notation of the account language. Check and mate signs, move order and the squares pieces stand on are taken
 from the concrete verified positions, never from the model. The engine facts stay the only source of
 chess truth.
 """
@@ -14,7 +15,7 @@ from dataclasses import dataclass, field
 
 import chess
 
-from .notation import SAN_TOKEN, bare, names_square, to_czech, to_english
+from .notation import SAN_TOKEN, bare, in_language, names_square, to_czech, to_english
 
 SENTENCE_END = re.compile(r"(?<=[.!?…])[ \t]+")
 # "4. Jxe5" / "4… Jf6": bind the move number to its move so it never ends a sentence.
@@ -24,14 +25,24 @@ MOVE_NUMBER_TIGHT = re.compile(r"(?<![\w.,])(\d{1,3}(?:\.|…))(?=[KDVSJQRBN♔�
 MARKDOWN = re.compile(r"\*\*|__|`|^#{1,6}\s+|^\s*[-*•]\s+", re.MULTILINE)
 PARAGRAPH = re.compile(r"\n\s*")
 MATE_WORD = re.compile(r"\b(?:za)?mat(?:em|u|y|ovat|uje|uješ|ující|ová|ovou|ové|ový|ovací)?\b", re.IGNORECASE)
+MATE_WORD_EN = re.compile(r"\b(?:check)?mat(?:e|es|ed|ing)\b", re.IGNORECASE)
 GAIN_WORD = re.compile(r"(?:získ|vyhra|sebr|seber|ukořist|vyměníš.*za|ztrat|ztrác|přijde[šm]? o|odevzd|daruj)",
                        re.IGNORECASE)
+GAIN_WORD_EN = re.compile(
+    r"\b(?:win|wins|winning|won|gain\w*|grab\w*|pick\w* up|captur\w*|take|takes|taking|took|trade\w*.*\bfor|"
+    r"los(?:e|es|ing)|lost|hang\w*|drop\w*|give\w* (?:up|away)|giving (?:up|away)|blunder\w*|sacrific\w*|"
+    r"free (?:piece|pawn|queen|rook|knight|bishop))\b", re.IGNORECASE)
 PIECE_VALUE = (
     (re.compile(r"\bdám", re.IGNORECASE), 9),
     (re.compile(r"\bvěž", re.IGNORECASE), 5),
     (re.compile(r"\bkvalit", re.IGNORECASE), 2),
     (re.compile(r"\b(?:střel|jezd|figur|lehk)", re.IGNORECASE), 3),
     (re.compile(r"\bpěš", re.IGNORECASE), 1),
+    (re.compile(r"\bqueens?\b", re.IGNORECASE), 9),
+    (re.compile(r"\brooks?\b", re.IGNORECASE), 5),
+    (re.compile(r"\bexchange\b", re.IGNORECASE), 2),
+    (re.compile(r"\b(?:bishops?|knights?|pieces?|minor)\b", re.IGNORECASE), 3),
+    (re.compile(r"\bpawns?\b", re.IGNORECASE), 1),
 )
 PERCENT = re.compile(r"\d+(?:[.,]\d+)?\s?%")
 DECIMAL = re.compile(r"[+−-]?\d+[.,]\d+")
@@ -39,7 +50,9 @@ DECIMAL = re.compile(r"[+−-]?\d+[.,]\d+")
 RUN_GLUE = re.compile(r"[\s\u00a0]*(?:\d{1,3}(?:\.|…)[\s\u00a0]*)?")
 # "jezdec na f3", "dámu na d1": a claim that such a piece stands on that square.
 PIECE_ON = re.compile(r"\b(král|dám|věž|střel|jezd|pěš)\w*\s+na\s+([a-h][1-8])\b", re.IGNORECASE)
-PIECE_WORD = {"král": "K", "dám": "D", "věž": "V", "střel": "S", "jezd": "J", "pěš": "P"}
+PIECE_ON_EN = re.compile(r"\b(king|queen|rook|bishop|knight|pawn)s?\s+(?:on|at)\s+([a-h][1-8])\b", re.IGNORECASE)
+PIECE_WORD = {"král": "K", "dám": "D", "věž": "V", "střel": "S", "jezd": "J", "pěš": "P",
+              "king": "K", "queen": "D", "rook": "V", "bishop": "S", "knight": "J", "pawn": "P"}
 PIECE_LETTER = {chess.KING: "K", chess.QUEEN: "D", chess.ROOK: "V", chess.BISHOP: "S", chess.KNIGHT: "J",
                 chess.PAWN: "P"}
 VALUES = {chess.PAWN: 1, chess.KNIGHT: 3, chess.BISHOP: 3, chess.ROOK: 5, chess.QUEEN: 9, chess.KING: 0}
@@ -141,7 +154,7 @@ def _signed(core: str, claimed: str, facts: Facts) -> str | None:
     return core + (claimed if claimed in signs else "")
 
 
-def _sentence_ok(sentence: str, facts: Facts) -> str | None:
+def _sentence_ok(sentence: str, facts: Facts, lang: str = "cs") -> str | None:
     runs: list[list[tuple[int, int, str, str]]] = []
     previous_end = None
     for match in SAN_TOKEN.finditer(sentence):
@@ -167,7 +180,7 @@ def _sentence_ok(sentence: str, facts: Facts) -> str | None:
             printed = _signed(core, claimed, facts)
             if printed is None:
                 return None
-            replacements.append((start, end, printed))
+            replacements.append((start, end, in_language(printed, lang)))
             continue
         verified = facts.sequence([core for _s, _e, core, _c in run])
         if verified is None:
@@ -175,7 +188,7 @@ def _sentence_ok(sentence: str, facts: Facts) -> str | None:
         for (start, end, _core, claimed), san in zip(run, verified):
             if claimed == "#" and not san.endswith("#"):
                 return None
-            replacements.append((start, end, san))
+            replacements.append((start, end, in_language(san, lang)))
     out, last = [], 0
     for start, end, printed in replacements:
         out.append(sentence[last:start])
@@ -183,14 +196,14 @@ def _sentence_ok(sentence: str, facts: Facts) -> str | None:
         last = end
     out.append(sentence[last:])
     text = "".join(out)
-    if MATE_WORD.search(text) and not facts.mate:
+    if (MATE_WORD.search(text) or MATE_WORD_EN.search(text)) and not facts.mate:
         return None
-    if GAIN_WORD.search(text):
+    if GAIN_WORD.search(text) or GAIN_WORD_EN.search(text):
         claimed = max((value for pattern, value in PIECE_VALUE if pattern.search(text)), default=0)
         if claimed and facts.material < claimed - 1:
             return None
     if facts.occupied:
-        for match in PIECE_ON.finditer(text):
+        for match in [*PIECE_ON.finditer(text), *PIECE_ON_EN.finditer(text)]:
             letter = next(v for k, v in PIECE_WORD.items() if match.group(1).lower().startswith(k))
             if (letter, match.group(2)) not in facts.occupied:
                 return None
@@ -203,7 +216,7 @@ def _sentence_ok(sentence: str, facts: Facts) -> str | None:
     return text
 
 
-def check(text: str, facts: Facts) -> Checked:
+def check(text: str, facts: Facts, lang: str = "cs") -> Checked:
     paragraphs, dropped = [], 0
     text = MOVE_NUMBER.sub(lambda m: m.group(1) + "\u00a0", MARKDOWN.sub("", text))
     text = MOVE_NUMBER_TIGHT.sub(lambda m: m.group(1) + "\u00a0", text)
@@ -213,7 +226,7 @@ def check(text: str, facts: Facts) -> Checked:
             sentence = sentence.strip()
             if not sentence:
                 continue
-            ok = _sentence_ok(sentence, facts)
+            ok = _sentence_ok(sentence, facts, lang)
             if ok is None:
                 dropped += 1
             else:

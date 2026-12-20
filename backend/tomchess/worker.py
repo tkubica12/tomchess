@@ -20,6 +20,7 @@ from .config import Settings
 from .engines.core import EngineManager
 from .games.service import game_item_id
 from .games.settle import SETTLE_WINDOW_MS, settle_game
+from .i18n import account_lang
 from .learning.stats import game_stat
 from .storage import Conflict, NotFound
 from .training import drills
@@ -148,7 +149,7 @@ class AnalysisWorker:
             if (analysis.get("coach") or {}).get("status") != "pending":
                 return None
             started = self.now()
-            analysis["coach"] = await self.coach.review(game, analysis)
+            analysis["coach"] = await self.coach.review(game, analysis, await account_lang(self.repo, user_id))
             try:
                 await self.repo.replace(analysis, etag)
             except (Conflict, NotFound):

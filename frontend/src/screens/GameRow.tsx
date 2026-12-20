@@ -5,6 +5,7 @@ import { useApp } from "../app/context";
 import { linkProps, paths } from "../lib/router";
 import { OUTCOME_KEY, STAMP_CLASS, outcomeOf } from "../game/result";
 import { formatDateTime, t, tPlural } from "../i18n";
+import { opponentName } from "../i18n/labels";
 
 /** One game as a filed card: result stamp, opponent, tempo and date. Imported games carry their source and a quiet "analyse". */
 export function GameRow({ game }: { game: GameSummary }) {
@@ -35,7 +36,7 @@ export function GameRow({ game }: { game: GameSummary }) {
       <a
         className="row"
         {...linkProps(review ? paths.review(game.id) : paths.game(game.id))}
-        aria-label={`${review ? t("games.openReview") : t("games.open")}: ${game.opponent.label}`}
+        aria-label={`${review ? t("games.openReview") : t("games.open")}: ${opponentName(game.opponent)}`}
       >
         <span className="row__stamp">
           {outcome ? (
@@ -45,7 +46,7 @@ export function GameRow({ game }: { game: GameSummary }) {
           )}
         </span>
         <span className="row__main">
-          <span className="row__title">{game.opponent.label}</span>
+          <span className="row__title">{opponentName(game.opponent)}</span>
           <span className="row__meta">
             {imported ? <span className="row__source">{t("games.source.chesscom")}</span> : t(`game.mode.${game.mode}`)} · {tempo} ·{" "}
             {t(game.humanColor === "white" ? "setup.color.white" : "setup.color.black")} · {tPlural("games.moves", Math.ceil(game.moveCount / 2))}
@@ -58,7 +59,7 @@ export function GameRow({ game }: { game: GameSummary }) {
           type="button"
           className="btn btn--quiet rowslot__action"
           disabled={queueing}
-          aria-label={t("games.analyseLabel", { name: game.opponent.label })}
+          aria-label={t("games.analyseLabel", { name: opponentName(game.opponent) })}
           onClick={() => void analyse()}
         >
           {queueing ? t("games.analyseBusy") : t("games.analyse")}

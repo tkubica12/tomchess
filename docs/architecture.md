@@ -68,7 +68,7 @@ API i úloha rozboru přistupují k prostředkům Azure přes spravovanou identi
 - **PWA:** manifest s `display: standalone` a ikonami. Service worker ukládá jen statické soubory aplikace, nikdy odpovědi API s osobními daty.
 - **Stav:** klient zobrazuje poslední potvrzený stav ze serveru. Nepotvrzený tah po obnovení spojení odešle znovu se stejným identifikátorem požadavku a očekávanou revizí; server duplicitu pozná.
 - **Hodiny:** odpočet v klientovi je jen zobrazení. Vychází ze serverového stavu a lokálních monotónních hodin a každá odpověď ho opraví.
-- **Další:** katalog překladů (čeština, angličtina je plán podle UI-10), zvuky přes Web Audio, haptika přes Vibration API tam, kde je k dispozici.
+- **Další:** katalog překladů (výchozí čeština a angličtina podle UI-10; chybějící anglický klíč je chyba kompilace), zvuky přes Web Audio, haptika přes Vibration API tam, kde je k dispozici.
 
 ### 3.2 API
 
@@ -127,8 +127,8 @@ API odvodí `userId` z relace, nikoli z těla požadavku. Zápisy partie použí
 - Volání jde přes rozhraní Responses (`/openai/v1`) s tokenem Entra ID ze spravované identity.
 - Spravovaná identita pro API a worker potřebuje na prostředku Foundry oprávnění pro [volání modelu bez klíčů](https://learn.microsoft.com/azure/foundry/foundry-models/how-to/configure-entra-id), například roli **Cognitive Services OpenAI User**.
 - Vstupem jsou ověřená fakta z enginu (klasifikace, důvody, hodnocení, WDL a varianty v české notaci). Výstupem je krátký český text, u souhrnu partie JSON se souhrnem a texty klíčových momentů.
-- Validátor (`tomchess.coach.validate`) prochází výstup po větách. Vypustí větu, která zmiňuje tah mimo ověřené varianty, tvrdí mat bez matu ve faktech, uvádí větší materiální zisk či ztrátu než fakta nebo cituje procento či desetinné číslo, které ve faktech není. Anglickou notaci přepíše na českou, Markdown odstraní. Uložené a zobrazené varianty jsou vždy ty spočítané enginem, ne text modelu.
-- **Plánovaná angličtina (UI-10), zatím neimplementovaná:** jazyk z nastavení profilu určí jazyk zadání pro model i zobrazenou notaci. Fakta, varianty a známky z enginu na jazyku nezávisí. Validátor musí stejná pravidla uplatnit i na anglické věty a notaci převádět do jazyka profilu, ne vždy do češtiny. Souhrn rozboru, komentáře a odpovědi se ukládají a v mezipaměti drží odděleně podle jazyka. Chybí-li výklad v jazyce profilu, vznikne až na vyžádání, bez hromadného přepočtu starších partií.
+- Validátor (`tomchess.coach.validate`) prochází výstup po větách. Vypustí větu, která zmiňuje tah mimo ověřené varianty, tvrdí mat bez matu ve faktech, uvádí větší materiální zisk či ztrátu než fakta nebo cituje procento či desetinné číslo, které ve faktech není. Tahy vypíše v notaci jazyka účtu, Markdown odstraní. Uložené a zobrazené varianty jsou vždy ty spočítané enginem, ne text modelu.
+- **Angličtina (UI-10):** jazyk je v nastavení profilu (`language`: `cs` nebo `en`); nový i nepřihlášený hráč vidí češtinu a přihlašovací stránky zůstávají česky. Fakta, varianty a známky z enginu na jazyku nezávisí. Fakta se sestaví jednou česky a pro anglický účet je `english_facts` převede (klíče, známky, důvody a tahy v notaci K, Q, R, B, N); model dostane anglické zadání. Validátor rozpozná tvrzení o matu, materiálu a figurách na polích česky i anglicky bez ohledu na jazyk účtu, takže anglická věta neprojde bez ověření. Souhrn rozboru se ukládá s jazykem, souhrn v druhém jazyce v `coachByLang`. Klient ho při stavu `missing` jednou vyžádá (`POST /coach/review`), starší partie se nikdy nepřekládají hromadně. Vysvětlení tahů a živé komentáře se v mezipaměti drží zvlášť podle jazyka. Anglické texty lekcí jsou v `data/lessons.en.json`; šachový obsah se bere vždy z `lessons.json`. Pro anglický účet klient přepne `lang` dokumentu a odkaz na `manifest-en.webmanifest`.
 - Výklad, dotazy, „Vysvětli víc“ a živé komentáře počítá denní limit `LLM_DAILY_LIMIT` na hráče (výchozí 200, včetně neúspěšných volání). Automatický souhrn po partii do limitu nespadá. Výpadek modelu vrátí `503 coach_unavailable`, hodnocení enginem zůstává dostupné.
 
 ## 4. Toky dat
@@ -563,4 +563,4 @@ Dobíhání po každém sezení tvoří zhruba 30 % doby běhu API. **Nejde o ce
 
 - **Hra s přáteli:** WebSocket přes vstup ACA. S jednou replikou není potřeba sdílená zpráva mezi replikami. Při více replikách by bylo nutné doplnit službu pro publikování zpráv. Server bude zavírat nečinná spojení, aby otevřená karta nebránila uspání.
 - **Hra bez připojení:** [frontend maiachess.com](https://github.com/CSSLab/maia-platform-frontend) (GPL-3.0) ukazuje, že Maia (přes onnxruntime-web) i Stockfish (WebAssembly) mohou běžet přímo v prohlížeči. Je to možnost pro tréninkový režim bez připojení. Hodnocené partie a rating zůstanou na serveru.
-- **Angličtina** jako volitelný jazyk rozhraní a výkladu je schválená (UI-10), zatím jen jako plán. Další jazyky později.
+- **Další jazyky** rozhraní a výkladu; čeština a angličtina (UI-10) jsou hotové.

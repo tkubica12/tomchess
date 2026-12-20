@@ -31,6 +31,7 @@ import { useGame } from "./useGame";
 import { GameOverCard } from "./GameOverCard";
 import { CoachCard } from "./CoachCard";
 import { useLiveCoach } from "./useLiveCoach";
+import { opponentHint, opponentName } from "../i18n/labels";
 
 const other = (color: Color): Color => (color === "white" ? "black" : "white");
 
@@ -128,7 +129,7 @@ export function GameScreen({ gameId }: { gameId: string }) {
   const botColor = other(myColor);
   const tc = state.timeControl;
   const msFor = (color: Color) => (clock ? (color === "white" ? clock.white : clock.black) : null);
-  const nameFor = (color: Color) => (color === botColor ? state.opponent.label : app.me.user.name || t("game.you"));
+  const nameFor = (color: Color) => (color === botColor ? opponentName(state.opponent) : app.me.user.name || t("game.you"));
   const lowFor = (color: Color) => {
     const ms = msFor(color);
     return ms !== null && tc !== null && isLowTime(ms, tc.initialMs) && active;
@@ -142,7 +143,7 @@ export function GameScreen({ gameId }: { gameId: string }) {
         color={color}
         isYou={!isBot}
         name={nameFor(color)}
-        detail={isBot ? state.opponent.description : t(color === "white" ? "game.playsWhite" : "game.playsBlack")}
+        detail={isBot ? opponentHint(state.opponent) : t(color === "white" ? "game.playsWhite" : "game.playsBlack")}
         ms={ms}
         running={running === color}
         low={lowFor(color)}

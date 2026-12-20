@@ -89,6 +89,8 @@ export interface Settings {
   coachComments: boolean;
   chesscomUsername: string | null;
   theme: "system" | "light" | "dark";
+  /** UI and coach language of the account; missing on older profiles (Czech). */
+  language?: "cs" | "en";
 }
 
 export interface SetupChoice {
@@ -207,7 +209,9 @@ export interface CoachText {
 }
 
 export interface CoachReview {
-  status: "pending" | "done" | "error" | "disabled";
+  /** ``missing``: the summary exists only in the other language; the client asks for it once. */
+  status: "pending" | "done" | "error" | "disabled" | "missing";
+  lang?: "cs" | "en";
   summary?: CoachText;
   moments?: Record<string, CoachText>;
 }

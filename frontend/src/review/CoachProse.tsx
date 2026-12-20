@@ -4,6 +4,7 @@ import { figurine } from "../lib/chess";
 import { parseCoachText } from "../lib/coachText";
 import { t, type MessageKey } from "../i18n";
 import { numberedLine } from "./branch";
+import { variantLabel } from "../i18n/labels";
 
 const SLOT = "\u0001";
 
@@ -83,7 +84,7 @@ export function VariantLine({ variant, max = 6, current }: { variant: Variant; m
     <span className="vline">
       {variant.label && (
         <span className="vline__label">
-          <MovesInText text={variant.label} />
+          <MovesInText text={variantLabel(variant)} />
         </span>
       )}
       <span className="vline__moves">

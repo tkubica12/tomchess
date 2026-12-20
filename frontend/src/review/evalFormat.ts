@@ -1,11 +1,12 @@
 import type { Eval } from "../api/types";
 
-const MINUS = "\u2212";
-const NBSP = "\u00a0";
+import { formatDecimal, formatPercent } from "../i18n";
 
-/** Czech decimal comma with a fixed number of decimals. */
+const MINUS = "\u2212";
+
+/** A fixed number of decimals in the notation of the UI language. */
 export function decimal(value: number, digits = 1): string {
-  return value.toFixed(digits).replace(".", ",");
+  return formatDecimal(value, digits);
 }
 
 const WIN_K = 0.00368208;
@@ -32,7 +33,7 @@ export function formatEval(ev: Eval): string {
   }
   const cp = ev.cp ?? 0;
   const text = decimal(Math.abs(cp) / 100);
-  if (text === "0,0") return text;
+  if (Math.round(Math.abs(cp) / 10) === 0) return text;
   return `${cp > 0 ? "+" : MINUS}${text}`;
 }
 
@@ -51,9 +52,9 @@ export function wdlPercents(wdl: [number, number, number]): [number, number, num
   return floors as [number, number, number];
 }
 
-/** "62 %" (Czech typography: non-breaking space before the percent sign). */
+/** "62 %" in Czech (non-breaking space before the sign), "62%" in English. */
 export function percent(share: number): string {
-  return `${Math.round(Math.min(1, Math.max(0, share)) * 100)}${NBSP}%`;
+  return formatPercent(Math.round(Math.min(1, Math.max(0, share)) * 100));
 }
 
 /** Move accuracy 0–100 with one decimal: "87,4". */

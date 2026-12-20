@@ -1,4 +1,4 @@
-"""Czech algebraic notation (K, D, V, S, J) and recognising moves typed in free text."""
+"""Czech (K, D, V, S, J) and English (K, Q, R, B, N) algebraic notation and recognising moves typed in free text."""
 
 from __future__ import annotations
 
@@ -19,10 +19,15 @@ SAN_TOKEN = re.compile(
 )
 UCI_TOKEN = re.compile(r"(?<![\w-])[a-h][1-8][a-h][1-8][qrbn]?(?![\w])")
 SQUARE = re.compile(r"[a-h][1-8]")
-# Words after which a bare square names a square ("na f7", "pole e4"), not a pawn move.
+# Words after which a bare square names a square ("na f7", "pole e4", "on f7", "the e4 square"), not a pawn move.
 SQUARE_CONTEXT = re.compile(
-    r"(?:\bpol(?:e|i|em|í|ích)|\bna|\bz|\bze|\bdo|\bpřes|\bproti|\bk|\bke|\bu|\bkolem|\bmezi|\bdiagonál\w*|\břad\w*|\bsloupc\w*)\s*$",
+    r"(?:\bpol(?:e|i|em|í|ích)|\bna|\bz|\bze|\bdo|\bpřes|\bproti|\bk|\bke|\bu|\bkolem|\bmezi|\bdiagonál\w*|\břad\w*|\bsloupc\w*"
+    r"|\bsquares?|\bon|\bat|\bto|\bfrom|\bvia|\bonto|\binto|\btowards?|\bagainst|\baround|\bbetween|\bnear|\bthe"
+    r"|\bdiagonals?|\branks?|\bfiles?)\s*$",
     re.IGNORECASE)
+# A Czech piece letter starting a move ("Jf3", "Sxc4+") or naming a promotion piece ("e8=D").
+CZECH_PIECE = re.compile(r"(?<![\w-])([DVSJ])(?=[a-h]?[1-8]?x?[a-h][1-8])")
+CZECH_PROMOTION = re.compile(r"(?<=[a-h][18])=([DVSJ])")
 
 
 def names_square(text: str, start: int, token: str) -> bool:
@@ -39,6 +44,17 @@ def to_czech(san: str) -> str:
         head, _, tail = out.partition("=")
         out = head + "=" + EN_TO_CZ.get(tail[0], tail[0]) + tail[1:]
     return out
+
+
+def english_text(text: str) -> str:
+    """Czech SAN inside a text written in English notation (``12. Jf3 Sc5`` → ``12. Nf3 Bc5``)."""
+    text = CZECH_PIECE.sub(lambda m: CZ_TO_EN[m.group(1)], text)
+    return CZECH_PROMOTION.sub(lambda m: "=" + CZ_TO_EN[m.group(1)], text)
+
+
+def in_language(san_cz: str, lang: str) -> str:
+    """A verified Czech SAN written in the notation of ``lang``."""
+    return english_text(san_cz) if lang == "en" else san_cz
 
 
 def to_english(token: str, czech_first: bool = True) -> str:
