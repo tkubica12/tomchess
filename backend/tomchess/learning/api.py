@@ -7,6 +7,7 @@ import logging
 from fastapi import Depends, FastAPI
 from pydantic import BaseModel, Field
 
+from ..analysis.recovery import requeue_if_lost
 from ..auth import SessionUser, require_user
 from ..coach.service import Coach
 from ..games.service import GameError, GameService
@@ -72,7 +73,10 @@ def register_learning(app: FastAPI, repo, games: GameService, coach: Coach, impo
         state = (doc.get("analysis") or {}).get("status")
         if state == "skipped":
             raise GameError(409, "analysis_skipped")
-        if state in ("queued", "running", "done"):
+        if state in ("queued", "running"):
+            doc = await requeue_if_lost(games, enqueue, user.user_id, doc)
+            return {"status": doc["analysis"]}
+        if state == "done":
             return {"status": doc["analysis"]}
 
         def fn(d: dict) -> bool:

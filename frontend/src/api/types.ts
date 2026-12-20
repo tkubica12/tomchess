@@ -309,7 +309,11 @@ export type MotifCode =
   | "lost_material"
   | "missed_mate"
   | "missed_material"
-  | "missed_fork";
+  | "missed_fork"
+  // Puzzle motifs: a puzzle theme has no direction, so it trains "fork", not "allowed_fork" and "missed_fork".
+  | "fork"
+  | "mate"
+  | "material";
 
 export interface MotifStat {
   code: MotifCode;
@@ -506,6 +510,8 @@ export interface PuzzleMoveResult {
 
 export interface RushState {
   id: string;
+  /** Only from GET /api/rush/{id} while the rush runs: the puzzle to resume after a reload. */
+  puzzle?: PuzzleView;
   minutes: 3 | 5;
   endsAt: number;
   serverNow: number;
@@ -689,7 +695,8 @@ export interface RunMove {
   purpose?: string;
 }
 
-export type RunStatus = "running" | "won" | "failed";
+/** undecided = the attempt ended without an exact verdict (no tablebase answer): no success, no XP. */
+export type RunStatus = "running" | "won" | "failed" | "undecided";
 export type RunReason =
   | "wrong_move"
   | "lost_win"
@@ -700,6 +707,9 @@ export type RunReason =
   | "mate"
   | "promoted"
   | "held"
+  | "unstoppable"
+  | "lost_promotion"
+  | "unverified"
   | "line_done";
 
 export interface LessonRun {
@@ -724,8 +734,11 @@ export interface LessonRun {
   lineTitle: string | null;
   mistakes: number;
   hints: number;
-  /** engine = the tablebase was unavailable and Stockfish judged. */
-  verifiedBy: "tablebase" | "engine" | "repertoire";
+  /** tablebase = every verdict so far was an exact tablebase answer; engine = Stockfish stood in; null = nothing
+   * judged yet or only a bound from the tables. */
+  verifiedBy: "tablebase" | "engine" | "repertoire" | null;
+  /** Goal: the piece the player promoted to. */
+  promoted: PromotedPiece | null;
 }
 
 export interface RunMoveResult {
@@ -747,10 +760,15 @@ export interface RunMoveResult {
   xp: XpGain | null;
 }
 
+export type PromotedPiece = "q" | "r" | "b" | "n";
+
 export interface RunHint {
   uci: string;
   san: string;
   purpose: string | null;
+  /** What gave the hint: an exact tablebase answer, Stockfish, only a tablebase bound, or the repertoire line. */
+  source: "tablebase" | "engine" | "bound" | "repertoire";
+  verifiedBy: LessonRun["verifiedBy"];
 }
 
 /** Maia prediction of the most common human moves at a level in a repertoire position. */

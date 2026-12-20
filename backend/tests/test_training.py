@@ -8,7 +8,7 @@ import pytest
 from tomchess.analysis.classify import summarise
 from tomchess.games.service import GameError
 from tomchess.training import drills
-from tomchess.training.progress import MOTIF_THEMES, level_for
+from tomchess.training.progress import MOTIF_THEMES, ProgressStore, empty, level_for, motif_training
 from tomchess.training.puzzles import Puzzle, PuzzleBank, check_move
 
 from .test_review import DRAW, chain, coached, finished_game, pos  # noqa: F401 - fixture
@@ -272,6 +272,19 @@ def test_puzzle_rush_counts_solutions_ends_on_three_misses_or_time(player):
     assert again.status_code == 409 and again.json()["error"] == "rush_finished"
 
 
+def test_a_reloaded_rush_resumes_the_same_run_and_shows_the_result_once_time_is_up(player):
+    started = player.post("/api/rush", {"minutes": 3}).json()
+    rush = started["rush"]
+    solved = solve(player, started["puzzle"], mode="rush", rush_id=rush["id"])
+    player.clock.advance(40_000)
+    back = player.client.get(f"/api/rush/{rush['id']}").json()
+    assert back["endsAt"] == rush["endsAt"] and back["score"] == 1 and not back["finished"]
+    assert back["puzzle"]["id"] == solved["next"]["id"] and back["puzzle"]["rushId"] == rush["id"]
+    player.clock.advance(180_000)
+    over = player.client.get(f"/api/rush/{rush['id']}").json()
+    assert over["finished"] and over["score"] == 1 and "puzzle" not in over
+
+
 # ---------------------------------------------------------------------- XP
 
 
@@ -298,3 +311,21 @@ def test_games_reviews_and_own_fixes_earn_xp_once(coached):
     assert coached.post(f"/api/games/{gid}/try", {"ply": 0, "uci": best}).json()["xp"] is None
     assert coached.client.get("/api/progress").json()["xp"] == 35
     assert coached.post("/api/heartbeat", {"kind": "training", "id": "daily"}).json() == {"continue": True}
+
+
+def test_a_fork_puzzle_trains_one_fork_motif_and_older_progress_is_folded_in():
+    class Tagged:
+        themes = frozenset({"fork", "middlegame"})
+
+    store = ProgressStore(repo=None, now=lambda: 1_000)
+    doc = empty("u")
+    older = [{"at": 1, "ok": True}, {"at": 2, "ok": False}]
+    doc["motifs"] = {"allowed_fork": list(older), "missed_fork": list(older), "missed_mate": [{"at": 3, "ok": True}]}
+    store.record_motifs(doc, Tagged(), True)
+    assert set(doc["motifs"]) == set(MOTIF_THEMES), "no motif is kept twice under a direction"
+    assert doc["motifs"]["fork"] == [*older, {"at": 1_000, "ok": True}]
+    assert doc["motifs"]["mate"] == [{"at": 3, "ok": True}] and doc["motifs"]["material"] == []
+    rows = {m["code"]: m["recent"]["of"] for m in motif_training(doc)}
+    assert rows == {"hanging_piece": 0, "fork": 3, "mate": 1, "material": 0}
+    themes = [t for ts in MOTIF_THEMES.values() for t in ts]
+    assert len(themes) == len(set(themes)), "a puzzle theme belongs to one motif"

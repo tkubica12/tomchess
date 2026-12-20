@@ -40,6 +40,21 @@ function newRequestId(): string {
   return crypto.randomUUID().replace(/-/g, "");
 }
 
+/** Tabs of the same browser tell each other about a newer revision instead of polling. */
+export const GAME_CHANNEL = "tomchess.game";
+
+export interface RevisionNotice {
+  id: string;
+  revision: number;
+}
+
+/** Another tab saw a newer revision of this game: read the authoritative state (unless a move is on its way). */
+export function staleAfter(notice: unknown, gameId: string, current: GameState | null, pending: boolean): boolean {
+  const data = notice as Partial<RevisionNotice> | null;
+  if (!data || data.id !== gameId || typeof data.revision !== "number" || pending) return false;
+  return !current || data.revision > current.revision;
+}
+
 function waitingForBot(state: GameState | null, pending: PendingMove | null): boolean {
   return Boolean(state && state.status === "active" && state.turn !== state.humanColor && state.bot.status !== "error" && !pending);
 }
@@ -62,10 +77,14 @@ export function useGame(gameId: string, initial?: GameState | null): GameControl
   const pendingRef = useRef(pending);
   const wakeRef = useRef<() => void>(() => undefined);
   const mounted = useRef(true);
+  const channel = useRef<BroadcastChannel | null>(null);
 
   const apply = useCallback((next: GameState) => {
     const current = stateRef.current;
     if (current && current.id === next.id && next.revision < current.revision) return;
+    if (!current || current.id !== next.id || next.revision > current.revision) {
+      channel.current?.postMessage({ id: next.id, revision: next.revision } satisfies RevisionNotice);
+    }
     stateRef.current = next;
     setState(next);
     setReceivedAt(performance.now());
@@ -143,19 +162,37 @@ export function useGame(gameId: string, initial?: GameState | null): GameControl
     };
   }, [apply, gameId]);
 
-  // Coming back to the tab (or from another device) re-reads the authoritative state.
+  // Coming back to the tab or window (or from another device) re-reads the authoritative state.
   useEffect(() => {
     const onVisible = () => {
       if (document.visibilityState === "visible" && !pendingRef.current) void refresh();
     };
     const onOnline = () => void refresh();
     document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("focus", onVisible);
+    window.addEventListener("pageshow", onVisible);
     window.addEventListener("online", onOnline);
     return () => {
       document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("focus", onVisible);
+      window.removeEventListener("pageshow", onVisible);
       window.removeEventListener("online", onOnline);
     };
   }, [refresh]);
+
+  // Two windows side by side are both visible: a move in one is announced to the other.
+  useEffect(() => {
+    if (typeof BroadcastChannel === "undefined") return;
+    const ch = new BroadcastChannel(GAME_CHANNEL);
+    channel.current = ch;
+    ch.onmessage = (event: MessageEvent) => {
+      if (staleAfter(event.data, gameId, stateRef.current, Boolean(pendingRef.current))) void refresh();
+    };
+    return () => {
+      ch.close();
+      channel.current = null;
+    };
+  }, [gameId, refresh]);
 
   // The server settles a flag fall lazily, so ask for the state when the player's time is up.
   useEffect(() => {

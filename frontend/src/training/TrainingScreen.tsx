@@ -10,7 +10,8 @@ import { formatDate, t, tMaybe, tPlural } from "../i18n";
 import { LessonsCard } from "../lessons/LessonsCard";
 import { ShareBar, Spark } from "../screens/ProfileCharts";
 import { badgeName, errorText, motifName, planPath, tabStyle } from "./common";
-import { nextDailyItem, planProgress, xpShare } from "./model";
+import { nextDailyItem, planProgress, xpShare } from "./model";
+
 
 type Load = { kind: "loading" } | { kind: "error"; message: string } | { kind: "ready"; value: TrainingState };
 
@@ -415,8 +416,11 @@ function RatingCard({ rating }: { rating: PuzzleRating | null }) {
           <>
             <div className="pf-rating__figure">
               <span className="pf-rating__number">{rating.rating}</span>
-              <span className="pf-rating__rd">± {rating.rd}</span>
-              {rating.provisional && <span className="stamp stamp--void pf-rating__stamp">{t("profile.rating.provisional")}</span>}
+              {rating.provisional ? (
+                <span className="stamp stamp--void pf-rating__stamp">{t("profile.rating.provisional")}</span>
+              ) : (
+                <span className="pf-rating__rd">± {rating.rd}</span>
+              )}
             </div>
             <p className="pf-rating__games">{tPlural("training.rating.games", rating.games)}</p>
             {rating.history.length > 1 && (

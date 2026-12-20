@@ -3,8 +3,11 @@
     STOCKFISH_PATH=... python scripts/verify_lessons.py [--depth 20]
 
 Checks that every repertoire move of the player loses less than an inaccuracy, lists the moves each "find" step
-will accept, and confirms with the Lichess tablebase that every goal starts from the promised result (and that
-mates fit the move limit). Prints one line per item and exits non-zero on any failure. Needs network access.
+will accept (for a step that asks for mate, exactly the checkmating moves, as in the app), and confirms with the
+Lichess tablebase that every goal starts from the promised exact result and that a mate fits the move limit by the
+distance to mate. A result without DTM never verifies a mate limit. A start the 8-piece tables only bound
+(maybe-win) is reported as "bound", not as verified: the app then counts the attempt only on an exact verdict later.
+Prints one line per item and exits non-zero on any failure. Needs network access.
 """
 
 from __future__ import annotations
@@ -25,7 +28,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from tomchess.analysis.classify import INACCURACY, ep  # noqa: E402
 from tomchess.lessons.catalog import catalog  # noqa: E402
-from tomchess.lessons.tablebase import CATEGORY, DEFAULT_URL, USER_AGENT  # noqa: E402
+from tomchess.lessons.tablebase import CATEGORY, DEFAULT_URL, UNCERTAIN, USER_AGENT  # noqa: E402
 
 
 def score_dict(score: chess.engine.PovScore) -> dict:
@@ -46,6 +49,14 @@ def move_loss(engine, board: chess.Board, uci: str, depth: int) -> tuple[float, 
     return max(0.0, ep(best, mover) - ep(own_score, mover)), best, own_score
 
 
+def _mates(board: chess.Board, move: chess.Move) -> bool:
+    board.push(move)
+    try:
+        return board.is_checkmate()
+    finally:
+        board.pop()
+
+
 def tablebase(board: chess.Board) -> dict:
     url = DEFAULT_URL + "?" + urllib.parse.urlencode({"fen": board.fen()})
     request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
@@ -64,7 +75,7 @@ def main() -> int:
     args = parser.parse_args()
     engine = chess.engine.SimpleEngine.popen_uci(os.environ.get("STOCKFISH_PATH", "stockfish"))
     engine.configure({"Threads": max(1, (os.cpu_count() or 2) // 2), "Hash": 256})
-    failures = 0
+    failures = bounded = 0
     try:
         for lesson in catalog().lessons.values():
             if lesson.kind == "repertoire":
@@ -87,6 +98,12 @@ def main() -> int:
                     print(f"ok   {name}: puzzles {step['themes']} x{step['count']}")
                     continue
                 board = chess.Board(step["fen"])
+                if step["type"] == "find" and step.get("mate"):
+                    mates = [board.san(m) for m in board.legal_moves if board.gives_check(m) and _mates(board, m)]
+                    ok = bool(mates)
+                    print(f"{'ok  ' if ok else 'FAIL'} {name}: accepted only checkmate {mates}")
+                    failures += 0 if ok else 1
+                    continue
                 if step["type"] == "find":
                     mover = step["side"]
                     found = lines(engine, board, args.depth, 6)
@@ -102,16 +119,22 @@ def main() -> int:
                 keep = [m["san"] for m in data["moves"] if CATEGORY.get(m["category"]) is not None
                         and -CATEGORY[m["category"]] >= want]
                 ok = wdl == want
+                bound = data["category"] in UNCERTAIN
                 detail = f"result {data['category']}, dtz {data.get('dtz')}, dtm {data.get('dtm')}, keep {len(keep)}/" \
                          f"{len(data['moves'])} {keep[:8]}"
-                if step["goal"] == "mate" and data.get("dtm") is not None:
-                    ok = ok and abs(data["dtm"]) <= 2 * step["maxMoves"] - 1
-                print(f"{'ok  ' if ok else 'FAIL'} {name}: {step['goal']} {detail}")
+                if step["goal"] == "mate":
+                    # The game counts only a mate within the limit; WDL alone says nothing about how fast.
+                    ok = ok and not bound and data.get("dtm") is not None \
+                        and abs(data["dtm"]) <= 2 * step["maxMoves"] - 1
+                status = "FAIL" if not ok else "bound" if bound else "ok  "
+                print(f"{status} {name}: {step['goal']} {detail}")
                 failures += 0 if ok else 1
+                bounded += 1 if ok and bound else 0
                 time.sleep(0.5)
     finally:
         engine.quit()
-    print(f"{'all lesson content verified' if not failures else f'{failures} failures'}")
+    note = f" ({bounded} only bounded by the 8-piece tables)" if bounded else ""
+    print(f"{'all lesson content verified' if not failures else f'{failures} failures'}{note}")
     return 1 if failures else 0
 
 

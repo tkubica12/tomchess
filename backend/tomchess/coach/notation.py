@@ -18,6 +18,16 @@ SAN_TOKEN = re.compile(
     r")(?![\w])"
 )
 UCI_TOKEN = re.compile(r"(?<![\w-])[a-h][1-8][a-h][1-8][qrbn]?(?![\w])")
+SQUARE = re.compile(r"[a-h][1-8]")
+# Words after which a bare square names a square ("na f7", "pole e4"), not a pawn move.
+SQUARE_CONTEXT = re.compile(
+    r"(?:\bpol(?:e|i|em|í|ích)|\bna|\bz|\bze|\bdo|\bpřes|\bproti|\bk|\bke|\bu|\bkolem|\bmezi|\bdiagonál\w*|\břad\w*|\bsloupc\w*)\s*$",
+    re.IGNORECASE)
+
+
+def names_square(text: str, start: int, token: str) -> bool:
+    """A bare square right after a square word is a square, never a move suggestion."""
+    return SQUARE.fullmatch(token) is not None and SQUARE_CONTEXT.search(text[:start]) is not None
 
 
 def to_czech(san: str) -> str:
@@ -64,8 +74,8 @@ def parse_token(board: chess.Board, token: str) -> chess.Move | None:
     return None
 
 
-def tokens(text: str) -> list[str]:
-    """Move-like tokens in order of appearance (SAN, figurine SAN, castling or UCI)."""
+def located_tokens(text: str) -> list[tuple[int, str]]:
+    """Move-like tokens with their offsets, in order of appearance (SAN, figurine SAN, castling or UCI)."""
     found: list[tuple[int, str]] = [(m.start(), m.group(0)) for m in SAN_TOKEN.finditer(text)]
     found += [(m.start(), m.group(0)) for m in UCI_TOKEN.finditer(text)]
     seen: set[int] = set()
@@ -74,14 +84,23 @@ def tokens(text: str) -> list[str]:
         if start in seen:
             continue
         seen.add(start)
-        out.append(token)
+        out.append((start, token))
     return out
 
 
+def tokens(text: str) -> list[str]:
+    return [token for _start, token in located_tokens(text)]
+
+
 def find_move(board: chess.Board, text: str) -> tuple[chess.Move | None, str | None]:
-    """The first token in ``text`` that is a legal move here, else the first move-like token (illegal)."""
+    """The first token in ``text`` that is a legal move here, else the first move-like token (illegal).
+
+    Squares named as squares ("Co hrozí na f7?") are not moves and are skipped.
+    """
     first = None
-    for token in tokens(text):
+    for start, token in located_tokens(text):
+        if names_square(text, start, token):
+            continue
         move = parse_token(board, token)
         if move is not None:
             return move, token

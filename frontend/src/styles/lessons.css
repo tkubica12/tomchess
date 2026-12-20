@@ -711,6 +711,10 @@
   line-height: 1.55;
 }
 
+.ls-move--line {
+  border-color: var(--line-engine);
+}
+
 .ls-move--wrong {
   border-color: var(--cls-mistake);
 }
@@ -1015,7 +1019,7 @@ button.ls-human__row:hover {
 .ls-linehead__mistakes {
   font-size: var(--step--1);
   font-weight: 700;
-  color: var(--cls-mistake);
+  color: var(--card-ink-2);
 }
 
 .ls-feedback {
@@ -1128,4 +1132,16 @@ button.ls-human__row:hover {
   .ls-celebrate {
     animation: none;
   }
+}
+
+.rv-verdict.ls-verdict--open {
+  --tone: var(--card-ink-2);
+}
+
+.ls-hint__source {
+  display: block;
+  margin-top: var(--space-1);
+  font-size: var(--step--1);
+  font-weight: 600;
+  color: var(--card-ink-2);
 }

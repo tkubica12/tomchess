@@ -2,7 +2,9 @@
 
 Every move in the text must come from the verified lines handed to the model; sentences that cite
 another move, claim a mate or a material gain the facts do not contain, or quote numbers that are not
-in the facts are dropped. The engine facts stay the only source of chess truth.
+in the facts are dropped. Check and mate signs, move order and the squares pieces stand on are taken
+from the concrete verified positions, never from the model. The engine facts stay the only source of
+chess truth.
 """
 
 from __future__ import annotations
@@ -10,7 +12,9 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
-from .notation import SAN_TOKEN, bare, to_czech, to_english
+import chess
+
+from .notation import SAN_TOKEN, bare, names_square, to_czech, to_english
 
 SENTENCE_END = re.compile(r"(?<=[.!?…])[ \t]+")
 # "4. Jxe5" / "4… Jf6": bind the move number to its move so it never ends a sentence.
@@ -31,24 +35,79 @@ PIECE_VALUE = (
 )
 PERCENT = re.compile(r"\d+(?:[.,]\d+)?\s?%")
 DECIMAL = re.compile(r"[+−-]?\d+[.,]\d+")
-SQUARE_CONTEXT = re.compile(
-    r"(?:\bpol(?:e|i|em|í|ích)|\bna|\bz|\bze|\bdo|\bpřes|\bproti|\bk|\bke|\bu|\bkolem|\bmezi|\bdiagonál\w*|\břad\w*|\bsloupc\w*)\s*$",
-    re.IGNORECASE)
+# Moves joined only by spaces and move numbers ("1. e4 e5 2. Jf3") form one claimed sequence.
+RUN_GLUE = re.compile(r"[\s\u00a0]*(?:\d{1,3}(?:\.|…)[\s\u00a0]*)?")
+# "jezdec na f3", "dámu na d1": a claim that such a piece stands on that square.
+PIECE_ON = re.compile(r"\b(král|dám|věž|střel|jezd|pěš)\w*\s+na\s+([a-h][1-8])\b", re.IGNORECASE)
+PIECE_WORD = {"král": "K", "dám": "D", "věž": "V", "střel": "S", "jezd": "J", "pěš": "P"}
+PIECE_LETTER = {chess.KING: "K", chess.QUEEN: "D", chess.ROOK: "V", chess.BISHOP: "S", chess.KNIGHT: "J",
+                chess.PAWN: "P"}
+VALUES = {chess.PAWN: 1, chess.KNIGHT: 3, chess.BISHOP: 3, chess.ROOK: 5, chess.QUEEN: 9, chess.KING: 0}
+
+
+def _balance(board: chess.Board) -> int:
+    return sum(VALUES[p.piece_type] * (1 if p.color == chess.WHITE else -1) for p in board.piece_map().values())
 
 
 @dataclass
 class Facts:
-    """What the text may rely on: moves (Czech SAN), the largest material swing, mates and numbers."""
+    """What the text may rely on: moves (Czech SAN), lines, the largest material swing, mates and numbers."""
 
     moves: set[str] = field(default_factory=set)
     material: int = 0
     mate: bool = False
     numbers: set[str] = field(default_factory=set)
+    lines: list[list[str]] = field(default_factory=list)
+    suffixes: dict[str, set[str]] = field(default_factory=dict)
+    occupied: set[tuple[str, str]] = field(default_factory=set)
 
-    def add_line(self, san_cz: list[str]) -> None:
-        self.moves.update(bare(s) for s in san_cz)
-        if any(s.endswith("#") for s in san_cz):
+    def add_move(self, san_cz: str) -> None:
+        core = bare(san_cz)
+        self.moves.add(core)
+        self.suffixes.setdefault(core, set()).add(san_cz[len(core):].rstrip("!?"))
+        if san_cz.endswith("#"):
             self.mate = True
+
+    def add_position(self, board: chess.Board) -> None:
+        for square, piece in board.piece_map().items():
+            self.occupied.add((PIECE_LETTER[piece.piece_type], chess.square_name(square)))
+
+    def add_line(self, san_cz: list[str], board: chess.Board | None = None) -> None:
+        """A verified line; with its start position also the squares occupied and the material at its end."""
+        self.lines.append(list(san_cz))
+        for san in san_cz:
+            self.add_move(san)
+        if board is None:
+            return
+        b = board.copy(stack=False)
+        start = _balance(b)
+        self.add_position(b)
+        for san in san_cz:
+            try:
+                b.push(b.parse_san(to_english(bare(san), czech_first=True)))
+            except ValueError:
+                break
+            self.add_position(b)
+        self.material = max(self.material, abs(_balance(b) - start))
+
+    def merge(self, other: "Facts") -> None:
+        self.moves |= other.moves
+        self.mate = self.mate or other.mate
+        self.material = max(self.material, other.material)
+        self.lines += other.lines
+        for core, signs in other.suffixes.items():
+            self.suffixes.setdefault(core, set()).update(signs)
+        self.occupied |= other.occupied
+
+    def sequence(self, cores: list[str]) -> list[str] | None:
+        """The verified SAN (with its own check signs) of a contiguous run of moves, if any line has it."""
+        n = len(cores)
+        for line in self.lines:
+            bare_line = [bare(san) for san in line]
+            for i in range(len(bare_line) - n + 1):
+                if bare_line[i:i + n] == cores:
+                    return [san.rstrip("!?") for san in line[i:i + n]]
+        return None
 
 
 @dataclass
@@ -57,36 +116,71 @@ class Checked:
     dropped: int
 
 
-def _normalise_token(token: str, facts: Facts) -> str | None:
-    """Return the Czech SAN to print for a token, or None when the move is not verified."""
+def _verified_core(token: str, facts: Facts) -> str | None:
+    """The verified Czech SAN (without signs) a token refers to, or None when the move is not verified."""
     core = bare(token)
-    suffix = token[len(core):]
     if core in facts.moves:
-        return token
+        return core
     english = to_english(core, czech_first=False)
     czech = to_czech(english) if english and english[0] in "KQRBN" else english
     if czech in facts.moves:
-        return czech + suffix
+        return czech
     czech_promo = to_czech(to_english(core, czech_first=True))
     if czech_promo in facts.moves:
-        return czech_promo + suffix
+        return czech_promo
     return None
 
 
+def _signed(core: str, claimed: str, facts: Facts) -> str | None:
+    """Print a single move with the check sign it really has; an unverified mate sign drops the sentence."""
+    signs = facts.suffixes.get(core, {""})
+    if claimed == "#" and "#" not in signs:
+        return None
+    if len(signs) == 1:
+        return core + next(iter(signs))
+    return core + (claimed if claimed in signs else "")
+
+
 def _sentence_ok(sentence: str, facts: Facts) -> str | None:
-    out = []
-    last = 0
+    runs: list[list[tuple[int, int, str, str]]] = []
+    previous_end = None
     for match in SAN_TOKEN.finditer(sentence):
         token = match.group(0)
-        fixed = _normalise_token(token, facts)
-        if fixed is None:
-            is_square = re.fullmatch(r"[a-h][1-8]", token) is not None
-            if is_square and SQUARE_CONTEXT.search(sentence[:match.start()]):
+        core = _verified_core(token, facts)
+        if core is None:
+            if names_square(sentence, match.start(), token):
+                previous_end = None
                 continue
             return None
-        out.append(sentence[last:match.start()])
-        out.append(fixed)
-        last = match.end()
+        item = (match.start(), match.end(), core, token[len(bare(token)):])
+        glued = previous_end is not None and RUN_GLUE.fullmatch(sentence[previous_end:match.start()])
+        if glued:
+            runs[-1].append(item)
+        else:
+            runs.append([item])
+        previous_end = match.end()
+
+    replacements: list[tuple[int, int, str]] = []
+    for run in runs:
+        if len(run) == 1:
+            start, end, core, claimed = run[0]
+            printed = _signed(core, claimed, facts)
+            if printed is None:
+                return None
+            replacements.append((start, end, printed))
+            continue
+        verified = facts.sequence([core for _s, _e, core, _c in run])
+        if verified is None:
+            return None
+        for (start, end, _core, claimed), san in zip(run, verified):
+            if claimed == "#" and not san.endswith("#"):
+                return None
+            replacements.append((start, end, san))
+    out, last = [], 0
+    for start, end, printed in replacements:
+        out.append(sentence[last:start])
+        out.append(printed)
+        last = end
     out.append(sentence[last:])
     text = "".join(out)
     if MATE_WORD.search(text) and not facts.mate:
@@ -95,6 +189,11 @@ def _sentence_ok(sentence: str, facts: Facts) -> str | None:
         claimed = max((value for pattern, value in PIECE_VALUE if pattern.search(text)), default=0)
         if claimed and facts.material < claimed - 1:
             return None
+    if facts.occupied:
+        for match in PIECE_ON.finditer(text):
+            letter = next(v for k, v in PIECE_WORD.items() if match.group(1).lower().startswith(k))
+            if (letter, match.group(2)) not in facts.occupied:
+                return None
     for match in PERCENT.finditer(text):
         if match.group(0).replace(" ", "") not in facts.numbers:
             return None

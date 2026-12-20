@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 from .analysis.classify import BAD
 from .analysis.grade import grade_move
 from .analysis.evaluate import ANALYSIS_VERSION, analysis_item_id, line_dict
+from .analysis.recovery import requeue_if_lost
 from .auth import SessionUser, require_user
 from .coach.notation import UCI_TOKEN
 from .coach.service import Coach, CoachError
@@ -21,6 +22,8 @@ from .storage import Conflict, NotFound
 
 log = logging.getLogger(__name__)
 
+# A review still "pending" this long after the analysis finished was lost with its worker; it may be retried.
+COACH_PENDING_STALE_MS = 5 * 60 * 1000
 INTERNAL_FIELDS = ("id", "type", "userId", "_etag", "_rid", "_self", "_attachments", "_ts", "ttl")
 
 
@@ -117,6 +120,7 @@ def register_review(app: FastAPI, repo, engines, games: GameService, coach: Coac
             analysis = await current_analysis(user.user_id, doc)
             if analysis is None and doc["status"] == "finished":
                 doc = await requeue_if_stale(user.user_id, doc)
+                doc = await requeue_if_lost(games, enqueue, user.user_id, doc)
         body = None if analysis is None else {k: v for k, v in analysis.items() if k not in INTERNAL_FIELDS}
         xp = None
         if analysis is not None and progress is not None:
@@ -200,8 +204,11 @@ def register_review(app: FastAPI, repo, engines, games: GameService, coach: Coac
             if found is None:
                 raise GameError(404, "analysis_not_ready")
             analysis, etag = found
-            if (analysis.get("coach") or {}).get("status") in ("done", "pending"):
-                return analysis["coach"]
+            state = analysis.get("coach") or {}
+            stuck = state.get("status") == "pending" and \
+                games.now() - (analysis.get("completedAt") or 0) >= COACH_PENDING_STALE_MS
+            if state.get("status") == "done" or (state.get("status") == "pending" and not stuck):
+                return state
             review = await coach.review(doc, analysis)
             analysis["coach"] = review
             try:

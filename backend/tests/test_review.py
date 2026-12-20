@@ -6,7 +6,10 @@ import pytest
 
 from tomchess.analysis.classify import CLASSES, WIN_K, ep, move_accuracy, summarise
 from tomchess.coach import notation
+from tomchess.analysis.recovery import QUEUED_STALE_MS
 from tomchess.coach.validate import MOVE_NUMBER_TIGHT, Facts, check
+from tomchess.review import COACH_PENDING_STALE_MS
+from tomchess.training.progress import XP
 
 from .conftest import Harness, make_settings
 
@@ -135,6 +138,33 @@ def test_validator_drops_unverified_moves_and_claims():
     assert tight.text == "Tah 3.\u00a0Sc4 je nepřesný. Lepší bylo 3…\u00a0e5."
     assert MOVE_NUMBER_TIGHT.sub("#", "ztráta 2.5 bodu") == "ztráta 2.5 bodu"
 
+
+
+def test_squares_named_as_squares_are_not_moves():
+    board = chess.Board()
+    assert notation.find_move(board, "Co hrozí na f7?") == (None, None)
+    assert notation.find_move(board, "Proč ne e4?")[0] == chess.Move.from_uci("e2e4")
+    assert notation.find_move(board, "Proč ne Jf7?") == (None, "Jf7")
+    assert notation.find_move(board, "Je pole e4 důležité, nebo mám hrát d4?")[0] == chess.Move.from_uci("d2d4")
+
+
+def test_validator_takes_signs_order_squares_and_material_from_the_verified_positions():
+    only_e4 = Facts()
+    only_e4.add_line(["e4"])
+    assert check("Zahraj e4#.", only_e4).dropped == 1, "a mate sign needs a verified mate"
+    assert check("Zahraj e4+.", only_e4).text == "Zahraj e4."
+
+    italian = "r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4"
+    facts = Facts()
+    facts.add_line(["Sxf7+", "Kxf7", "Jxe5+"], chess.Board(italian))
+    assert check("Po Sxf7 Kxf7 Jxe5 máš zpátky pěšce.", facts).text == "Po Sxf7+ Kxf7 Jxe5+ máš zpátky pěšce."
+    assert check("Hraj 4. Sxf7 4… Kxf7.", facts).text == "Hraj 4.\u00a0Sxf7+ 4…\u00a0Kxf7."
+    assert check("Po Sxf7 Jxe5 vyhraješ.", facts).dropped == 1, "moves out of their verified order"
+    assert check("Jezdec na c6 kryje pěšce.", facts).dropped == 0
+    assert check("Jezdec na d4 kryje pěšce.", facts).dropped == 1, "no knight stands on d4 in any verified position"
+    assert facts.material == 1
+    assert check("Získáš pěšce.", facts).dropped == 0
+    assert check("Získáš jezdce.", facts).dropped == 1
 
 class FakeLLM:
     enabled = True
@@ -299,3 +329,75 @@ def test_material_change_waits_for_the_recapture():
     assert settled_change(rook, ["d1d5", "e8e7"], chess.WHITE) == 5
     assert settled_change(rook, ["e1e2", "d5d1"], chess.WHITE) == 0
 
+
+
+def wait_review(h, gid, done=lambda body: body["analysis"] is not None):
+    deadline = time.time() + 10
+    while time.time() < deadline:
+        body = h.client.get(f"/api/games/{gid}/analysis").json()
+        if done(body):
+            return body
+        time.sleep(0.05)
+    raise AssertionError("analysis did not finish")
+
+
+def test_failed_enqueue_still_settles_the_game_and_the_lost_analysis_is_sent_again(player):
+    h = player
+    send = h.queue.send
+
+    async def queue_down(_body):
+        raise RuntimeError("queue down")
+
+    h.queue.send = queue_down
+    game = h.new_game()
+    h.wait_bot(h.move(game, "e2e4").json())
+    assert h.post(f"/api/games/{game['id']}/resign", {"requestId": "resign-0001"}).status_code == 200
+    gid = game["id"]
+    assert h.client.get(f"/api/games/{gid}/analysis").json()["status"] == "queued"
+    assert h.client.get("/api/profile").json()["ratings"][0]["games"] == 1
+    assert h.client.get("/api/progress").json()["xp"] == 10
+
+    h.queue.send = send
+    early = h.post(f"/api/games/{gid}/analyse")
+    assert early.status_code == 202 and early.json()["status"]["status"] == "queued" and h.queue.sent == []
+
+    h.clock.advance(QUEUED_STALE_MS)
+    assert h.post(f"/api/games/{gid}/analyse").json()["status"]["reason"] == "retry"
+    assert len(h.queue.sent) == 1
+    h.client.get(f"/api/games/{gid}/analysis")
+    assert len(h.queue.sent) == 1, "a fresh retry is not sent twice"
+    done = wait_review(h, gid)
+    assert done["status"] == "done"
+    assert h.client.get("/api/profile").json()["ratings"][0]["games"] == 1
+    assert h.client.get("/api/progress").json()["xp"] == 10 + XP["review"], "the game XP counted once"
+
+
+def test_redelivery_completes_a_pending_coach_review_without_analysing_again(coached):
+    import asyncio
+
+    h = coached
+    body = finished_game(h)
+    gid, revision = body["game"]["id"], body["game"]["revision"]
+    created = body["analysis"]["createdAt"]
+    xp = h.client.get("/api/progress").json()["xp"]
+
+    def crash_before_coach():
+        item, etag = asyncio.run(h.repo.get("sub-player", f"analysis:{gid}"))
+        item["coach"] = {"status": "pending"}
+        asyncio.run(h.repo.replace(item, etag))
+
+    crash_before_coach()
+    assert h.post(f"/api/games/{gid}/coach/review").json() == {"status": "pending"}, "a running review is not doubled"
+
+    calls = len(h.llm.calls)
+    h.clock.advance(1000)
+    h.client.portal.call(h.queue.send, {"kind": "analysis", "userId": "sub-player", "gameId": gid, "revision": revision})
+    after = wait_review(h, gid, lambda b: b["analysis"]["coach"]["status"] != "pending")
+    assert after["analysis"]["coach"]["status"] == "done"
+    assert after["analysis"]["createdAt"] == created, "the engine analysis was reused"
+    assert len(h.llm.calls) == calls + 1
+    assert h.client.get("/api/progress").json()["xp"] == xp
+
+    crash_before_coach()
+    h.clock.advance(COACH_PENDING_STALE_MS)
+    assert h.post(f"/api/games/{gid}/coach/review").json()["status"] == "done", "a stuck review can be retried"

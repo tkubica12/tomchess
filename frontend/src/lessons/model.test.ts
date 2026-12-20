@@ -16,6 +16,7 @@ import {
   openingAt,
   pathTo,
   playerMoveAt,
+  resumeStep,
   stepForward,
   turnAt,
 } from "./model";
@@ -114,6 +115,13 @@ describe("lesson progress", () => {
     expect(firstOpenStep(all)).toBe(0);
     expect(nextStepIndex(all, 2)).toBe(3);
     expect(nextStepIndex(all, 3)).toBeNull();
+  });
+
+  it("returns to the step whose attempt was running", () => {
+    const step = (id: string, type: LessonStep["type"], done: boolean) => ({ id, type, title: "", prompt: "", done }) as LessonStep;
+    const steps = [step("sixth", "goal", true), step("tempo", "goal", false), step("defend", "goal", false)];
+    expect(resumeStep(steps, (id) => id === "defend")).toBe(2);
+    expect(resumeStep(steps, () => false)).toBe(1);
   });
 
   it("summarises goals", () => {

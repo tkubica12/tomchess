@@ -55,10 +55,46 @@ def automatic_result(board: chess.Board, at_ms: int) -> dict | None:
     return result(winner, _REASONS[outcome.termination], at_ms)
 
 
+# Budget for proving a dead position on flag fall; a position that is not proven dead within it counts as winnable.
+DEAD_DEPTH, DEAD_NODES = 6, 400
+
+
+class _Undecided(Exception):
+    pass
+
+
+def _mate_reachable(board: chess.Board, winner: chess.Color, depth: int, budget: list[int]) -> bool:
+    if board.is_checkmate():
+        return board.turn != winner
+    if board.is_stalemate() or board.has_insufficient_material(winner):
+        return False
+    budget[0] -= 1
+    if depth == 0 or budget[0] < 0:
+        raise _Undecided
+    for move in list(board.legal_moves):
+        board.push(move)
+        try:
+            if _mate_reachable(board, winner, depth - 1, budget):
+                return True
+        finally:
+            board.pop()
+    return False
+
+
+def can_ever_mate(board: chess.Board, winner: chess.Color) -> bool:
+    """False only when no legal sequence lets ``winner`` mate, e.g. the only legal reply captures their last piece."""
+    if board.has_insufficient_material(winner):
+        return False
+    try:
+        return _mate_reachable(board.copy(stack=False), winner, DEAD_DEPTH, [DEAD_NODES])
+    except _Undecided:
+        return True
+
+
 def timeout_result(board: chess.Board, flagged: str, at_ms: int) -> dict:
     """Flag fall: the opponent wins unless they cannot mate by any legal sequence."""
     opponent = other(flagged)
-    if board.has_insufficient_material(color_value(opponent)):
+    if not can_ever_mate(board, color_value(opponent)):
         return result(None, "timeout_insufficient", at_ms)
     return result(opponent, "timeout", at_ms)
 

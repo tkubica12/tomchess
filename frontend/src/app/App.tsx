@@ -31,7 +31,6 @@ const FULLSCREEN = new Set<Route["name"]>(["game", "review", "drill", "puzzle", 
 type Boot = { phase: "loading" } | { phase: "login"; forbidden?: boolean } | { phase: "ready"; me: Me } | { phase: "failed" };
 
 const WAKE_DELAY_MS = 1200;
-const sleep = (ms: number) => new Promise((resolve) => window.setTimeout(resolve, ms));
 
 function useTheme(theme: Settings["theme"] | undefined) {
   useEffect(() => {
@@ -57,6 +56,19 @@ export function App() {
   const [online, setOnline] = useState(navigator.onLine);
   const engineReady = useRef(false);
   const retryWake = useRef<() => void>(() => undefined);
+  /** Ends the current pause between wake-up attempts early ("Zkusit znovu" while still trying). */
+  const nudge = useRef<() => void>(() => undefined);
+  const nap = useCallback(
+    (ms: number) =>
+      new Promise<void>((resolve) => {
+        const timer = window.setTimeout(resolve, ms);
+        nudge.current = () => {
+          window.clearTimeout(timer);
+          resolve();
+        };
+      }),
+    [],
+  );
 
   useTheme(settings?.theme);
 
@@ -93,14 +105,14 @@ export function App() {
             return;
           }
           setWake((current) => current ?? { startedAt: Date.now(), failed: false });
-          await sleep(backoff);
+          await nap(backoff);
           backoff = Math.min(backoff * 1.5, 8000);
         }
       }
     } finally {
       window.clearTimeout(slow);
     }
-  }, []);
+  }, [nap]);
 
   useEffect(() => {
     installActivityTracking();
@@ -133,7 +145,7 @@ export function App() {
           if (status.state === "error") break;
         } catch (error) {
           if (!isTransient(error)) break;
-          await sleep(1500);
+          await nap(1500);
         }
         setWake({ startedAt, failed: false });
       }
@@ -149,7 +161,7 @@ export function App() {
     } finally {
       window.clearTimeout(slow);
     }
-  }, []);
+  }, [nap]);
 
   const showToast = useCallback((message: string) => {
     setToast(message);
@@ -188,8 +200,22 @@ export function App() {
           <XpToast />
         </AppContext.Provider>
       )}
-      {wake && <WakeCard startedAt={wake.startedAt} failed={wake.failed} onRetry={() => retryWake.current()} />}
-      {!online && (
+      {wake && (
+        <WakeCard
+          startedAt={wake.startedAt}
+          failed={wake.failed}
+          online={online}
+          onRetry={() => {
+            if (wake.failed) {
+              retryWake.current();
+              return;
+            }
+            setWake((current) => current && { ...current, startedAt: Date.now() });
+            nudge.current();
+          }}
+        />
+      )}
+      {!online && !wake && (
         <div className="toast notice" role="status">
           {t("pwa.offline")}
         </div>
@@ -272,7 +298,7 @@ function Screen({ route }: { route: Route }) {
     case "practice":
       return <PuzzleScreen key={`free:${route.motif ?? ""}`} source={{ kind: "free", motif: route.motif }} />;
     case "rush":
-      return <RushScreen key={route.minutes ?? 0} autostart={route.minutes} />;
+      return <RushScreen autostart={route.minutes} />;
     case "lessons":
       return <LessonsScreen />;
     case "lesson":

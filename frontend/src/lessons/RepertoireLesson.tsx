@@ -20,6 +20,7 @@ import {
   openingAt,
   pathTo,
   playerMoveAt,
+  hasSavedRun,
   runKey,
   stepBack,
   stepForward,
@@ -42,7 +43,7 @@ interface Props {
 
 /** An opening repertoire: walk the tree (Projít) or play its lines from memory (Procvičit). */
 export function RepertoireLesson({ lesson, onUpdate }: Props) {
-  const [mode, setMode] = useState<Mode>(() => (lesson.done > 0 ? "practice" : "learn"));
+  const [mode, setMode] = useState<Mode>(() => (lesson.done > 0 || hasSavedRun(lesson.id, null) ? "practice" : "learn"));
   const rep = lesson.repertoire as Repertoire;
 
   const head = (
@@ -564,7 +565,7 @@ function Practice({
       )}
 
       {running && wrong && (
-        <div className="ls-move ls-move--wrong" role="status">
+        <div className="ls-move ls-move--line" role="status">
           <p className="ls-move__head">{tMove("lesson.rep.expected", figurine(wrong.expected.san))}</p>
           {wrong.expected.purpose && <LessonProse as="p" text={wrong.expected.purpose} />}
           <p className="pf-note">{t("lesson.rep.playIt")}</p>

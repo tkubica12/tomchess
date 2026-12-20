@@ -39,16 +39,35 @@ BADGES = (
     ("opening_mastered", lambda d: d["counters"].get("openingsMastered", 0) >= 1),
 )
 
-# Lichess puzzle themes that train each profile motif (a puzzle counts for every motif it matches).
+# Puzzle motifs and the Lichess themes that train them. A theme such as "fork" does not say who missed or allowed
+# the tactic, so a motif has no direction and the themes of different motifs do not overlap: a puzzle counts once
+# per motif it matches.
 MOTIF_THEMES = {
     "hanging_piece": ("hangingPiece",),
-    "allowed_fork": ("fork",),
-    "missed_fork": ("fork",),
-    "allowed_mate": ("mateIn1", "mateIn2", "backRankMate"),
-    "missed_mate": ("mateIn1", "mateIn2", "mateIn3", "backRankMate"),
-    "lost_material": ("hangingPiece", "trappedPiece", "pin", "skewer"),
-    "missed_material": ("hangingPiece", "trappedPiece", "pin", "skewer", "discoveredAttack"),
+    "fork": ("fork",),
+    "mate": ("mateIn1", "mateIn2", "mateIn3", "backRankMate"),
+    "material": ("trappedPiece", "pin", "skewer", "discoveredAttack"),
 }
+# A weakness found in the games trains the puzzle motif of its kind.
+WEAKNESS_MOTIF = {"hanging_piece": "hanging_piece", "allowed_fork": "fork", "missed_fork": "fork",
+                  "allowed_mate": "mate", "missed_mate": "mate", "lost_material": "material",
+                  "missed_material": "material"}
+
+
+def puzzle_motif(code: str | None) -> str | None:
+    """The puzzle motif for a motif or a weakness code (plans and progress before 3d stored weakness codes)."""
+    if code is None:
+        return None
+    return code if code in MOTIF_THEMES else WEAKNESS_MOTIF.get(code)
+
+
+def _motif_rows(doc: dict, motif: str) -> list[dict]:
+    rows = doc["motifs"].get(motif)
+    if rows is not None:
+        return rows
+    # Older progress kept a puzzle under both directions; one copy is the motif's history.
+    legacy = [doc["motifs"].get(code, []) for code, m in WEAKNESS_MOTIF.items() if m == motif and code != motif]
+    return list(max(legacy, key=len, default=[]))
 
 
 def level_for(xp: int) -> tuple[int, int, int]:
@@ -103,7 +122,7 @@ def motif_training(doc: dict) -> list[dict]:
     """First-try success on never-seen puzzles per motif: recent window against the one before (VYU-6)."""
     out = []
     for code in MOTIF_THEMES:
-        rows = doc["motifs"].get(code, [])
+        rows = _motif_rows(doc, code)
         out.append({"code": code, "recent": _rate(rows[-MOTIF_WINDOW:]),
                     "previous": _rate(rows[-2 * MOTIF_WINDOW:-MOTIF_WINDOW])})
     return out
@@ -191,11 +210,15 @@ class ProgressStore:
         return round(r) - old
 
     def record_motifs(self, doc: dict, puzzle, ok: bool) -> None:
+        motifs = doc["motifs"]
+        for code in MOTIF_THEMES:
+            motifs[code] = _motif_rows(doc, code)
+        for code, motif in WEAKNESS_MOTIF.items():
+            if code != motif:
+                motifs.pop(code, None)
         for code, themes in MOTIF_THEMES.items():
             if any(t in puzzle.themes for t in themes):
-                rows = doc["motifs"].setdefault(code, [])
-                rows.append({"at": self.now(), "ok": ok})
-                doc["motifs"][code] = rows[-MOTIF_ATTEMPTS_KEPT:]
+                motifs[code] = (motifs[code] + [{"at": self.now(), "ok": ok}])[-MOTIF_ATTEMPTS_KEPT:]
 
     @staticmethod
     def mark_seen(doc: dict, puzzle_id: str) -> None:

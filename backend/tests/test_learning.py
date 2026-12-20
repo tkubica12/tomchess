@@ -269,3 +269,40 @@ def test_live_comments_only_in_training_and_validated(coached):
     off = h.post(f"/api/games/{game['id']}/coach/comment", {"ply": 0})
     assert off.status_code == 409 and off.json()["error"] == "coach_comments_off"
     assert state["coachComments"] is True
+
+
+def test_live_comment_offers_an_equally_good_move_as_an_example(coached):
+    h = coached
+    game = h.new_game(mode="training", timeControl="untimed")
+    h.fake.scripted = ["d7d5", "f7f5"]
+    state = game
+    for uci in ["e2e4", "b1c3", "a2a3"]:
+        state = h.wait_bot(h.move(state, uci).json())
+    h.llm.replies = ["Šlo brát pěšce, například 3. Jxd5 nebo 3. exd5."]
+    body = h.post(f"/api/games/{game['id']}/coach/comment", {"ply": 4}).json()
+    prompt = h.llm.calls[-1]["prompt"]
+    assert "lepšíTah" in prompt and "stejněDobrýJeTaké" in prompt and "například" in prompt
+    assert body["cls"] in ("inaccuracy", "mistake", "blunder")
+    assert body["text"].replace("\u00a0", " ") == "Šlo brát pěšce, například 3. Jxd5 nebo 3. exd5."
+
+
+def test_live_comment_after_a_takeback_belongs_to_the_new_position(coached):
+    h = coached
+    game = h.new_game(mode="training", timeControl="untimed")
+    h.fake.scripted = ["e7e5", "b8c6", "c7c5", "d7d6"]
+    state = game
+    for uci in ["e2e4", "g1f3"]:
+        state = h.wait_bot(h.move(state, uci).json())
+    h.llm.replies = ["Dobrý vývoj jezdce."]
+    first = h.post(f"/api/games/{game['id']}/coach/comment", {"ply": 2}).json()
+    assert first["text"] == "Dobrý vývoj jezdce."
+    for _ in range(2):
+        state = h.post(f"/api/games/{game['id']}/takeback", {"expectedRevision": state["revision"]}).json()
+    assert state["moves"] == []
+    for uci in ["e2e4", "g1f3"]:
+        state = h.wait_bot(h.move(state, uci).json())
+    assert [m["uci"] for m in state["moves"]][:3] == ["e2e4", "c7c5", "g1f3"]
+    calls = len(h.llm.calls)
+    h.llm.replies = ["Jezdec jde do hry."]
+    again = h.post(f"/api/games/{game['id']}/coach/comment", {"ply": 2}).json()
+    assert len(h.llm.calls) == calls + 1 and again["text"] == "Jezdec jde do hry."
