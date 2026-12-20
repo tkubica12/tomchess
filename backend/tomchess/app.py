@@ -37,6 +37,9 @@ from .engines import opponents
 from .engines.core import EngineManager
 from .games.service import TIME_CONTROLS, GameError, GameService
 from .jobqueue import LocalQueue
+from .learning import rating as ratings
+from .learning.api import register_learning
+from .learning.imports import ChessCom, Importer
 from .platform import Platform
 from .review import register_review
 from .storage import Conflict
@@ -106,6 +109,7 @@ def create_app(
     queue=None,
     llm=None,
     google_keys: GoogleKeys | None = None,
+    chesscom: ChessCom | None = None,
     now=None,
     sleep=None,
 ) -> FastAPI:
@@ -121,13 +125,22 @@ def create_app(
     async def enqueue_analysis(user_id: str, doc: dict) -> None:
         await queue.send({"kind": "analysis", "userId": user_id, "gameId": doc["gameId"], "revision": doc["revision"]})
 
+    async def game_finished(user_id: str, doc: dict) -> None:
+        await enqueue_analysis(user_id, doc)
+        try:
+            await ratings.record_game(repo, user_id, doc)
+        except Exception:  # noqa: BLE001 - the rating can be recomputed; never fail the game
+            log.exception("rating update failed")
+
     service_kwargs = {"now": now} if now else {}
     if sleep:
         service_kwargs["sleep"] = sleep
-    games = GameService(repo, engines, settings, on_finished=enqueue_analysis, **service_kwargs)
+    games = GameService(repo, engines, settings, on_finished=game_finished, **service_kwargs)
     if llm is None and settings.llm_enabled:
         llm = LLM(settings, credential=platform.credential())
     coach = Coach(repo, llm, engines, settings, **({"now": now} if now else {}))
+    chesscom = chesscom or ChessCom()
+    importer = Importer(repo, chesscom, enqueue_analysis, games.now)
     local_worker = AnalysisWorker(repo, engines, settings, coach=coach) if isinstance(queue, LocalQueue) else None
 
     @asynccontextmanager
@@ -138,6 +151,7 @@ def create_app(
         if drain is not None:
             drain.cancel()
         await engines.close()
+        await chesscom.close()
         if llm is not None and getattr(llm, "_credential", None) is platform._credential:
             llm._credential = None  # owned by the platform
         if llm is not None:
@@ -406,6 +420,7 @@ def create_app(
         return {"continue": found is not None}
 
     register_review(app, repo, engines, games, coach, enqueue_analysis)
+    register_learning(app, repo, games, coach, importer, enqueue_analysis, load_profile)
 
     @app.get("/")
     async def root():

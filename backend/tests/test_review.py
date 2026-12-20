@@ -1,28 +1,37 @@
+import math
 import time
 
 import chess
 import pytest
 
-from tomchess.analysis.classify import CLASSES, move_accuracy, summarise
+from tomchess.analysis.classify import CLASSES, WIN_K, ep, move_accuracy, summarise
 from tomchess.coach import notation
-from tomchess.coach.validate import Facts, check
+from tomchess.coach.validate import MOVE_NUMBER_TIGHT, Facts, check
 
 from .conftest import Harness, make_settings
 
 DRAW = [0, 1000, 0]
 
 
+def cp_for(wdl):
+    """Centipawns whose Lichess win% equals the WDL expected points, so tests can think in EP."""
+    e = (wdl[0] + wdl[1] / 2) / 1000
+    if e >= 0.9999 or e <= 0.0001:
+        return 1000 if e > 0.5 else -1000
+    return -math.log(1 / e - 1) / WIN_K
+
+
 def pos(fen, wdl, lines=(), played=None, by="human"):
     board = chess.Board(fen)
     entry = {"ply": 0, "fen": fen, "turn": "white" if board.turn else "black",
-             "eval": {"cp": 0, "mate": None, "wdl": list(wdl)}, "lines": []}
+             "eval": {"cp": cp_for(wdl), "mate": None, "wdl": list(wdl)}, "lines": []}
     for uci_line, line_wdl in lines:
         b = board.copy()
         san = []
         for uci in uci_line:
             san.append(b.san(chess.Move.from_uci(uci)))
             b.push_uci(uci)
-        entry["lines"].append({"uci": uci_line[0], "san": san[0], "pv": list(uci_line), "pvSan": san, "cp": 0,
+        entry["lines"].append({"uci": uci_line[0], "san": san[0], "pv": list(uci_line), "pvSan": san, "cp": cp_for(line_wdl),
                                "mate": None, "wdl": list(line_wdl)})
     if played:
         entry["played"] = {"uci": played, "san": board.san(chess.Move.from_uci(played)), "by": by}
@@ -46,7 +55,7 @@ def test_hanging_rook_is_a_blunder_with_refutation_and_better_line():
     )
     move = summarise(positions, "white")["moves"][0]
     assert move["cls"] == "blunder"
-    assert move["loss"] == 0.5
+    assert move["loss"] == pytest.approx(0.4754, abs=1e-4)
     assert "hanging_piece" in move["reasons"]
     assert move["best"] == {"uci": "a1a8", "san": "Ra8+"}
     assert move["refutation"]["fen"] == ROOKS_AFTER_RA5 and move["refutation"]["moves"][0] == "d5a5"
@@ -122,6 +131,9 @@ def test_validator_drops_unverified_moves_and_claims():
     assert check(text, facts).dropped == 5
     numbered = check("Tahem **4. Jxe5** jsi vzal pěšce. Po 4… e5 hraj Sc4.\n\nPravidlo: kryj figury.", facts)
     assert numbered.text == "Tahem 4.\u00a0Jxe5 jsi vzal pěšce. Po 4…\u00a0e5 hraj Sc4.\n\nPravidlo: kryj figury."
+    tight = check("Tah 3.Sc4 je nepřesný. Lepší bylo 3…e5.", facts)
+    assert tight.text == "Tah 3.\u00a0Sc4 je nepřesný. Lepší bylo 3…\u00a0e5."
+    assert MOVE_NUMBER_TIGHT.sub("#", "ztráta 2.5 bodu") == "ztráta 2.5 bodu"
 
 
 class FakeLLM:
@@ -264,3 +276,26 @@ def test_no_evaluation_or_advice_during_a_rated_game_and_limits(coached):
     coached.llm.down = False
     codes = [coached.post(f"/api/games/{gid}/coach/explain", {"ply": p}).status_code for p in (1, 2, 3, 0)]
     assert codes[-1] == 429 and codes.count(200) >= 1
+
+
+def test_grading_uses_the_lichess_win_curve_not_steep_engine_wdl():
+    # 1. e4 d6 2. Jf3 Sg4: Stockfish +0.95 for d4, +0.24 after 3. a3. Engine WDL would call a3 a blunder.
+    best = {"cp": 95, "mate": None, "wdl": [445, 545, 10]}
+    a3 = {"cp": 24, "mate": None, "wdl": [40, 950, 10]}
+    loss = ep(best, "white") - ep(a3, "white")
+    assert 0.05 <= loss < 0.10
+    assert ep({"cp": None, "mate": 3, "wdl": [1000, 0, 0]}, "black") == 0.0
+    assert ep({"cp": None, "mate": 0, "wdl": [0, 0, 1000]}, "white") == 0.0
+
+
+def test_material_change_waits_for_the_recapture():
+    from tomchess.analysis.motifs import settled_change
+    board = chess.Board()
+    for uci in ("e2e4", "d7d6", "g1f3", "c8g4"):
+        board.push_uci(uci)
+    # 3. a3 c5 4. h3 Sxf3 5. Dxf3: bishop for knight is an even trade.
+    assert settled_change(board, ["a2a3", "c7c5", "h2h3", "g4f3", "d1f3", "a7a6"], chess.WHITE) == 0
+    rook = chess.Board("4k3/8/8/3r4/8/8/8/3RK3 w - - 0 1")
+    assert settled_change(rook, ["d1d5", "e8e7"], chess.WHITE) == 5
+    assert settled_change(rook, ["e1e2", "d5d1"], chess.WHITE) == 0
+

@@ -93,19 +93,22 @@ const stored = (position: AnalysedPosition | undefined): LiveEval | null =>
 /** "12. ♘f3" from the position before the move. */
 const moveName = (fenBefore: string, san: string) => `${movePrefix(fenBefore)}\u00a0${figurine(san)}`;
 
-export function ReviewScreen({ gameId }: { gameId: string }) {
+/** ``initialPly`` opens the review at that position (the move played from it is the one discussed). */
+export function ReviewScreen({ gameId, initialPly }: { gameId: string; initialPly?: number }) {
   const app = useApp();
   const { data, error, retry, setCoach } = useReview(gameId);
   const game = data?.game ?? null;
   const analysis = data?.status === "done" ? data.analysis : null;
 
-  const [plyState, setPly] = useState<number | null>(null);
+  const [plyState, setPly] = useState<number | null>(initialPly ?? null);
   const [mode, setMode] = useState<Mode>(GAME);
   const [flipped, setFlipped] = useState(false);
   const [promotion, setPromotion] = useState<{ orig: Key; dest: Key; fen: string } | null>(null);
   const [syncKey, setSyncKey] = useState(0);
   const [coachCache, setCoachCache] = useState<Record<number, CoachEntry>>({});
   const [retrying, setRetrying] = useState(false);
+  const [queueing, setQueueing] = useState(false);
+  const [queueError, setQueueError] = useState<string | null>(null);
   const trySeq = useRef(0);
   const stageRef = useRef<HTMLDivElement>(null);
 
@@ -419,6 +422,19 @@ export function ReviewScreen({ gameId }: { gameId: string }) {
     }
   };
 
+  const queueAnalysis = async () => {
+    setQueueing(true);
+    setQueueError(null);
+    try {
+      await api.analyse(gameId);
+      retry();
+    } catch (err) {
+      setQueueError(tCode("error", errorCode(err), "error.generic"));
+    } finally {
+      setQueueing(false);
+    }
+  };
+
   const downloadPgn = async () => {
     if (!game) return;
     try {
@@ -609,6 +625,26 @@ export function ReviewScreen({ gameId }: { gameId: string }) {
             </h2>
           </div>
           <p className="rv-status__text">{t("review.preparingText")}</p>
+        </section>
+      );
+    }
+    if (status === "none") {
+      return (
+        <section className="card rv-card rv-summary rv-status">
+          <div className="card__head">
+            <h2 className="card__title">{t("review.title")}</h2>
+          </div>
+          <p className="rv-status__text">{t("review.none")}</p>
+          {queueError && (
+            <p className="notice notice--error" role="alert">
+              {queueError}
+            </p>
+          )}
+          <div className="rv-status__actions">
+            <button type="button" className="btn btn--primary" disabled={queueing} onClick={() => void queueAnalysis()}>
+              {queueing ? t("review.analyseBusy") : t("review.analyseNow")}
+            </button>
+          </div>
         </section>
       );
     }

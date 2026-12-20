@@ -30,6 +30,8 @@ export interface GameController {
   pause: () => Promise<void>;
   retryBot: () => void;
   dismissNotice: () => void;
+  /** Adopt a newer state returned by a side request (e.g. the coach switch). */
+  applyState: (next: GameState) => void;
 }
 
 const sleep = (ms: number) => new Promise((resolve) => window.setTimeout(resolve, ms));
@@ -278,6 +280,7 @@ export function useGame(gameId: string, initial?: GameState | null): GameControl
       pause,
       retryBot,
       dismissNotice: () => setNotice(null),
+      applyState: apply,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [state, receivedAt, pending, reconnecting, loadError, notice, busy, move, retryBot],

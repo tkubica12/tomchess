@@ -47,9 +47,11 @@ export function GameOverCard({ state, onRematch }: GameOverCardProps) {
             {t("review.open")}
           </a>
         )}
-        <button type="button" className={`btn ${analysisDone ? "btn--quiet" : "btn--primary"}`} onClick={onRematch}>
-          {t("game.newGame")}
-        </button>
+        {state.mode !== "imported" && (
+          <button type="button" className={`btn ${analysisDone ? "btn--quiet" : "btn--primary"}`} onClick={onRematch}>
+            {t("game.newGame")}
+          </button>
+        )}
         <a className="btn btn--quiet" {...linkProps(paths.setup())}>
           {t("home.custom")}
         </a>

@@ -1,0 +1,122 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ApiError, api } from "../api/client";
+import type { GameState, LiveComment } from "../api/types";
+import { t } from "../i18n";
+import { acceptComment, commentTarget, keepPlayed, latestHumanPly, type CoachedMove } from "./liveCoach";
+
+export interface ShownComment extends CoachedMove {
+  comment: LiveComment;
+}
+
+export interface LiveCoach {
+  enabled: boolean;
+  toggling: boolean;
+  thinking: CoachedMove | null;
+  comments: ShownComment[];
+  error: string | null;
+  setEnabled: (on: boolean) => void;
+}
+
+const KEEP = 3;
+const SILENT = new Set(["coach_comments_off", "not_training", "game_not_active", "invalid_ply"]);
+
+function errorText(error: unknown): string | null {
+  if (error instanceof ApiError) {
+    if (error.code && SILENT.has(error.code)) return null;
+    if (error.code === "coach_unavailable") return t("live.unavailable");
+    if (error.code === "coach_limit") return t("live.limit");
+  }
+  return t("live.error");
+}
+
+/** Short coach comments after the player's moves in a training game. Never touches the move flow. */
+export function useLiveCoach(state: GameState | null, applyState: (next: GameState) => void): LiveCoach {
+  const training = state?.mode === "training" && state.status === "active";
+  const [override, setOverride] = useState<boolean | null>(null);
+  const [toggling, setToggling] = useState(false);
+  const [comments, setComments] = useState<ShownComment[]>([]);
+  const [thinking, setThinking] = useState<CoachedMove | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const handled = useRef<CoachedMove[] | null>(null);
+  const inflight = useRef<AbortController | null>(null);
+  const latest = useRef({ moves: state?.moves ?? [], enabled: false });
+
+  const enabled = Boolean(training && (override ?? state?.coachComments));
+  latest.current = { moves: state?.moves ?? [], enabled };
+
+  const stop = () => {
+    inflight.current?.abort();
+    inflight.current = null;
+    setThinking(null);
+  };
+
+  useEffect(() => {
+    if (!state || !training) return;
+    const moves = state.moves;
+    // A move that was already on the board when the page opened is not news.
+    if (handled.current === null) {
+      const ply = latestHumanPly(moves);
+      handled.current = ply >= 0 ? [{ ply, uci: moves[ply].uci }] : [];
+    }
+    handled.current = keepPlayed(handled.current, moves);
+    setComments((list) => keepPlayed(list, moves));
+    // While the switch is saving, the server may still say no: wait for its answer.
+    if (!enabled || toggling) return;
+
+    const target = commentTarget(moves, handled.current);
+    if (!target) return;
+    handled.current = [...handled.current, target];
+    inflight.current?.abort();
+    const controller = new AbortController();
+    inflight.current = controller;
+    setThinking(target);
+    setError(null);
+    api
+      .liveComment(state.id, target.ply, controller.signal)
+      .then((comment) => {
+        if (controller.signal.aborted || (comment.uci && comment.uci !== target.uci)) return;
+        if (!acceptComment(latest.current.moves, target, latest.current.enabled)) return;
+        setComments((list) => [{ ...target, comment }, ...list.filter((c) => c.ply !== target.ply)].slice(0, KEEP));
+      })
+      .catch((err: unknown) => {
+        if (controller.signal.aborted) return;
+        if (latest.current.enabled) setError(errorText(err));
+      })
+      .finally(() => {
+        if (inflight.current !== controller) return;
+        inflight.current = null;
+        setThinking(null);
+      });
+  }, [state?.id, state?.moves, training, enabled, toggling]);
+
+  // A takeback can remove the move being commented on: stop waiting for it.
+  useEffect(() => {
+    if (thinking && state && !acceptComment(state.moves, thinking, true)) stop();
+  }, [state?.moves, thinking]);
+
+  useEffect(() => () => inflight.current?.abort(), []);
+
+  const setEnabled = useCallback(
+    (on: boolean) => {
+      if (!state) return;
+      setOverride(on);
+      setToggling(true);
+      setError(null);
+      if (!on) stop();
+      api
+        .setCoachComments(state.id, on)
+        .then((next) => {
+          applyState(next);
+          setOverride(null);
+        })
+        .catch(() => {
+          setOverride(null);
+          setError(t("live.toggleError"));
+        })
+        .finally(() => setToggling(false));
+    },
+    [state?.id, applyState],
+  );
+
+  return { enabled, toggling, thinking, comments, error, setEnabled };
+}

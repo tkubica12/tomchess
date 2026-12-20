@@ -16,27 +16,30 @@ def balance(board: chess.Board, color: chess.Color) -> int:
     return material(board, color) - material(board, not color)
 
 
-def balance_along(board: chess.Board, pv: list[str], color: chess.Color, plies: int) -> list[int]:
-    """Material balance for ``color`` after each of the first ``plies`` moves of a line (legal prefix only)."""
+def settled_change(board: chess.Board, pv: list[str], color: chess.Color, plies: int = 4, extend: int = 4) -> int:
+    """Material change for ``color`` after about ``plies`` moves of a line, once the exchanges settle.
+
+    A running exchange is followed to its end (up to ``extend`` more plies), so ``…Sxf3 Dxf3`` counts as an
+    even trade, not as a lost knight. A line cut off right after a capture is read before that capture.
+    """
+    start = balance(board, color)
     b = board.copy(stack=False)
-    out = []
-    for uci in pv[:plies]:
+    seq: list[int] = []
+    captures: list[bool] = []
+    for uci in pv[:plies + extend]:
         move = chess.Move.from_uci(uci)
         if move not in b.legal_moves:
             break
+        captures.append(b.is_capture(move))
         b.push(move)
-        out.append(balance(b, color))
-    return out
-
-
-def settled_change(board: chess.Board, pv: list[str], color: chess.Color, plies: int = 4) -> int:
-    """Material change for ``color`` once the exchanges of a line settle (end of an even prefix)."""
-    start = balance(board, color)
-    seq = balance_along(board, pv, color, plies)
+        seq.append(balance(b, color))
     if not seq:
         return 0
-    # Read at an even ply so a capture and its recapture are counted together.
-    idx = len(seq) - 1 if len(seq) % 2 == 0 else max(0, len(seq) - 2)
+    idx = min(plies, len(seq)) - 1
+    while idx + 1 < len(seq) and captures[idx + 1]:
+        idx += 1
+    if captures[idx] and idx + 1 == len(seq) and idx > 0:
+        idx -= 1
     return seq[idx] - start
 
 

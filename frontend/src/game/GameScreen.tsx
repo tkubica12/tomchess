@@ -29,6 +29,8 @@ import { ClockCard, PlayerStrip } from "./PlayerStrip";
 import { PromotionPicker } from "./PromotionPicker";
 import { useGame } from "./useGame";
 import { GameOverCard } from "./GameOverCard";
+import { CoachCard } from "./CoachCard";
+import { useLiveCoach } from "./useLiveCoach";
 
 const other = (color: Color): Color => (color === "white" ? "black" : "white");
 
@@ -41,6 +43,7 @@ export function GameScreen({ gameId }: { gameId: string }) {
   const [promotion, setPromotion] = useState<{ orig: Key; dest: Key } | null>(null);
   const [syncKey, setSyncKey] = useState(0);
   const [confirmResign, setConfirmResign] = useState(false);
+  const coach = useLiveCoach(state, game.applyState);
 
   const ucis = useMemo(() => state?.moves.map((m) => m.uci) ?? [], [state?.moves]);
   const positions = useMemo(() => (state ? positionsAfter(state.startFen, ucis) : []), [state?.startFen, ucis]);
@@ -66,6 +69,11 @@ export function GameScreen({ gameId }: { gameId: string }) {
   useEffect(() => {
     setViewPly(null);
   }, [ucis.length]);
+
+  // Imported chess.com games were played elsewhere: their page is the review.
+  useEffect(() => {
+    if (state?.mode === "imported") navigate(paths.review(state.id), { replace: true });
+  }, [state?.mode, state?.id]);
 
   const go = useCallback(
     (ply: number) => {
@@ -209,7 +217,7 @@ export function GameScreen({ gameId }: { gameId: string }) {
     }
   };
 
-  const modeLabel = state.mode === "rated" ? t("game.mode.rated") : t("game.mode.training");
+  const modeLabel = t(`game.mode.${state.mode}`);
 
   return (
     <div className={`game${active ? " game--active" : " game--over"}`}>
@@ -255,7 +263,7 @@ export function GameScreen({ gameId }: { gameId: string }) {
             state={state}
             onRematch={() =>
               startAgain({
-                mode: state.mode,
+                mode: state.mode === "training" ? "training" : "rated",
                 color: state.humanColor,
                 levelId: state.opponent.id,
                 timeControl: tc ? tc.label : "untimed",
@@ -277,6 +285,8 @@ export function GameScreen({ gameId }: { gameId: string }) {
             </button>
           </div>
         )}
+
+        {active && state.mode === "training" && <CoachCard state={state} coach={coach} />}
 
         {active && state.drawClaim && state.turn === myColor && (
           <div className="notice">

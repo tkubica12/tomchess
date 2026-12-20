@@ -15,6 +15,8 @@ from .notation import SAN_TOKEN, bare, to_czech, to_english
 SENTENCE_END = re.compile(r"(?<=[.!?…])[ \t]+")
 # "4. Jxe5" / "4… Jf6": bind the move number to its move so it never ends a sentence.
 MOVE_NUMBER = re.compile(r"(?<![\w.,])(\d{1,3}(?:\.|…))[ \t]+(?=[KDVSJQRBN♔♕♖♗♘♚♛♜♝♞]?x?[a-hO0])")
+# "1.e4" written without a space gets the same binding space; needs a real square so "2.5" stays a number.
+MOVE_NUMBER_TIGHT = re.compile(r"(?<![\w.,])(\d{1,3}(?:\.|…))(?=[KDVSJQRBN♔♕♖♗♘♚♛♜♝♞]?[a-h]?[1-8]?x?[a-h][1-8]|O-O|0-0)")
 MARKDOWN = re.compile(r"\*\*|__|`|^#{1,6}\s+|^\s*[-*•]\s+", re.MULTILINE)
 PARAGRAPH = re.compile(r"\n\s*")
 MATE_WORD = re.compile(r"\b(?:za)?mat(?:em|u|y|ovat|uje|uješ|ující|ová|ovou|ové|ový|ovací)?\b", re.IGNORECASE)
@@ -105,6 +107,7 @@ def _sentence_ok(sentence: str, facts: Facts) -> str | None:
 def check(text: str, facts: Facts) -> Checked:
     paragraphs, dropped = [], 0
     text = MOVE_NUMBER.sub(lambda m: m.group(1) + "\u00a0", MARKDOWN.sub("", text))
+    text = MOVE_NUMBER_TIGHT.sub(lambda m: m.group(1) + "\u00a0", text)
     for paragraph in PARAGRAPH.split(text.strip()):
         kept = []
         for sentence in SENTENCE_END.split(paragraph.strip()):

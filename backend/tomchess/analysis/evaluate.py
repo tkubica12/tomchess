@@ -10,7 +10,7 @@ import chess
 
 from ..games.rules import build_board
 
-ANALYSIS_VERSION = 2
+ANALYSIS_VERSION = 5
 
 
 def analysis_item_id(game_id: str) -> str:

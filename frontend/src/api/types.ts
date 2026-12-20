@@ -30,7 +30,8 @@ export interface MoveRecord {
 }
 
 export interface AnalysisStatus {
-  status: "queued" | "running" | "done" | "error" | "skipped";
+  /** ``none``: an imported game that was not queued yet (POST /api/games/{id}/analyse). */
+  status: "queued" | "running" | "done" | "error" | "skipped" | "none";
   requestedAt?: number;
   completedAt?: number;
 }
@@ -39,7 +40,8 @@ export interface GameState {
   id: string;
   revision: number;
   status: "active" | "finished" | "aborted";
-  mode: "rated" | "training";
+  /** ``imported``: a finished game imported from chess.com (never active, never rated by TomChess). */
+  mode: "rated" | "training" | "imported";
   humanColor: Color;
   opponent: Level;
   timeControl: { initialMs: number; incrementMs: number; label: string } | null;
@@ -58,7 +60,7 @@ export interface GameState {
   coachComments: boolean;
   createdAt: number;
   endedAt: number | null;
-  source: Record<string, unknown> | null;
+  source: GameSource | null;
   analysis: AnalysisStatus | null;
 }
 
@@ -74,7 +76,13 @@ export interface GameSummary {
   createdAt: number;
   endedAt: number | null;
   analysis: AnalysisStatus | null;
+  /** ``{kind: "continue", gameId, ply, moves}`` or ``{kind: "chesscom", url}`` for imported games. */
+  source: GameSource | null;
 }
+
+export type GameSource =
+  | { kind: "continue"; gameId: string; ply: number; moves: string[] }
+  | { kind: "chesscom"; url: string };
 
 export interface Settings {
   lastSetup: SetupChoice | null;
@@ -84,7 +92,7 @@ export interface Settings {
 }
 
 export interface SetupChoice {
-  mode: GameState["mode"];
+  mode: "rated" | "training";
   color: Color | "random";
   levelId: string;
   timeControl: string;
@@ -257,4 +265,112 @@ export interface ReadyStatus {
   state: "idle" | "loading" | "ready" | "error";
   elapsedS?: number;
   error?: string;
+}
+
+// ---------------------------------------------------------- profile (stage 3)
+
+/** chess.com style tempo buckets: estimated duration = initial + 40 × increment. */
+export type TimeClass = "bullet" | "blitz" | "rapid" | "classical" | "daily" | "untimed";
+
+/** A share of mistakes among real opportunities; ``enough`` is false for a small sample ("zatím málo příkladů"). */
+export interface Rate {
+  count: number;
+  of: number;
+  rate: number | null;
+  enough: boolean;
+}
+
+export interface RatingPoint {
+  at: number;
+  rating: number;
+  rd: number;
+  gameId: string;
+  result: "win" | "draw" | "loss";
+}
+
+/** TomChess Glicko-2 rating from rated games against the calibrated ladder (not FIDE, not chess.com). */
+export interface RatingState {
+  timeClass: TimeClass;
+  rating: number;
+  rd: number;
+  provisional: boolean;
+  games: number;
+  history: RatingPoint[];
+}
+
+export type MotifCode =
+  | "hanging_piece"
+  | "allowed_fork"
+  | "allowed_mate"
+  | "lost_material"
+  | "missed_mate"
+  | "missed_material"
+  | "missed_fork";
+
+export interface MotifStat {
+  code: MotifCode;
+  /** allowed: mistakes per own move; missed: misses per real chance (best move had that motif). */
+  kind: "allowed" | "missed";
+  rate: Rate;
+  /** Positions before the mistake, newest first (max 5): open /partie/{gameId}/rozbor?tah={ply}. */
+  examples: { gameId: string; ply: number; san: string | null }[];
+}
+
+export interface ProfileResponse {
+  ratings: RatingState[];
+  external: { source: "chesscom"; username: string; ratings: Partial<Record<TimeClass, number>>; at: number } | null;
+  sample: { games: number; analysed: number; tomchess: number; imported: number; since: number | null };
+  accuracy: {
+    recent: number | null;
+    previous: number | null;
+    trend: { at: number; value: number; gameId: string; source: "tomchess" | "chesscom" }[];
+  };
+  phases: { phase: "opening" | "middlegame" | "endgame"; mistakes: Rate; avgLoss: number | null }[];
+  motifs: MotifStat[];
+  timeTrouble: { inTrouble: Rate; normal: Rate } | null;
+  openings: { name: string; eco: string; color: Color; games: number; score: number; accuracy: number | null }[];
+  /** Mistakes (mistake/blunder/miss) by motif in the last 30 days vs the 30 days before. */
+  topMistakes: { code: MotifCode; recent: number; previous: number }[];
+}
+
+// ----------------------------------------------------------- import (stage 3)
+
+export interface ImportPreview {
+  source: "chesscom";
+  username: string;
+  months: number;
+  total: number;
+  newCount: number;
+  firstAt: number | null;
+  lastAt: number | null;
+  /** New standard games per time class. */
+  timeClasses: Partial<Record<TimeClass, number>>;
+  skipped: { variant: number; other: number };
+}
+
+export interface ImportStatus {
+  source: "chesscom";
+  username: string;
+  lastImportAt: number;
+  games: number;
+  queued: number;
+}
+
+export interface ImportResult {
+  imported: number;
+  duplicates: number;
+  queued: number;
+  status: ImportStatus;
+}
+
+// ------------------------------------------------------ live comments (stage 3)
+
+/** Short coach comment on the human move ``ply`` of an active training game. */
+export interface LiveComment {
+  ply: number;
+  uci: string;
+  san: string;
+  cls: MoveClass | null;
+  text: string;
+  tier: "fast" | "main";
 }
