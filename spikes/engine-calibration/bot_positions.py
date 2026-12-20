@@ -170,7 +170,7 @@ def sf_samples(tables, boards, cfg: dict, samples: int, ref_probs=None):
     else:
         opts |= {"UCI_LimitStrength": False, "Skill Level": cfg.get("skill", 20)}
     eng.configure(opts)
-    limit = chess.engine.Limit(nodes=cfg.get("nodes"), depth=cfg.get("depth"))
+    limit = chess.engine.Limit(nodes=cfg.get("nodes"), depth=cfg.get("depth"), time=cfg.get("movetime"))
     res, chosen_moves, t_total, n_total = [], [], 0.0, 0
     for k, (t, b) in enumerate(zip(tables, boards)):
         acc = {j: 0.0 for j in JUDGEMENTS} | {"cp": 0.0, "wp": 0.0, "human_p": 0.0}
@@ -265,6 +265,17 @@ def summarize_likelihood(decisions, grid, logp, top1, label_filter=None):
     }
 
 
+LIKELIHOOD_FILTERS = {
+    "A·chesscom": lambda d: d["label"] == "A" and d["platform"] == "chesscom",
+    "A·chesscom·10+5": lambda d: d["label"] == "A" and d["platform"] == "chesscom" and d["time_control"] == "10+5",
+    "B·chesscom": lambda d: d["label"] == "B" and d["platform"] == "chesscom",
+    "B·chesscom·10+5": lambda d: d["label"] == "B" and d["platform"] == "chesscom" and d["time_control"] == "10+5",
+    "B·chesscom·10+0": lambda d: d["label"] == "B" and d["platform"] == "chesscom" and d["time_control"] == "10+0",
+    f"B·chesscom·{PERIOD_CURRENT}": lambda d: d["label"] == "B" and d["platform"] == "chesscom" and period(d["end_time"]) == PERIOD_CURRENT,
+    f"B·chesscom·{PERIOD_OLDER}": lambda d: d["label"] == "B" and d["platform"] == "chesscom" and period(d["end_time"]) == PERIOD_OLDER,
+    "B·lichess": lambda d: d["label"] == "B" and d["platform"] == "lichess",
+}
+
 SF_CONFIGS = [
     {"id": "sf_elo1320_n2000", "label": "SF UCI_Elo 1320, 2000 uzlů", "uci_elo": 1320, "nodes": 2000},
     {"id": "sf_skill0_n100", "label": "SF Skill 0, 100 uzlů", "skill": 0, "nodes": 100},
@@ -347,17 +358,7 @@ def analyze(args):
         for oppo_mode in (["same", "800"] if size == "5m" else ["same"]):
             logp, top1 = likelihood_scan(maia, decisions, grid, oppo_mode, enc_decisions)
             res = {}
-            filters = {
-                "A·chesscom": lambda d: d["label"] == "A" and d["platform"] == "chesscom",
-                "A·chesscom·10+5": lambda d: d["label"] == "A" and d["platform"] == "chesscom" and d["time_control"] == "10+5",
-                "B·chesscom": lambda d: d["label"] == "B" and d["platform"] == "chesscom",
-                "B·chesscom·10+5": lambda d: d["label"] == "B" and d["platform"] == "chesscom" and d["time_control"] == "10+5",
-                "B·chesscom·10+0": lambda d: d["label"] == "B" and d["platform"] == "chesscom" and d["time_control"] == "10+0",
-                f"B·chesscom·{PERIOD_CURRENT}": lambda d: d["label"] == "B" and d["platform"] == "chesscom" and period(d["end_time"]) == PERIOD_CURRENT,
-                f"B·chesscom·{PERIOD_OLDER}": lambda d: d["label"] == "B" and d["platform"] == "chesscom" and period(d["end_time"]) == PERIOD_OLDER,
-                "B·lichess": lambda d: d["label"] == "B" and d["platform"] == "lichess",
-            }
-            for name, f in filters.items():
+            for name, f in LIKELIHOOD_FILTERS.items():
                 res[name] = summarize_likelihood(decisions, grid, logp, top1, f)
                 if res[name]:
                     r = res[name]

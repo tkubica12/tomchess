@@ -244,6 +244,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--sizes", nargs="+", default=["5m", "23m"])
     ap.add_argument("--threads", nargs="+", type=int, default=[1, 2])
+    ap.add_argument("--maia-only", action="store_true",
+                    help="Measure only the given Maia sizes and merge them into an existing results/bench.json")
     args = ap.parse_args()
 
     import platform as _pf
@@ -258,6 +260,8 @@ def main():
     res = {"machine": {"cpu": _cpu_name(), "logical_cpus": os.cpu_count(), "ram_gb": round(psutil.virtual_memory().total / 2**30),
                        "os": f"{platform.system()} {platform.release()}", "python": _pf.python_version()},
            "positions": N_POSITIONS, "maia_torch": {}, "maia_onnx": {}, "stockfish": {}}
+    if args.maia_only:
+        res = json.loads((RESULTS / "bench.json").read_text(encoding="utf-8"))
     for size in args.sizes:
         for th in args.threads:
             r = run_child("child_torch", size, th)
@@ -271,6 +275,10 @@ def main():
             r = run_child("child_onnx", size, th)
             res["maia_onnx"][f"{size}_threads{th}"] = r
             print("onnx", size, th, r, flush=True)
+    if args.maia_only:
+        res["checkpoint_mb"] |= {s: _checkpoint_mb(s) for s in args.sizes}
+        write_json(RESULTS / "bench.json", res)
+        return
     sf_cfgs = {
         "UCI_Elo 1320, 2000 uzlů": ({"UCI_LimitStrength": True, "UCI_Elo": 1320}, {"nodes": 2000}),
         "plná síla, 1 uzel": ({}, {"nodes": 1}),
@@ -284,8 +292,13 @@ def main():
         print("sf", name, r, flush=True)
     res["stockfish_binary_mb"] = round(Path(stockfish_path()).stat().st_size / 2**20, 1)
     res["install_sizes_mb"] = install_sizes()
-    res["checkpoint_mb"] = {s: round(sum(f.stat().st_size for f in MODELS.rglob(f"maia3-{s}.pt")) / 2**20 / max(1, len(list(MODELS.rglob(f'maia3-{s}.pt')))), 1) for s in args.sizes}
+    res["checkpoint_mb"] = {s: _checkpoint_mb(s) for s in args.sizes}
     write_json(RESULTS / "bench.json", res)
+
+
+def _checkpoint_mb(size: str) -> float:
+    files = list(MODELS.rglob(f"maia3-{size}.pt"))
+    return round(sum(f.stat().st_size for f in files) / 2**20 / max(1, len(files)), 1)
 
 
 def _cpu_name() -> str:

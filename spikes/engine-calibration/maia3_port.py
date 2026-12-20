@@ -40,6 +40,9 @@ SPECS = {
     "23m": dict(repo="UofTCSSLab/Maia3-23M", file="maia3-23m.pt", revision="51a0145a8178046f7de23119160b136672deeb2b",
                 cfg=dict(BASE, dim_vit=512, head_hid_dim=512, num_heads=16, gab_gen_size=128,
                          gab_per_square_dim=32, gab_intermediate_dim=128)),
+    "79m": dict(repo="UofTCSSLab/Maia3-79M", file="maia3-79m.pt", revision="a107d6ceb7b298cb04ae1da4edffe2939858b894",
+                cfg=dict(BASE, dim_vit=1024, head_hid_dim=1024, num_heads=32, gab_gen_size=128,
+                         gab_per_square_dim=32, gab_intermediate_dim=128)),
 }
 ELO_MIN, ELO_MAX = 0, 5000
 

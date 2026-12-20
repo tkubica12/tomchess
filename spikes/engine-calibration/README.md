@@ -36,12 +36,17 @@ a odkazů. Hodnocení „Elo“ u enginů jsou **nastavení enginů**. Nejsou to
   | 800 proti 1000 | 67,5 % |
   | 1000 proti 1200 | 65 % |
 
-  `OppoElo` má jen malý vliv. Model 23M dává téměř stejné odhady jako 5M a předpovídá
-  tahy o −0,3 až +3 procentní body lépe. Model 5M tedy stačí.
+  `OppoElo` má jen malý vliv. Modely 23M a 79M dávají téměř stejné odhady jako 5M
+  a předpovídají tahy hráčů nejvýš o 3 procentní body lépe. Model 79M je přitom
+  7–13× pomalejší. Model 5M tedy stačí.
 - **Teplota a `TopP` jsou doplňkové ovladače.** `T` = 0 vždy hraje nejpravděpodobnější tah.
   Podle výchozí úrovně tím přidá zhruba 300–1000 bodů `SelfElo`, ale bot pak hraje
   deterministicky. `T` > 1 bota oslabí. `TopP` 0,8 ho posílí zhruba o 100–700 `SelfElo`
   a zachová pestrost tahů.
+- **Pozor na výchozí volby upstream programu.** Spouštěče `maia3-5m` a další hrají
+  s `T` = 0, tedy výrazně silněji a pořád stejně. Program `maia3-uci` bez volby
+  `--use-uci-history` nevidí předchozí tahy, a hraje proto asi o 50–120 `SelfElo` slabší
+  a méně lidsky. Žebříček níže platí pro `T` = 1 a skutečnou historii partie.
 - **Doporučení:** Postavit žebříček na Maie‑3 5M s `T` = 1 a stupni `SelfElo`
   400 / 600 / 800 / 1000 / 1500 / 1800. Stockfish 19 používat vždy jako analytika.
   Jako soupeře ho nabízet jen jako „nelidského sparing partnera“ zhruba na úrovni
@@ -52,7 +57,8 @@ a odkazů. Hodnocení „Elo“ u enginů jsou **nastavení enginů**. Nejsou to
   - výstup se shoduje s PyTorch.
 
   Linuxový PyTorch ze schváleného zdroje stahuje závislosti CUDA. Komprimovaně má přes
-  1,5 GB. Pro ACA proto doporučujeme ONNX Runtime. Stockfish s oslabeným nastavením
+  1,5 GB. Verze jen pro CPU je jen na `download.pytorch.org` a po instalaci má 718 MB.
+  Pro ACA proto doporučujeme ONNX Runtime. Stockfish s oslabeným nastavením
   potřebuje 8–14 ms na tah. Rozbor s 200 000 uzly trvá asi 0,5 s na pozici a vlákno.
 
 ## Doporučený žebříček
@@ -158,6 +164,8 @@ Použité postupy:
    - Stockfish: 4 vzorky na pozici.
    - Bot tak dostane přesně stejné zadání jako člověk: pozici a historii **před**
      skutečným tahem.
+   - Modely 23M a 79M a režim bez historie prošly stejnými testy. Na stejných pozicích
+     ale jen s menším výběrem hodnot `SelfElo`.
 3. **Věrohodnost tahů.** Pro `SelfElo` 0–2500 po 100 bodech se spočítá průměrný
    logaritmus pravděpodobnosti, kterou Maia dává skutečnému tahu hráče. Počítá se ze
    všech 2 494 rozhodnutí. Maximum odhaduje, na jaké úrovni hráč hraje „podobně“.
@@ -267,11 +275,57 @@ Co z toho plyne:
   vyšších úrovních.
 - Pro hlavní obtížnost proto doporučujeme `T` = 1 a měnit `SelfElo`.
 
-**23M proti 5M.** Na stejných pozicích dávají oba modely téměř stejné výsledky. Při
-`SelfElo` 400 / 800 / 1200 / 1500 má 23M 18,9 / 11,5 / 10,1 / 8,9 hrubé chyby na 100 tahů,
-5M 19,9 / 11,6 / 9,7 / 8,6. Odhady hráčů se liší nejvýš o 100 bodů. Předpověď tahů hráčů
-zlepší 23M o −0,3 až +3,0 procentního bodu. Nejvíc pomůže u nejslabšího profilu,
-B v letech 2022–2025: 41,4 % místo 38,4 %.
+**23M a 79M proti 5M.** Větší modely hrají na stejných pozicích téměř stejně a hráče
+umístí na škále stejně, nejvýš o 100 bodů jinak. Předpověď tahů hráčů zlepší jen málo.
+Model 79M byl měřen skriptem [`maia3_extra.py`](maia3_extra.py), výsledky jsou v
+[`results/maia3_extra.json`](results/maia3_extra.json).
+
+Hrubé chyby na 100 tahů na stejných 756 pozicích, `OppoElo` 800, `T` = 1:
+
+| `SelfElo` | 0 | 400 | 600 | 800 | 1000 | 1500 | 1800 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 5M | 27,2 | 19,9 | 14,6 | 11,6 | 10,3 | 8,6 | 7,0 |
+| 23M | – | 18,9 | – | 11,5 | – | 8,9 | – |
+| 79M | 25,1 | 18,8 | 14,2 | 11,5 | 10,6 | 9,0 | 8,0 |
+
+Odhad hráčů podle věrohodnosti tahů a shoda nejpravděpodobnějšího tahu:
+
+| Profil | 5M | 23M | 79M |
+|---|---|---|---|
+| A, celkem | 1000 · 57,5 % | 1000 · 58,3 % | 1000 · 58,3 % |
+| B, 2026 | 700 · 54,8 % | 800 · 54,5 % | 800 · 55,1 % |
+| B, 2022–2025 | 500 · 38,4 % | 500 · 41,4 % | 500 · 40,8 % |
+| B, Lichess | 700 · 48,1 % | 700 · 48,1 % | 700 · 48,1 % |
+
+- 79M má mírně plošší křivku: na dně o 1–2 hrubé chyby méně, nahoře o 0,4–1 víc.
+- Podle chybovosti vychází A u 79M na ~1550, B 2026 na ~770 a B z let 2022–2025 na ~500.
+  U 5M je to 1510, 840 a 500.
+- Shoda tahů se zlepší o −0,5 až +2,4 procentního bodu, podobně jako u 23M.
+- Model 79M je přitom 7–13× pomalejší a potřebuje 3–4× víc paměti. Viz
+  [Výkon](#výkon-paměť-a-velikost-podklad-pro-aca).
+- Pro TomChess tedy stačí 5M. Větší model nepřinese viditelně lidštější hru.
+
+**Historie partie a výchozí volby upstream UCI.** Maia‑3 dostává kromě aktuální pozice
+i 7 předchozích. Upstream program `maia3-uci` je ale bez volby `--use-uci-history`
+nepoužívá: místo nich opakuje aktuální pozici. Spouštěče `maia3-5m`, `maia3-23m`
+a `maia3-79m` navíc přidávají `--temperature 0`. Oba výchozí stavy mění kalibraci.
+
+Model 5M bez historie, ostatní nastavení stejná:
+
+| `SelfElo` | 0 | 400 | 600 | 800 | 1000 | 1500 | 1800 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Hrubé chyby / 100, s historií | 27,2 | 19,9 | 14,6 | 11,6 | 10,3 | 8,6 | 7,0 |
+| Hrubé chyby / 100, bez historie | 29,4 | 22,6 | 16,1 | 12,2 | 10,7 | 9,1 | 7,3 |
+| Odpovídá `SelfElo` s historií | 0 | ~300 | ~540 | ~750 | ~900 | ~1380 | ~1750 |
+
+- Bez historie je Maia slabší, zhruba o 50–120 `SelfElo`.
+- Hůř předpovídá tahy hráčů, o 3,4–6,5 procentního bodu. Například u A klesne shoda
+  z 57,5 % na 53,0 %, u B 2026 z 54,8 % na 50,1 %.
+- Odhady hráčů zůstanou do 100 bodů stejné.
+- Žebříček v této zprávě platí **s historií a s `T` = 1**. Backend má proto Maii
+  posílat celou partii: buď vlastním kódováním jako
+  [`maia3_encoding.py`](maia3_encoding.py), nebo přes `maia3-uci --use-uci-history`
+  a příkaz `position startpos moves …`. Teplotu nastavit výslovně.
 
 ### Kde jsou hráči na škále Maia‑3
 
@@ -296,8 +350,9 @@ Sloupce:
 | B, celkem | 205 | 600 (500–600) | 620 | 640 | 44,4 % |
 | B, Lichess | 1 260 | 700 (600–800) | 1860 | 1020 | 48,1 % |
 
-Hodnoty jsou pro Maia‑3 5M s `OppoElo` = `SelfElo`. Pro `OppoElo` 800 i pro model 23M
-vychází věrohodnost stejně, nejvýš o 100 bodů jinak. Model 23M dává B 2026 hodnotu 800.
+Hodnoty jsou pro Maia‑3 5M s `OppoElo` = `SelfElo`. Pro `OppoElo` 800 i pro modely 23M
+a 79M vychází věrohodnost stejně, nejvýš o 100 bodů jinak. Modely 23M a 79M dávají B 2026
+hodnotu 800.
 
 Shoda s chybovostí se počítá jen na vzorku pozic profilu: 163 pozic u B 2026, 198 u B
 v letech 2022–2025. Na tomto vzorku má B 2026 10,4 hrubé chyby na 100 tahů. Na všech
@@ -333,7 +388,8 @@ Jak Stockfish oslabuje hru (zdrojový kód `search.h` a `search.cpp`):
 - Oslabený Stockfish počítá nejméně 4 varianty (`MultiPV`).
 - Tah vybere jednou, v hloubce `1 + úroveň`, náhodně podle vzorce se slabostí
   `120 − 2·úroveň`.
-- Proto omezení uzlů na nejnižší úrovni nic nemění.
+- Proto omezení uzlů na nejnižší úrovni nic nemění. Totéž platí pro `movetime`: hloubku 1
+  Stockfish dosáhne i za 10 ms (ověřeno níže).
 - Škála `UCI_Elo` je ukotvená k žebříčku enginů CCRL Blitz, ne k lidským ratingům.
 
 Výsledky na stejných pozicích, 4 vzorky na pozici:
@@ -345,6 +401,9 @@ Výsledky na stejných pozicích, 4 vzorky na pozici:
 | `Skill Level` 0, 500 uzlů | 6,7 | 4,6 | 70 | 0,21 |
 | `Skill Level` 0, 2 000 uzlů | 6,0 | 3,9 | 67 | 0,21 |
 | `Skill Level` 0, 20 000 uzlů | 5,8 | 4,2 | 63 | 0,22 |
+| `Skill Level` 0, `movetime` 10 ms | 6,1 | 4,5 | 67 | – |
+| `Skill Level` 0, `movetime` 100 ms | 6,4 | 4,2 | 68 | – |
+| `UCI_Elo` 1320, `movetime` 100 ms | 5,9 | 4,2 | 65 | – |
 | `Skill Level` 3, 2 000 uzlů | 3,2 | 2,8 | 41 | 0,25 |
 | `Skill Level` 6, 5 000 uzlů | 2,0 | 1,6 | 32 | 0,24 |
 | plná síla, 1 uzel nebo hloubka 1 | 3,0 | 2,5 | 38 | 0,30 |
@@ -360,6 +419,10 @@ Závěry:
   podobají lidským méně než tahy Maii na stejné síle.
 - Plná síla s 1 uzlem dělá jen 3 hrubé chyby na 100 tahů. „Skill 0“ je tedy slabší než
   hledání do hloubky 1, ale ne dost slabý.
+- Ani časový limit sílu nesníží. `movetime` 10 ms i 100 ms dává při `Skill Level` 0 stejně
+  hrubých chyb jako limit uzlů (řádky z [`sf_movetime.py`](sf_movetime.py), také 4 vzorky
+  na pozici). Pro server je lepší limit uzlů. Nezávisí na rychlosti CPU ani na zátěži
+  a 2 000 uzlů stojí jen kolem 14 ms.
 - Pro TomChess: Stockfish jako **analytik vždy**. Jako soupeř jen pro stupeň Výzva
   u hráče A nebo jako volitelný „počítačový sparing“.
 
@@ -444,13 +507,20 @@ Podmínky měření:
 | 23M, PyTorch | 2 | 3,2 s | 0,44 s | 395 MB | 62 ms | 95 ms |
 | 23M, ONNX Runtime | 1 | 0,6 s | 0,69 s | 174 MB | 96 ms | 152 ms |
 | 23M, ONNX Runtime | 2 | 0,6 s | 0,62 s | 174 MB | 55 ms | 96 ms |
+| 79M, PyTorch | 1 | 3,3 s | 1,46 s | 827 MB | 303 ms | 485 ms |
+| 79M, PyTorch | 2 | 4,1 s | 1,25 s | 827 MB | 204 ms | 301 ms |
+| 79M, ONNX Runtime | 1 | 0,5 s | 1,15 s | 386 MB | 215 ms | 363 ms |
+| 79M, ONNX Runtime | 2 | 0,7 s | 1,09 s | 387 MB | 162 ms | 254 ms |
+
+Model 79M byl změřen samostatně (`bench.py --sizes 79m --maia-only`), za stejných
+podmínek. Na tah potřebuje 7–13× víc času a 3–4× víc paměti než 5M.
 
 **Export do ONNX:**
 
 - Postup je ve funkci `export_onnx` v `bench.py`: opset 17, `RMSNorm` rozepsaný ručně.
 - Vstupy: `tokens` (b × 64 × 96, float32), `self_elo` a `oppo_elo` (int64).
-- Na 64 pozicích je největší rozdíl logitů proti PyTorch 2·10⁻⁵ a pořadí nejlepšího tahu
-  je vždy stejné.
+- Na 64 pozicích je největší rozdíl logitů proti PyTorch 2·10⁻⁵ u 5M a 23M a 6·10⁻⁵
+  u 79M. Pořadí nejlepšího tahu je vždy stejné.
 - Proces s ONNX Runtime PyTorch vůbec nenačte. Kódování pozic je v samostatném modulu
   [`maia3_encoding.py`](maia3_encoding.py).
 
@@ -470,10 +540,12 @@ Podmínky měření:
 |---|---|
 | Checkpoint Maia‑3 5M (`.pt`) / ONNX | 20 MB / 20 MB |
 | Checkpoint Maia‑3 23M (`.pt`) / ONNX | 87,5 MB / 86,8 MB |
+| Checkpoint Maia‑3 79M (`.pt`) / ONNX | 301 MB / 297 MB |
 | Stockfish 19, Windows universal, včetně vestavěné sítě NNUE | 98 MB |
 | Nainstalovaný torch 2.15 pro Windows (CPU) | 477 MB, další závislosti 34 MB |
 | Nainstalovaný onnxruntime 1.32 / numpy / python‑chess | 48 / 42 / 1,4 MB |
-| Wheel torch 2.15.0 pro Linux x86_64, schválený zdroj | 514 MB |
+| Wheel torch 2.15.0 pro Linux x86_64, schválený zdroj | 514 MB + závislosti CUDA |
+| Wheel torch 2.15.0+cpu pro Linux x86_64, `download.pytorch.org` | 200 MB, po instalaci 718 MB |
 | Wheel onnxruntime 1.32.0 pro Linux x86_64, schválený zdroj | 26,5 MB |
 
 Linuxový wheel torch na schváleném zdroji PyPI má povinné závislosti CUDA. Komprimované
@@ -487,14 +559,29 @@ mají nejméně 992 MB:
 | `nvidia-nvshmem-cu13` | 129 MB |
 
 K tomu přibývají `cuda-toolkit` a `triton`, které se nepodařilo dohledat a nejsou
-v součtu. Samostatné CPU wheely jsou jen na `download.pytorch.org`, což na tomto stroji
-není schválený zdroj.
+v součtu.
+
+**PyTorch jen pro CPU.** Samostatné CPU wheely jsou jen na `download.pytorch.org`, který
+na tomto stroji není schválený zdroj balíčků. Nic se z něj proto neinstalovalo. Velikost
+po instalaci jsme zjistili z metadat: skript přečetl jen centrální adresář ZIP (1,2 MB),
+kde jsou nekomprimované velikosti všech souborů.
+
+| Wheel torch 2.15.0+cpu, cp313 | Ke stažení | Po instalaci | Největší soubor |
+|---|---:|---:|---|
+| Linux x86_64 (`manylinux_2_28`) | 199,8 MB | 717,8 MB | `libtorch_cpu.so`, 420 MB |
+| Windows x64, pro kontrolu | 120,8 MB | 461,7 MB | `torch_cpu.dll`, 295 MB |
+
+Hodnota pro Windows sedí s naměřenou lokální instalací 477 MB, kde jsou navíc soubory
+`__pycache__`. Linuxový PyTorch jen pro CPU tedy zabere v obrazu kolem 750 MB i se
+závislostmi. Použít ho lze jen se schválenou výjimkou nebo přes schválený zdroj, který
+CPU wheely zrcadlí.
 
 **Důsledek pro ACA:**
 
 - Runtime obraz s ONNX Runtime + numpy + python‑chess + `maia3_encoding.py` + modelem
   5M v ONNX potřebuje kolem 110 MB balíčků a modelu, nad rámec základního obrazu
-  Pythonu. S PyTorch pro Linux by to byly gigabajty.
+  Pythonu. S PyTorch jen pro CPU by to bylo kolem 800 MB. S PyTorch ze schváleného
+  zdroje přes 1,5 GB jen ke stažení.
 - Export do ONNX proběhne jednou při sestavení, kde PyTorch nevadí.
 - Na tah stačí 1 vlákno. Jádra ACA budou nejspíš pomalejší než tento notebook, takže
   časy je potřeba ověřit na cílové platformě.
@@ -556,6 +643,7 @@ z Chess.com.
 - Váhy pocházejí z Hugging Face v pevně daných revizích:
   - [Maia3‑5M @ b6559de](https://huggingface.co/UofTCSSLab/Maia3-5M/tree/b6559de2398d7140b985f28fd2c19fb5e47ddabe)
   - [Maia3‑23M @ 51a0145](https://huggingface.co/UofTCSSLab/Maia3-23M/tree/51a0145a8178046f7de23119160b136672deeb2b)
+  - [Maia3‑79M @ a107d6c](https://huggingface.co/UofTCSSLab/Maia3-79M/tree/a107d6ceb7b298cb04ae1da4edffe2939858b894)
 
   Načítají se s `weights_only=True` a `strict=True`.
 - **Pro aplikaci:** pokud TomChess poběží jako síťová služba s Maia‑3, platí článek 13
@@ -582,10 +670,14 @@ $env:PYTHONIOENCODING = "utf-8"; $env:HF_HUB_DISABLE_SYMLINKS_WARNING = "1"
 .venv\Scripts\python analyze_humans.py        # results/human_profiles.json
 .venv\Scripts\python bot_positions.py --build # ohodnotí všechny legální tahy ve vzorku pozic
 .venv\Scripts\python bot_positions.py --analyze
+.venv\Scripts\python maia3_extra.py           # model 79M a režim bez historie
+.venv\Scripts\python sf_movetime.py           # Stockfish s časovým limitem
 .venv\Scripts\python bot_games.py             # turnaj botů
 .venv\Scripts\python summarize.py
 .venv\Scripts\python maia_spot_check.py
 .venv\Scripts\python bench.py                 # spouštět na nevytíženém stroji
+.venv\Scripts\python bench.py --sizes 79m --maia-only
+.venv\Scripts\python wheel_size.py            # velikost CPU wheelů torch jen z metadat
 .venv\Scripts\python make_charts.py
 # volitelně Maia-2 v samostatném prostředí (pinuje torch 2.8 a chess 1.11):
 tools\venv-maia2\Scripts\python maia2_compare.py
@@ -606,10 +698,16 @@ jen skripty a souhrnné výsledky v `results/`.
   - [`Advice.scala` (lila)](https://github.com/lichess-org/lila/blob/master/modules/tree/src/main/Advice.scala)
 - **Maia‑3:**
   - [CSSLab/maia3 @ 1e13597](https://github.com/CSSLab/maia3/tree/1e13597c42d4858b7cfd7cfdae01e297263364b2)
+  - [`maia3/uci.py`](https://github.com/CSSLab/maia3/blob/1e13597c42d4858b7cfd7cfdae01e297263364b2/maia3/uci.py),
+    [`maia3/__main__.py`](https://github.com/CSSLab/maia3/blob/1e13597c42d4858b7cfd7cfdae01e297263364b2/maia3/__main__.py)
+    a [`maia3/model_registry.py`](https://github.com/CSSLab/maia3/blob/1e13597c42d4858b7cfd7cfdae01e297263364b2/maia3/model_registry.py)
+    (výchozí volby, spouštěče a konfigurace modelů)
   - [Chessformer, ICLR 2026](https://arxiv.org/abs/2605.19091)
   - [karta modelu 5M](https://huggingface.co/UofTCSSLab/Maia3-5M)
 - **Maia‑2:** [CSSLab/maia2](https://github.com/CSSLab/maia2) a balíček `maia2` 0.11.0.
 - **Převod ratingů:** [ChessGoals Rating Comparison](https://chessgoals.com/rating-comparison/),
   aktualizace červenec 2026.
+- **PyTorch jen pro CPU:** [index `download.pytorch.org/whl/cpu/torch`](https://download.pytorch.org/whl/cpu/torch/),
+  jen metadata wheelů 2.15.0+cpu.
 - **Data partií:** [Chess.com Published Data API](https://www.chess.com/news/view/published-data-api)
   a [Lichess API](https://lichess.org/api).
