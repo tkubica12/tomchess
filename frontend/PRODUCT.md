@@ -48,7 +48,7 @@ byl chyba, a jeho slabiny se v čase zmenšují.
 
 ## Capabilities and Constraints
 
-- České UI připravené na i18n; tykání, krátce a konkrétně, tlačítko „Vysvětli víc“.
+- Výchozí češtinu lze v Nastavení přepnout na angličtinu (bez dalšího kroku v úvodu). Tykání (anglicky „you“), krátce a konkrétně, tlačítko „Vysvětli víc“.
 - Hodnocení tahů česky v plné škále (brilantní, skvělý, nejlepší, výborný, dobrý, teorie,
   nepřesnost, chyba, hrubá chyba, promarněná šance).
 - Bez předčítání hlasem v 1. verzi.

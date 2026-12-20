@@ -6,6 +6,7 @@ import { Tempo } from "../app/Tempo";
 import { navigate, paths } from "../lib/router";
 import { t, tCode } from "../i18n";
 import { defaultSetup, rememberSetup, startGame } from "./HomeScreen";
+import { opponentHint, opponentName } from "../i18n/labels";
 
 const COLORS: { id: Color | "random"; key: "setup.color.white" | "setup.color.black" | "setup.color.random" }[] = [
   { id: "white", key: "setup.color.white" },
@@ -96,14 +97,14 @@ export function SetupScreen({ mode }: { mode?: "rated" | "training" }) {
             <div className="ladder">
               <div className="ladder__rungs">
                 {levels.map((l, index) => (
-                  <label key={l.id} className="ladder__rung" title={l.label}>
+                  <label key={l.id} className="ladder__rung" title={opponentName(l)}>
                     <input
                       type="radio"
                       name="level"
                       value={l.id}
                       checked={choice.levelId === l.id}
                       onChange={() => setChoice({ ...choice, levelId: l.id })}
-                      aria-label={l.label}
+                      aria-label={opponentName(l)}
                     />
                     <span className="ladder__n" aria-hidden="true">
                       {index + 1}
@@ -118,8 +119,8 @@ export function SetupScreen({ mode }: { mode?: "rated" | "training" }) {
               </div>
               {level && (
                 <p className="ladder__current" aria-live="polite">
-                  <strong>{level.label}</strong>
-                  <span className="ink-2">{level.description}</span>
+                  <strong>{opponentName(level)}</strong>
+                  <span className="ink-2">{opponentHint(level)}</span>
                 </p>
               )}
             </div>

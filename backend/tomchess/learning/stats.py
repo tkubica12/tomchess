@@ -118,7 +118,7 @@ def _counted(record: dict) -> bool:
     return record["cls"] != "book" and "forced" not in record["reasons"]
 
 
-def aggregate(stats: list[dict], finished_games: int, now: int) -> dict:
+def aggregate(stats: list[dict], finished_games: int, now: int, lang: str = "cs") -> dict:
     stats = sorted(stats, key=lambda s: s.get("at") or 0)
     moves = [(s, r) for s in stats for r in s["moves"] if _counted(r)]
 
@@ -158,7 +158,7 @@ def aggregate(stats: list[dict], finished_games: int, now: int) -> dict:
     openings = []
     for (name, color), rows in groups.items():
         score = sum({"win": 1.0, "draw": 0.5}.get(r["result"], 0.0) for r in rows) / len(rows)
-        openings.append({"name": localize(name), "eco": rows[-1]["opening"].get("eco", ""), "color": color, "games": len(rows),
+        openings.append({"name": localize(name, lang), "eco": rows[-1]["opening"].get("eco", ""), "color": color, "games": len(rows),
                          "score": round(score, 3), "accuracy": _mean([r["accuracy"] for r in rows
                                                                       if r.get("accuracy") is not None])})
     openings.sort(key=lambda o: (-o["games"], o["name"]))

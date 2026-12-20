@@ -1,11 +1,15 @@
 """Lesson catalog (VYU-3…5): authored Czech content in ``data/lessons.json`` turned into checked structures.
 
+English text lives in ``data/lessons.en.json``, keyed by course, lesson, line and step ids; the chess content (moves,
+positions, goals) always comes from the Czech file, so both languages teach exactly the same lines.
+
 Loading fails loudly on any illegal move, missing explanation or wrong side to move, so broken content can never
 reach a player. Repertoire lines share their common beginning as one tree; every move has its purpose.
 """
 
 from __future__ import annotations
 
+import copy
 import functools
 import json
 from dataclasses import dataclass, field
@@ -16,6 +20,8 @@ import chess
 from ..analysis import openings
 
 DATA = Path(__file__).resolve().parent.parent / "data" / "lessons.json"
+TEXTS = {"en": DATA.with_name("lessons.en.json")}
+STEP_TEXT = ("title", "prompt", "explain", "tip")
 STEP_TYPES = ("find", "puzzles", "goal")
 GOALS = ("mate", "promote", "hold")
 
@@ -190,6 +196,46 @@ def build(raw: dict) -> Catalog:
     return Catalog(courses, lessons)
 
 
-@functools.lru_cache(maxsize=1)
-def catalog() -> Catalog:
-    return build(json.loads(DATA.read_text(encoding="utf-8")))
+def _text(table: dict, key: str, where: str):
+    if key not in table:
+        raise ValueError(f"{where}: missing translation of {key}")
+    return table[key]
+
+
+def translated(raw: dict, text: dict) -> dict:
+    """``raw`` with every authored text replaced from ``text``; a missing or misaligned entry fails loudly."""
+    out = copy.deepcopy(raw)
+    for course in out["courses"]:
+        t = _text(text["courses"], course["id"], "courses")
+        course["title"], course["summary"] = t["title"], t["summary"]
+    for lesson in out["lessons"]:
+        t = _text(text["lessons"], lesson["id"], "lessons")
+        lesson["title"], lesson["summary"] = t["title"], t["summary"]
+        if len(t["intro"]) != len(lesson["intro"]):
+            raise ValueError(f"{lesson['id']}: intro has another number of paragraphs")
+        lesson["intro"] = list(t["intro"])
+        for line in lesson.get("lines", []):
+            lt = _text(t["lines"], line["id"], lesson["id"])
+            if len(lt["moves"]) != len(line["moves"]):
+                raise ValueError(f"{lesson['id']}/{line['id']}: another number of moves")
+            line["title"] = lt["title"]
+            moves = []
+            for item, purpose in zip(line["moves"], lt["moves"]):
+                if isinstance(item, str) != (purpose is None):
+                    raise ValueError(f"{lesson['id']}/{line['id']}: purpose of {item} does not line up")
+                moves.append(item if isinstance(item, str) else [item[0], purpose])
+            line["moves"] = moves
+        for step in lesson.get("steps", []):
+            st = _text(t["steps"], step["id"], lesson["id"])
+            for key in STEP_TEXT:
+                if key in step:
+                    step[key] = _text(st, key, f"{lesson['id']}/{step['id']}")
+    return out
+
+
+@functools.lru_cache(maxsize=len(TEXTS) + 1)
+def catalog(lang: str = "cs") -> Catalog:
+    raw = json.loads(DATA.read_text(encoding="utf-8"))
+    if lang in TEXTS:
+        raw = translated(raw, json.loads(TEXTS[lang].read_text(encoding="utf-8")))
+    return build(raw)

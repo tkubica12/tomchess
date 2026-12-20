@@ -1,0 +1,549 @@
+{
+  "courses": {
+    "openings": {
+      "title": "Openings",
+      "summary": "A small repertoire of your own for White and Black: why you play each move and what your opponents will most often try against you."
+    },
+    "mates": {
+      "title": "Mates and defence",
+      "summary": "Mate in one and in two, the weak squares f2 and f7, back-rank mate and the basic mates with a queen and a rook."
+    },
+    "endgames": {
+      "title": "Endgames",
+      "summary": "Opposition, the pawn breakthrough and basic rook endgames. Every move you make is checked by the endgame tablebases."
+    }
+  },
+  "lessons": {
+    "rep-white-e4": {
+      "title": "White: 1.e4 and the Italian Game",
+      "summary": "Quick development, castling and pressure on f7. You have a simple plan against every common reply by Black.",
+      "intro": [
+        "A repertoire is a small set of moves you always play the same way. You don't need to know long theory – what matters is knowing why you play each move.",
+        "You start with 1.e4: the pawn takes the centre and opens the way for your queen and bishop. Against 1...e5 you play the Italian Game, and against other replies you play sound moves that take the centre and develop your pieces."
+      ],
+      "lines": {
+        "italian": {
+          "title": "Italian Game",
+          "moves": [
+            "You take the centre and open the way for your queen and the bishop on f1.",
+            "Black replies the same way and holds their share of the centre.",
+            "You develop your knight and attack the pawn on e5 straight away.",
+            "Black defends the pawn on e5 by developing a knight.",
+            "The bishop aims at f7 – Black's weakest square, defended only by the king.",
+            "Black places the bishop as a mirror image and aims at your square f2.",
+            "You prepare d4: once you play it, you will have two pawns in the centre.",
+            "Black develops a knight and attacks the pawn on e4.",
+            "You solidly defend e4 and open the way for the bishop on c1.",
+            "Black defends e5 and frees the bishop on c8.",
+            "Castling: your king is safe and the rook comes into play.",
+            "Black tucks the king away too."
+          ]
+        },
+        "two-knights": {
+          "title": "Two Knights Defence",
+          "moves": [
+            null,
+            null,
+            null,
+            null,
+            null,
+            "Instead of the bishop, Black develops the second knight and attacks e4.",
+            "You calmly defend e4. Leave the sharp attack Ng5 for later – healthy development is enough here.",
+            "Black is getting ready to castle.",
+            "Castling. After that you can continue with Re1, c3 and d4.",
+            "Black castles too."
+          ]
+        },
+        "philidor": {
+          "title": "Philidor Defence",
+          "moves": [
+            null,
+            null,
+            null,
+            "Philidor Defence: Black defends e5 with a pawn, but the bishop on f8 stays shut in.",
+            "You strike in the centre at once, before Black has developed their pieces.",
+            "Black takes the pawn.",
+            "You recapture with the knight, which now stands nicely in the centre.",
+            "Black develops a knight and attacks e4.",
+            "You defend e4 and develop another piece. Next comes Bc4 or Be2 and castling."
+          ]
+        },
+        "petrov": {
+          "title": "Petrov Defence",
+          "moves": [
+            null,
+            null,
+            null,
+            "Petrov Defence: instead of defending e5, Black attacks your pawn on e4.",
+            "You take the pawn on e5.",
+            "Black first drives the knight away. Taking at once with 3...Nxe4? would lose material after 4.Qe2.",
+            "The knight retreats to a good square.",
+            "Only now does Black win the pawn back.",
+            "You take the centre and prepare Bd3 with quick development."
+          ]
+        },
+        "sicilian": {
+          "title": "Sicilian Defence",
+          "moves": [
+            null,
+            "Sicilian Defence: Black fights for the d4 square from the side.",
+            "You develop your knight and prepare d4.",
+            "Black guards the e5 square and frees the bishop on c8.",
+            "You open the centre, where your development is quicker.",
+            "Black swaps the c-pawn for your d-pawn.",
+            "You recapture with the knight, which controls the centre.",
+            "Black attacks e4.",
+            "You defend e4 by developing a knight."
+          ]
+        },
+        "french": {
+          "title": "French Defence",
+          "moves": [
+            null,
+            "French Defence: Black prepares d5.",
+            "When Black leaves you the centre, take it with both pawns.",
+            "Black attacks the pawn on e4.",
+            "You defend e4 and develop a knight.",
+            "Black attacks e4 again.",
+            "You advance with tempo: the knight has to retreat and you gain space."
+          ]
+        },
+        "scandinavian": {
+          "title": "Scandinavian Defence",
+          "moves": [
+            null,
+            "Scandinavian Defence: Black attacks e4 straight away.",
+            "You take the pawn.",
+            "The black queen recaptures, but she has come out into the centre early.",
+            "You develop your knight with tempo – it attacks the queen.",
+            "The queen retreats to a square where you can't easily attack her.",
+            "You take the centre and open the way for the bishop on c1.",
+            "Black develops a knight.",
+            "More development. Soon Bc4 or Bd2 and castling will follow."
+          ]
+        },
+        "caro-kann": {
+          "title": "Caro-Kann Defence",
+          "moves": [
+            null,
+            "Caro-Kann: Black prepares d5 so they can recapture with the pawn on c6.",
+            "You take the centre with both pawns.",
+            "Black attacks e4.",
+            "You defend e4 with a knight.",
+            "Black swaps pawns in the centre.",
+            "You recapture; the knight stands in the centre.",
+            "Black brings the bishop out and attacks the knight.",
+            "The knight retreats with tempo – now it attacks the bishop itself."
+          ]
+        }
+      }
+    },
+    "rep-black-e4": {
+      "title": "Black against 1.e4: 1...e5",
+      "summary": "You reply symmetrically, develop your pieces and keep the f7 square safe from quick attacks.",
+      "intro": [
+        "Against 1.e4 you play 1...e5: just like White, you take the centre and open the way for your pieces.",
+        "Watch the f7 square – only your king defends it, so most quick attacks aim at it. Develop your knights and bishops first, then castle."
+      ],
+      "lines": {
+        "italian": {
+          "title": "Italian Game",
+          "moves": [
+            "White takes the centre and opens the way for the queen and bishop.",
+            "You reply the same way and hold your share of the centre.",
+            "White develops a knight and attacks e5.",
+            "You defend e5 by developing a knight.",
+            "White aims the bishop at your weak square f7.",
+            "You place your bishop actively against the f2 square.",
+            "White is preparing d4.",
+            "You develop your knight and attack e4.",
+            "White defends e4.",
+            "You solidly defend e5 and open the bishop on c8.",
+            "White castles.",
+            "Castling – your king is safe too."
+          ]
+        },
+        "ruy-lopez": {
+          "title": "Ruy Lopez (Spanish Game)",
+          "moves": [
+            null,
+            null,
+            null,
+            null,
+            "Ruy Lopez: White attacks the knight that defends e5.",
+            "You ask the bishop what it wants to do.",
+            "The bishop retreats and keeps pressing on the knight.",
+            "You develop your knight with an attack on e4.",
+            "White castles and keeps the king safe.",
+            "You get ready to castle."
+          ]
+        },
+        "scotch": {
+          "title": "Scotch Game",
+          "moves": [
+            null,
+            null,
+            null,
+            null,
+            "Scotch Game: White opens the centre straight away.",
+            "You take the pawn.",
+            "White recaptures with the knight.",
+            "You develop your knight and attack e4.",
+            "White swaps knights.",
+            "You capture towards the centre and open the b-file for yourself."
+          ]
+        },
+        "early-queen": {
+          "title": "Early queen attack",
+          "moves": [
+            null,
+            null,
+            "The white queen has come out early. She attacks e5 and, with the bishop's help, is preparing mate on f7.",
+            "You defend e5 and develop a knight.",
+            "Now Qxf7 mate is threatened!",
+            "You stop the threat and chase the queen away. Nf6?? would lose to Qxf7 mate.",
+            "The queen goes back and aims at f7 again.",
+            "You block the queen's path to f7 and develop a knight."
+          ]
+        },
+        "bishops-opening": {
+          "title": "Bishop's Opening",
+          "moves": [
+            null,
+            null,
+            "Bishop's Opening: White aims at f7 straight away.",
+            "You attack e4, and the knight also guards the h7 and d5 squares.",
+            "White defends e4.",
+            "You place your bishop on an active diagonal."
+          ]
+        },
+        "vienna": {
+          "title": "Vienna Game",
+          "moves": [
+            null,
+            null,
+            "Vienna Game: White develops a knight and defends e4.",
+            "You develop your knight and prepare d5.",
+            "White develops the second knight too.",
+            "Four Knights Game: both sides develop their knights to the best squares."
+          ]
+        },
+        "center-game": {
+          "title": "Centre Game",
+          "moves": [
+            null,
+            null,
+            "White opens the centre straight away.",
+            "You take the pawn.",
+            "The white queen recaptures, but in the centre she will be a target.",
+            "You develop your knight with tempo – it attacks the queen.",
+            "The queen retreats.",
+            "More development, with an attack on e4."
+          ]
+        },
+        "kings-gambit": {
+          "title": "King's Gambit",
+          "moves": [
+            null,
+            null,
+            "King's Gambit: White offers a pawn for a quick attack.",
+            "You take the pawn.",
+            "White develops a knight and stops the check Qh4+.",
+            "A strike in the centre: you free your pieces and take over the initiative."
+          ]
+        }
+      }
+    },
+    "rep-black-d4": {
+      "title": "Black against 1.d4 and others: 1...d5",
+      "summary": "A solid pawn on d5, a knight on f6 and a pawn on e6. The same plan also works against the London System and the English Opening.",
+      "intro": [
+        "Against 1.d4 you reply 1...d5 and defend the d5 pawn solidly with the knight on f6 and the pawn on e6. Then you develop the bishop on f8 and castle.",
+        "Against moves like 1.c4 or 1.Nf3 you reply by taking the centre: 1...e5 or 1...d5."
+      ],
+      "lines": {
+        "queens-gambit": {
+          "title": "Queen's Gambit",
+          "moves": [
+            "White takes the centre with the d-pawn.",
+            "You reply the same way and hold the centre.",
+            "Queen's Gambit: White offers a pawn to lure your pawn away from the centre.",
+            "You decline the gambit and solidly defend d5.",
+            "White increases the pressure on d5.",
+            "You defend d5 with a knight.",
+            "White pins the knight to the queen.",
+            "You break the pin: the bishop steps between the knight and the queen.",
+            "White opens the second bishop.",
+            "Castling – your king is safe."
+          ]
+        },
+        "queens-gambit-nf3": {
+          "title": "Queen's Gambit with Nf3",
+          "moves": [
+            null,
+            null,
+            null,
+            null,
+            "White develops a knight.",
+            "You develop your knight too and defend d5.",
+            "White adds more pressure on d5.",
+            "You get ready to castle."
+          ]
+        },
+        "london": {
+          "title": "London System",
+          "moves": [
+            null,
+            null,
+            "London System: White brings the bishop out before playing e3.",
+            "You develop your knight.",
+            "White opens the second bishop.",
+            "You solidly defend d5 and open the bishop on f8.",
+            "White develops a knight.",
+            "You place your bishop against the bishop on f4 and offer a trade."
+          ]
+        },
+        "knight-first": {
+          "title": "1.d4 d5 2.Nf3",
+          "moves": [
+            null,
+            null,
+            "White develops a knight and keeps options open.",
+            "You develop your knight.",
+            "The Queen's Gambit, one move later.",
+            "You solidly defend d5."
+          ]
+        },
+        "english": {
+          "title": "English Opening",
+          "moves": [
+            "English Opening: White fights for the centre from the side.",
+            "You take the centre with the e-pawn.",
+            "White guards the d5 square.",
+            "You develop your knight.",
+            "White is preparing the bishop for g2.",
+            "You free your centre; after the exchange on d5 you recapture with the knight."
+          ]
+        },
+        "reti": {
+          "title": "Reti Opening",
+          "moves": [
+            "White develops a knight and waits to see what you do.",
+            "You take the centre.",
+            "White is preparing the bishop for g2.",
+            "You develop your knight.",
+            "The bishop on the long diagonal presses on the centre.",
+            "You solidly defend d5 and open the bishop on f8."
+          ]
+        }
+      }
+    },
+    "mate-in-1": {
+      "title": "Mate in one",
+      "summary": "Look at checks first – mate is often hiding among them.",
+      "intro": [
+        "Mate is the goal of the whole game: the king is in check and has no defence. It can't step away, the check can't be blocked, and the piece giving check can't be captured.",
+        "Before you move, go through all your checks. For each one ask: where can the king escape, and can the check be blocked?"
+      ],
+      "steps": {
+        "queen-and-king": {
+          "title": "Queen and king",
+          "prompt": "Your king guards the squares in front of the black king. Give mate with the queen.",
+          "explain": "Qh8 (or Qa8) is mate: the queen controls the whole eighth rank and your king covers d7, e7 and f7."
+        },
+        "puzzles": {
+          "title": "Puzzles",
+          "prompt": "Solve five mate-in-one puzzles."
+        }
+      }
+    },
+    "mate-in-2": {
+      "title": "Mate in two",
+      "summary": "A move that leaves your opponent no choice: a check, a capture, or a mate threat with no defence.",
+      "intro": [
+        "In a mate in two, look for a first move that leaves your opponent no choice: a check, a capture, or a mate threat they can't defend against.",
+        "A sacrifice often helps: you give up a piece so that the king or its defender has to go to a bad square."
+      ],
+      "steps": {
+        "puzzles": {
+          "title": "Puzzles",
+          "prompt": "Solve five mate-in-two puzzles."
+        }
+      }
+    },
+    "back-rank": {
+      "title": "Back-rank mate",
+      "summary": "A king behind its own pawns has nowhere to go. Learn to give this mate and to prevent it.",
+      "intro": [
+        "After castling, the king often stands behind three pawns. When a rook or queen gets onto the back rank, the king has nowhere to go and it's mate.",
+        "The defence is simple: push one of the pawns in front of your king in time (for example h3) and give the king an 'escape hatch'."
+      ],
+      "steps": {
+        "deliver": {
+          "title": "Give mate",
+          "prompt": "The black king is locked in behind its pawns. Give mate.",
+          "explain": "Rd8 is mate: the squares f7, g7 and h7 are blocked by Black's own pawns."
+        },
+        "defend": {
+          "title": "Defend yourself",
+          "prompt": "Black is planning something on your back rank. What is the threat and how do you defend?",
+          "explain": "The threat was Qe1+ Rxe1 Rxe1 mate. The simplest defence is an escape hatch with h3 or g3: the king gets an escape square and the threat disappears."
+        },
+        "puzzles": {
+          "title": "Puzzles",
+          "prompt": "Solve four back-rank mate puzzles."
+        }
+      }
+    },
+    "f7-f2": {
+      "title": "The weak squares f7 and f2",
+      "summary": "At the start of the game only the king defends f7. Learn to fend off quick attacks and to punish them.",
+      "intro": [
+        "At the start of the game the f7 square (f2 for White) is defended only by the king. That's why the first attacks aim at it: queen and bishop going for mate, knight and bishop going for a fork.",
+        "When your opponent aims two pieces at f7, defend it or block the attacker's path – and then carry on developing."
+      ],
+      "steps": {
+        "defend-queen": {
+          "title": "Queen threat",
+          "prompt": "White threatens Qxf7 mate. Defend yourself.",
+          "explain": "g6 stops the threat and chases the queen away; Qe7 is also good. Beware of Nf6?? – after Qxf7 it's mate."
+        },
+        "punish": {
+          "title": "Punish it",
+          "prompt": "Black forgot about the f7 square. Punish it.",
+          "explain": "Qxf7 is mate: the queen is protected by the bishop on c4 and the black king has nowhere to go."
+        },
+        "defend-knight": {
+          "title": "Knight attack",
+          "prompt": "The knight and bishop are attacking f7. How do you defend?",
+          "explain": "d5! blocks the bishop's diagonal to f7. After 5.exd5 play Na5 and attack the bishop."
+        },
+        "after-d5": {
+          "title": "The trap on d5",
+          "prompt": "White has taken on d5. Recapturing with the knight is tempting, but dangerous. Find a better move.",
+          "explain": "Na5 attacks the bishop. After Nxd5? comes Nxf7! or d4, and your king comes under attack."
+        }
+      }
+    },
+    "queen-mate": {
+      "title": "Mate with the queen",
+      "summary": "Shut the king in a box, make the box smaller and don't give stalemate.",
+      "intro": [
+        "King and queen against a lone king always win. Push the king to the edge with your queen: place her so that the enemy king is shut in the smallest possible 'box', and make the box smaller step by step.",
+        "Watch out for stalemate – the enemy king must always have a move until you give mate. Finally, bring your own king over and give mate."
+      ],
+      "steps": {
+        "finish": {
+          "title": "Finish the mate",
+          "prompt": "Give mate in at most four moves.",
+          "tip": "Before every queen move, check that the black king still has somewhere to go.",
+          "explain": "Mate! And no stalemate – the black king had at least one square right up to the end."
+        },
+        "from-center": {
+          "title": "From the centre",
+          "prompt": "Give mate with queen and king in at most 20 moves.",
+          "tip": "Put your queen a knight's jump away from the enemy king – that shuts it in a box. Then make the box smaller and bring your king over.",
+          "explain": "The queen pushed the king to the edge and your king helped give mate."
+        }
+      }
+    },
+    "rook-mate": {
+      "title": "Mate with the rook",
+      "summary": "Cut the king off with your rook, push it with your own king and move it further with a check from the side.",
+      "intro": [
+        "With a rook it takes longer, but it always wins. Cut the enemy king off along a rank or file with your rook and push it to the edge with your own king.",
+        "When the kings stand facing each other, a rook check from the side pushes the king back one more rank. Keep the rook far from the enemy king so it can't capture it."
+      ],
+      "steps": {
+        "finish": {
+          "title": "Finish the mate",
+          "prompt": "The kings stand facing each other. Finish the mate.",
+          "tip": "Check with the rook along the back rank.",
+          "explain": "Rh8 mate: your king guards the squares in front of the enemy king and the rook covers the whole rank."
+        },
+        "from-center": {
+          "title": "From the centre",
+          "prompt": "Give mate with rook and king in at most 30 moves.",
+          "tip": "Cut the king off with your rook, bring your own king opposite it and give checks from the side.",
+          "explain": "The rook cut the king off, your king pushed it back and a check from the side gave mate."
+        }
+      }
+    },
+    "opposition": {
+      "title": "Opposition: king and pawn",
+      "summary": "Whoever stands with their king opposite and doesn't have to move wins the battle of the kings.",
+      "intro": [
+        "In king and pawn against king, the opposition decides: the kings stand facing each other with one empty square between them, and it is your opponent who has to move. They must then step aside and let your king forward.",
+        "The attacker wants to get the king in front of the pawn, ideally on the sixth rank. The defender tries to stand directly in front of the pawn and take the opposition themselves."
+      ],
+      "steps": {
+        "sixth-rank": {
+          "title": "The sixth rank",
+          "prompt": "Your king stands in front of the pawn on the sixth rank. Promote the pawn and keep the win.",
+          "tip": "Don't let your king go back – go next to the enemy king and hold the sixth rank.",
+          "explain": "The king next to the pawn covered the squares the pawn walked through, and the enemy king had to step aside."
+        },
+        "tempo": {
+          "title": "Opposition",
+          "prompt": "The kings stand facing each other and it's your move. Promote the pawn and keep the win.",
+          "tip": "When the kings face each other, whoever has to move must give way. A pawn move that turns the opposition around helps, or going round with your king.",
+          "explain": "Every time the enemy king stepped aside, your king went forward and finally stood in front of the pawn."
+        },
+        "defend": {
+          "title": "Defence",
+          "prompt": "You are defending with Black. Don't let the white king forward and hold the draw.",
+          "tip": "Put your king directly opposite the white king. When White steps to the side, move opposite again.",
+          "explain": "You kept the opposition and stood in front of the pawn – White has no way to win."
+        }
+      }
+    },
+    "breakthrough": {
+      "title": "Pawn breakthrough",
+      "summary": "Three pawns against three: with a sacrifice you break through to make a queen.",
+      "intro": [
+        "Three pawns against three on neighbouring files. When the kings are far away, speed decides.",
+        "By sacrificing pawns you break through, and one of your pawns reaches the queening square before your opponent can stop it."
+      ],
+      "steps": {
+        "classic": {
+          "title": "Breakthrough",
+          "prompt": "The kings are far away. Break through, promote a pawn and keep the win.",
+          "tip": "Start with the middle pawn. However Black captures, another sacrifice opens the way.",
+          "explain": "b6! is the only winning move. After axb6 comes c6, and after cxb6 comes a6 – one of your pawns always slips through."
+        }
+      }
+    },
+    "lucena": {
+      "title": "Lucena position: building a bridge",
+      "summary": "Rook and pawn against rook: you win by building a 'bridge'.",
+      "intro": [
+        "The Lucena position: your pawn is on the seventh rank, your king stands in front of it and the enemy king is cut off from the pawn. The enemy rook gives checks from the side.",
+        "You win by building a bridge: put your rook on the fourth rank, bring the king out from in front of the pawn, and then the rook blocks the checks."
+      ],
+      "steps": {
+        "bridge": {
+          "title": "The bridge",
+          "prompt": "Promote the pawn and keep the win in at most 20 moves.",
+          "tip": "First cut the king off with a check along the file, then put your rook on the fourth rank. When your king comes out, the rook shields it.",
+          "explain": "The bridge stands: the rook blocked the checks and the pawn promoted."
+        }
+      }
+    },
+    "philidor": {
+      "title": "Philidor position",
+      "summary": "Rook on the sixth rank, and once the pawn advances, checks from behind.",
+      "intro": [
+        "When you are defending with a rook against rook and pawn, keep your rook on the sixth rank until the pawn advances. The white king then can't come closer without facing checks from the side.",
+        "As soon as the pawn steps onto the sixth rank, drop your rook down and give checks from behind – the white king has nowhere to hide from them."
+      ],
+      "steps": {
+        "hold": {
+          "title": "Defence",
+          "prompt": "You are defending with Black. Hold the draw for eight moves.",
+          "tip": "Keep your rook on the sixth rank. When the pawn advances to d6, drop your rook down and give checks from behind.",
+          "explain": "The white king couldn't hide from the checks and the draw is certain."
+        }
+      }
+    }
+  }
+}

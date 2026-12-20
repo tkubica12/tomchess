@@ -132,7 +132,12 @@ function CoachSummary({
   return (
     <div className="rv-coach" aria-live="polite">
       <h3 className="rv-coach__title">{t("review.coach")}</h3>
-      {coach.status === "pending" || retrying ? (
+      {coach.status === "missing" ? (
+        <p className="rv-coach__wait">
+          <Dots />
+          {t("review.coachLanguage")}
+        </p>
+      ) : coach.status === "pending" || retrying ? (
         <p className="rv-coach__wait">
           <Dots />
           {t("review.coachPending")}

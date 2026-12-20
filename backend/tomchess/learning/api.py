@@ -11,6 +11,7 @@ from ..analysis.recovery import requeue_if_lost
 from ..auth import SessionUser, require_user
 from ..coach.service import Coach
 from ..games.service import GameError, GameService
+from ..i18n import account_lang
 from . import rating as ratings
 from . import stats
 from .imports import MAX_ANALYSE, TIME_CLASSES, Importer
@@ -42,7 +43,7 @@ def register_learning(app: FastAPI, repo, games: GameService, coach: Coach, impo
         return {
             "ratings": await ratings.load(repo, user.user_id),
             "external": importer.external(record),
-            **stats.aggregate(game_stats, len(finished), games.now()),
+            **stats.aggregate(game_stats, len(finished), games.now(), await account_lang(repo, user.user_id)),
         }
 
     @app.get("/api/imports")
@@ -92,4 +93,4 @@ def register_learning(app: FastAPI, repo, games: GameService, coach: Coach, impo
     @app.post("/api/games/{game_id}/coach/comment")
     async def live_comment(game_id: str, body: CommentIn, user: SessionUser = Depends(require_user)):
         doc, _ = await games._load(user.user_id, game_id)
-        return await coach.comment(user.user_id, doc, body.ply)
+        return await coach.comment(user.user_id, doc, body.ply, await account_lang(repo, user.user_id))

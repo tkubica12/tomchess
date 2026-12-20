@@ -1,4 +1,4 @@
-"""The coach: turns verified engine facts into short Czech explanations.
+"""The coach: turns verified engine facts into short explanations in the account language (Czech or English).
 
 The language model only explains. Facts (evaluations, classes, verified lines) come from the analysis;
 answers to questions about other moves are computed by Stockfish first. Every text passes
@@ -73,6 +73,102 @@ COMMENT_TASK = ("Okomentuj hráčův právě zahraný tah v tréninkové partii 
 REVIEW_TASK = ("Napiš krátké shrnutí partie (2–3 věty) a ke každému klíčovému momentu 2–3 věty výkladu. "
                "Odpověz pouze jako JSON ve tvaru {\"summary\": \"...\", \"moments\": {\"<ply>\": \"...\"}} "
                "s klíči ply z faktů.")
+TASKS_CS = {"short": SHORT_TASK, "more": MORE_TASK, "ask": ASK_TASK, "comment": COMMENT_TASK, "review": REVIEW_TASK}
+
+# ------------------------------------------------------------------ English
+
+SYSTEM_EN = """You are a chess coach in the TomChess app for players rated roughly 400–800 (chess.com rapid).
+Rules:
+- Write in English and address the player as "you". Short, concrete and friendly, no generic phrases.
+- You do not calculate chess yourself. Use only the facts in the JSON, which the engine computed; never invent anything.
+- Write moves exactly as they appear in the facts, in English algebraic notation (K king, Q queen, R rook, B bishop, N knight, pawns without a letter). Do not write any other move or line.
+- Mention mate, winning or losing material, or a threat only when it follows from the facts.
+- Quote only numbers and percentages that are in the facts. Do not give engine evaluations in pawns.
+- The "outlook" percentages are the engine's expected score (100 % a certain win, 50 % an equal position, 0 % a certain loss). Do not call them a chance of winning; write e.g. "outlook 54%" or in words, e.g. "an equal position".
+- Use correct English chess terms (piece, pawn, knight, bishop, rook, queen, king, capture, check, checkmate, fork, pin, castling).
+- Never address the player by name and never write personal data.
+- Write plain text without Markdown (no asterisks, headings or bullet points). Write numbered moves as "4. Nxe5" or "4… Nf6"."""
+
+TASKS_EN = {
+    "short": ("Explain this move in 2–3 sentences: what the move did, why it is good or bad and what was better. "
+              "For a mistake add one simple rule for next time. Praise a good move."),
+    "more": ("Explain this move in more detail in 5–8 sentences: the idea or threat in the position, what happens after "
+             "the move played (walk through the opponent's verified reply), why the better continuation is better "
+             "(walk through its first moves) and one rule for next time."),
+    "ask": ("Answer the player's question in 2–4 sentences. If they ask about a specific move, the facts contain its "
+            "engine calculation: say how good it is compared with the best move and why, following the verified line."),
+    "comment": ("Comment on the move the player just played in a training game in one or two short sentences "
+                "(at most 30 words). Say what the move did; for a mistake say why and what was better, praise a good "
+                "move. Do not write percentages or other numbers except move numbers. Lines carry move numbers; a move "
+                "with three dots is played by Black, do not credit the opponent's moves to the player. When the facts "
+                "also list another equally good move, do not say only one move was right: write \"for example\" and "
+                "say the idea they share."),
+    "review": ("Write a short summary of the game (2–3 sentences) and 2–3 sentences of explanation for each key moment. "
+               "Answer only as JSON in the form {\"summary\": \"...\", \"moments\": {\"<ply>\": \"...\"}} "
+               "with the ply keys from the facts."),
+}
+
+# The facts are built once in Czech; an English account gets the same facts with English keys, labels and notation.
+KEY_EN = {
+    "pozice": "position", "naTahu": "toMove", "hráčHraje": "playerPlays", "vyhlídkyHráče%": "playerOutlook%",
+    "zahranýTah": "movePlayed", "tah": "move", "kdo": "playedBy", "známka": "grade", "důvody": "reasons",
+    "vyhlídkyTáhnoucíhoPřed%": "moverOutlookBefore%", "vyhlídkyTáhnoucíhoPo%": "moverOutlookAfter%",
+    "přehlédnutýMatVTazích": "missedMateInMoves", "nejlepšíTah": "bestMove", "lepšíPokračování": "betterContinuation",
+    "nejlepšíOdpověďSoupeře": "opponentBestReply", "běžnýTahHráčůTvéÚrovně": "usualMoveAtYourLevel",
+    "pokračováníVPartii": "continuationInGame", "tahy": "moves", "nejlepšíVariantyEnginu": "engineBestLines",
+    "vyhlídkyTáhnoucího%": "moverOutlook%", "druhMomentu": "momentKind", "partie": "game", "výsledek": "result",
+    "důvodKonce": "endReason", "početTahů": "moveCount", "zahájení": "opening", "přesnostHráče%": "playerAccuracy%",
+    "přesnostSoupeře%": "opponentAccuracy%", "známkyHráče": "playerGrades", "klíčovéMomenty": "keyMoments",
+    "otázka": "question", "varianta": "line", "dotazovanýTah": "askedMove", "variantaPoNěm": "lineAfterIt",
+    "hodnocení": "verdict", "zahranýTahVPartii": "moveInGame", "pravděpodobnéPokračování": "likelyContinuation",
+    "lepšíTah": "betterMove", "stejněDobrýJeTaké": "equallyGoodIs", "nekrytéFiguryPoTahu": "undefendedAfterMove",
+}
+CLASS_EN = {
+    "brilliant": "brilliant", "great": "great", "best": "best", "excellent": "excellent", "good": "good",
+    "book": "book", "inaccuracy": "inaccuracy", "mistake": "mistake", "blunder": "blunder", "miss": "miss",
+}
+REASON_EN = {
+    "forced": "the only legal move",
+    "book": "known opening theory",
+    "only_move": "the only move that holds the position",
+    "sacrifice": "a sound material sacrifice",
+    "best_move": "the move the engine recommends",
+    "missed_mate": "a forced mate was missed",
+    "allowed_mate": "the move allowed the opponent a forced mate",
+    "hanging_piece": "the move left a piece undefended and the opponent can take it",
+    "lost_material": "after the opponent's best reply material is lost",
+    "missed_material": "material could have been won",
+    "allowed_fork": "the opponent has a fork",
+    "missed_fork": "a fork was possible",
+    "missed_win": "a winning position became unclear",
+}
+VALUE_EN = {
+    **{CLASS_CZ[k]: CLASS_EN[k] for k in CLASS_CZ},
+    **{REASON_CZ[k]: REASON_EN[k] for k in REASON_CZ},
+    "bílý": "White", "černý": "Black", "bílými": "White", "černými": "Black",
+    "hráč": "player", "soupeř": "opponent", "soupeř (bot)": "opponent (bot)",
+    "povedené rozhodnutí": "good decision", "promarněná příležitost": "missed opportunity",
+    "situace k procvičení": "position to practise",
+    "výhra hráče": "the player won", "prohra hráče": "the player lost", "remíza": "draw",
+    "stejně dobrý jako nejlepší": "as good as the best move", "nejlepší tah podle enginu": "the engine's best move",
+}
+# Values passed through untouched: the player's own words, positions, ids, names and codes.
+RAW_FACTS = {"otázka", "fen", "id", "zahájení", "důvodKonce"}
+
+
+def english_facts(value, key: str | None = None):
+    """The Czech facts for an English account: keys and labels translated, moves in English notation."""
+    if isinstance(value, dict):
+        return {KEY_EN.get(k, VALUE_EN.get(k, k)): english_facts(v, k) for k, v in value.items()}
+    if isinstance(value, list):
+        return [english_facts(v, key) for v in value]
+    if isinstance(value, str) and key not in RAW_FACTS:
+        return VALUE_EN.get(value) or notation.english_text(value)
+    return value
+
+
+def facts_for(data: dict, lang: str) -> dict:
+    return english_facts(data) if lang == "en" else data
 
 
 class CoachError(Exception):
@@ -184,7 +280,7 @@ def _referenced(text: str, variants: list[dict], fallback: bool) -> list[dict]:
         if not var or not var.get("moves"):
             continue
         first = notation.bare(notation.czech_line(chess.Board(var["fen"]), var["moves"][:1])[0])
-        if re.search(rf"(?<![\w]){re.escape(first)}(?![\w])", text):
+        if any(re.search(rf"(?<![\w]){re.escape(san)}(?![\w])", text) for san in {first, notation.english_text(first)}):
             used.append(var)
     if not used and fallback:
         used = [v for v in variants if v and v["id"].endswith(("better", "refutation"))]
@@ -199,13 +295,20 @@ def _parse_json(raw: str) -> dict:
     return json.loads(raw[start:end + 1]) if start >= 0 and end > start else {}
 
 
-def fallback_text(data: dict) -> str:
+def fallback_text(data: dict, lang: str = "cs") -> str:
     """A plain sentence from the facts when the model is unavailable or everything was dropped."""
     played = data.get("zahranýTah")
     if not played:
         return ""
+    bad = played["známka"] in (CLASS_CZ[c] for c in BAD)
+    if lang == "en":
+        en = english_facts(data)
+        text = f"{en['movePlayed']['move']} is graded {en['movePlayed']['grade']}."
+        if data.get("nejlepšíTah") and bad:
+            text += f" {en['bestMove']} was better."
+        return text
     text = f"Tah {played['tah']} je hodnocen jako {played['známka']}."
-    if data.get("nejlepšíTah") and played["známka"] in (CLASS_CZ[c] for c in BAD):
+    if data.get("nejlepšíTah") and bad:
         text += f" Lepší bylo {data['nejlepšíTah']}."
     return text
 
@@ -246,12 +349,15 @@ class Coach:
             except Exception:  # noqa: BLE001 - lost a race, read again
                 continue
 
-    async def _complete(self, task: str, data: dict, tier: str, max_tokens: int = 1500) -> str:
+    async def _complete(self, task: str, data: dict, tier: str, max_tokens: int = 1500, lang: str = "cs") -> str:
         if not self.enabled:
             raise CoachError(503, "coach_unavailable")
-        prompt = task + "\n\nFakta (JSON):\n" + json.dumps(data, ensure_ascii=False)
+        english = lang == "en"
+        prompt = ((TASKS_EN if english else TASKS_CS)[task] + ("\n\nFacts (JSON):\n" if english else "\n\nFakta (JSON):\n")
+                  + json.dumps(facts_for(data, lang), ensure_ascii=False))
         try:
-            return await self.llm.complete(SYSTEM, prompt, tier=tier, max_output_tokens=max_tokens)
+            return await self.llm.complete(SYSTEM_EN if english else SYSTEM, prompt, tier=tier,
+                                           max_output_tokens=max_tokens)
         except CoachError:
             raise
         except Exception as exc:  # noqa: BLE001 - any model failure is "unavailable" for the player
@@ -260,8 +366,8 @@ class Coach:
 
     # ------------------------------------------------------------------ review
 
-    async def review(self, game: dict, analysis: dict) -> dict:
-        """Summary plus a short text for each key moment; used by the worker after the engine pass."""
+    async def review(self, game: dict, analysis: dict, lang: str = "cs") -> dict:
+        """Summary plus a short text for each key moment in ``lang``; the worker writes it after the engine pass."""
         if not self.enabled:
             return {"status": "disabled"}
         human = game["humanColor"]
@@ -287,7 +393,7 @@ class Coach:
                              "prohra hráče" if result.get("winner") else "remíza"),
                 "důvodKonce": result.get("reason"),
                 "početTahů": (len(analysis["moves"]) + 1) // 2,
-                "zahájení": localize((analysis.get("opening") or {}).get("name")),
+                "zahájení": localize((analysis.get("opening") or {}).get("name"), lang),
                 "přesnostHráče%": None if acc_h is None else round(acc_h),
                 "přesnostSoupeře%": None if acc_b is None else round(acc_b),
                 "známkyHráče": {CLASS_CZ[k]: v for k, v in analysis["counts"].get(human, {}).items()},
@@ -295,22 +401,22 @@ class Coach:
             "klíčovéMomenty": moments_data,
         }
         try:
-            raw = await self._complete(REVIEW_TASK, data, "main", max_tokens=2500)
+            raw = await self._complete("review", data, "main", max_tokens=2500, lang=lang)
             parsed = _parse_json(raw)
         except (CoachError, ValueError) as exc:
             log.warning("coach review failed: %s", exc)
-            return {"status": "error", "at": self.now()}
-        summary = check(str(parsed.get("summary", "")), summary_facts).text
+            return {"status": "error", "at": self.now(), "lang": lang}
+        summary = check(str(parsed.get("summary", "")), summary_facts, lang).text
         moments = {}
         for key, text in (parsed.get("moments") or {}).items():
             key = str(key)
             if key not in moment_facts:
                 continue
-            checked = check(str(text), moment_facts[key]).text or fallback_text(moments_data[key])
+            checked = check(str(text), moment_facts[key], lang).text or fallback_text(moments_data[key], lang)
             moments[key] = {"text": checked, "variants": _referenced(checked, all_variants[key], True),
                             "tier": "main"}
         return {"status": "done", "summary": {"text": summary, "variants": []}, "moments": moments,
-                "at": self.now()}
+                "at": self.now(), "lang": lang}
 
     # ----------------------------------------------------------------- explain
 
@@ -336,18 +442,19 @@ class Coach:
         except Exception:  # noqa: BLE001 - cache only; a lost race just repeats the call later
             log.info("coach cache write skipped")
 
-    async def explain(self, user_id: str, game: dict, analysis: dict, ply: int, more: bool) -> dict:
+    async def explain(self, user_id: str, game: dict, analysis: dict, ply: int, more: bool, lang: str = "cs") -> dict:
         if not 0 <= ply < len(analysis["moves"]):
             raise CoachError(422, "invalid_ply")
-        key = f"{ply}:{'more' if more else 'short'}"
+        # Czech keys keep their original form so explanations cached before English existed stay valid.
+        key = ("" if lang == "cs" else f"{lang}:") + f"{ply}:{'more' if more else 'short'}"
         cache, etag = await self._cached(user_id, game)
         if key in cache["explain"]:
             return cache["explain"][key]
         data, facts, variants = move_facts(analysis, game, ply)
         await self._spend(user_id)
         tier = "deep" if more else "main"
-        raw = await self._complete(MORE_TASK if more else SHORT_TASK, data, tier, max_tokens=2500 if more else 1200)
-        text = check(raw, facts).text or fallback_text(data)
+        raw = await self._complete("more" if more else "short", data, tier, max_tokens=2500 if more else 1200, lang=lang)
+        text = check(raw, facts, lang).text or fallback_text(data, lang)
         result = {"text": text, "variants": _referenced(text, variants, more), "tier": tier}
         cache["explain"][key] = result
         await self._store(cache, etag)
@@ -355,7 +462,8 @@ class Coach:
 
     # --------------------------------------------------------------------- ask
 
-    async def ask(self, user_id: str, game: dict, analysis: dict, ply: int, branch: list[str], question: str) -> dict:
+    async def ask(self, user_id: str, game: dict, analysis: dict, ply: int, branch: list[str], question: str,
+                  lang: str = "cs") -> dict:
         positions = analysis["positions"]
         if not 0 <= ply < len(positions):
             raise CoachError(422, "invalid_ply")
@@ -371,7 +479,8 @@ class Coach:
         if asked is None and token is not None:
             return {"question": question, "ply": ply, "moves": branch,
                     "checked": {"text": token, "legal": False},
-                    "answer": {"text": f"Tah {token} v této pozici zahrát nejde.", "variants": []}}
+                    "answer": {"text": (f"{token} cannot be played in this position." if lang == "en" else
+                                        f"Tah {token} v této pozici zahrát nejde."), "variants": []}}
 
         if not await self.engines.ensure_ready(timeout=60):
             raise CoachError(503, "engines_not_ready")
@@ -429,9 +538,13 @@ class Coach:
             variants += move_variants
         facts.numbers = _number_forms(numbers)
         await self._spend(user_id)
-        raw = await self._complete(ASK_TASK, data, "main", max_tokens=1500)
-        text = check(raw, facts).text
-        if not text:
+        raw = await self._complete("ask", data, "main", max_tokens=1500, lang=lang)
+        text = check(raw, facts, lang).text
+        if not text and lang == "en":
+            text = ("I can't answer that reliably from the verified calculation. "
+                    f"The engine recommends {notation.english_text(best_cz[0])} here.") if best_cz else \
+                "I can't answer that reliably."
+        elif not text:
             text = ("Na tohle ti z ověřených výpočtů neumím spolehlivě odpovědět. "
                     f"Engine tu doporučuje {best_cz[0]}.") if best_cz else "Na tohle ti neumím spolehlivě odpovědět."
         return {"question": question, "ply": ply, "moves": branch, "checked": checked,
@@ -439,7 +552,7 @@ class Coach:
 
     # ----------------------------------------------------------- live comments
 
-    async def comment(self, user_id: str, game: dict, ply: int) -> dict:
+    async def comment(self, user_id: str, game: dict, ply: int, lang: str = "cs") -> dict:
         """Short comment on the human move ``ply`` of an active training game (LLM-8, fast tier).
 
         The move never waits for it: the client asks after the move was accepted and drops stale answers.
@@ -465,7 +578,7 @@ class Coach:
         # After a takeback the same move at the same index can stand in another position: key by both.
         position = board.fen()
         hit = cache["items"].get(str(ply))
-        if hit and hit.get("uci") == played["uci"] and hit.get("fen") == position:
+        if hit and hit.get("uci") == played["uci"] and hit.get("fen") == position and hit.get("lang", "cs") == lang:
             return hit["result"]
         move = chess.Move.from_uci(played["uci"])
         mover = "white" if board.turn == chess.WHITE else "black"
@@ -511,12 +624,15 @@ class Coach:
                 data["nekrytéFiguryPoTahu"] = loose
         await self._spend(user_id)
         tier = "fast"
-        raw = await self._complete(COMMENT_TASK, data, tier, max_tokens=300)
-        text = check(raw, facts).text
-        if not text:
+        raw = await self._complete("comment", data, tier, max_tokens=300, lang=lang)
+        text = check(raw, facts, lang).text
+        if not text and lang == "en":
+            grade = VALUE_EN.get(data["zahranýTah"].get("známka", ""), "played")
+            text = f"{notation.english_text(label)}: {grade}."
+        elif not text:
             text = f"Tah {label}: {data['zahranýTah'].get('známka', 'zahráno')}."
         result = {"ply": ply, "uci": played["uci"], "san": played["san"], "cls": cls, "text": text,
                   "tier": "fast" if self.settings.azure_openai_fast_deployment else "main"}
-        cache["items"][str(ply)] = {"uci": played["uci"], "fen": position, "result": result}
+        cache["items"][str(ply)] = {"uci": played["uci"], "fen": position, "lang": lang, "result": result}
         await self._store(cache, etag)
         return result

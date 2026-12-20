@@ -11,6 +11,7 @@ import { GameRow } from "./GameRow";
 import { RatingTeaser } from "./RatingTeaser";
 import { TrainingTeaser } from "../training/TrainingTeaser";
 import { LessonsTeaser } from "../lessons/LessonsCard";
+import { opponentName } from "../i18n/labels";
 
 export function defaultSetup(levelId: string | undefined): SetupChoice {
   return { mode: "rated", color: "white", levelId: levelId ?? "maia-800", timeControl: "10+5" };
@@ -97,11 +98,11 @@ export function HomeScreen() {
                   orientation={active.humanColor}
                   turnColor={active.turn}
                   lastMove={lastMoveKeys(active.moves[active.moves.length - 1]?.uci)}
-                  label={active.opponent.label}
+                  label={opponentName(active.opponent)}
                 />
               </span>
               <span className="pull__text">
-                <span className="pull__title">{active.opponent.label}</span>
+                <span className="pull__title">{opponentName(active.opponent)}</span>
                 <span className="pull__meta">
                   {active.mode === "rated" && active.timeControl ? `${t("game.mode.rated")} · ${active.timeControl.label}` : t("home.training")}
                 </span>
@@ -127,7 +128,7 @@ export function HomeScreen() {
                 </button>
                 <p className="pull__hint ink-2">{t("home.quickHint", {
                     tempo: rated.timeControl === "untimed" ? t("game.untimed") : tempoText(rated.timeControl),
-                    level: level?.label ?? "",
+                    level: level ? opponentName(level) : "",
                     color: colorText,
                   })}</p>
               </div>

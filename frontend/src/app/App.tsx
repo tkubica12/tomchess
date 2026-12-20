@@ -14,7 +14,7 @@ import { ProfileScreen } from "../screens/ProfileScreen";
 import { SettingsScreen } from "../screens/SettingsScreen";
 import { SetupScreen } from "../screens/SetupScreen";
 import { WakeCard } from "../screens/WakeCard";
-import { t } from "../i18n";
+import { DEFAULT_LANGUAGE, isLanguage, setLanguage, t, type Language } from "../i18n";
 import { LessonScreen } from "../lessons/LessonScreen";
 import { LessonsScreen } from "../lessons/LessonsScreen";
 import { DrillScreen } from "../training/DrillScreen";
@@ -46,6 +46,18 @@ function useTheme(theme: Settings["theme"] | undefined) {
   }, [theme]);
 }
 
+const LANGUAGE_KEY = "tomchess.language";
+
+/** The language before the account is known: the last account choice on this device, else Czech. */
+function rememberedLanguage(): Language {
+  try {
+    const stored = window.localStorage.getItem(LANGUAGE_KEY);
+    return isLanguage(stored) ? stored : DEFAULT_LANGUAGE;
+  } catch {
+    return DEFAULT_LANGUAGE;
+  }
+}
+
 export function App() {
   const route = useRoute();
   const [boot, setBoot] = useState<Boot>({ phase: "loading" });
@@ -71,6 +83,19 @@ export function App() {
   );
 
   useTheme(settings?.theme);
+
+  // Signed-out players always see Czech; a signed-in account uses its own language.
+  const language: Language =
+    boot.phase === "login" ? DEFAULT_LANGUAGE : settings ? (settings.language ?? DEFAULT_LANGUAGE) : rememberedLanguage();
+  setLanguage(language);
+  useEffect(() => {
+    if (!settings) return;
+    try {
+      window.localStorage.setItem(LANGUAGE_KEY, settings.language ?? DEFAULT_LANGUAGE);
+    } catch {
+      // Private mode: the account setting still applies after sign-in.
+    }
+  }, [settings]);
 
   const load = useCallback(async () => {
     setBoot({ phase: "loading" });
@@ -193,7 +218,7 @@ export function App() {
       {boot.phase === "login" && <LoginScreen forbidden={boot.forbidden} />}
       {context && (
         <AppContext.Provider value={context}>
-          <div className="shell">
+          <div className="shell" key={language}>
             {!FULLSCREEN.has(route.name) && <Rail route={route} />}
             <Screen route={route} />
           </div>

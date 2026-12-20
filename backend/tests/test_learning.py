@@ -285,6 +285,16 @@ def test_live_comment_offers_an_equally_good_move_as_an_example(coached):
     assert body["cls"] in ("inaccuracy", "mistake", "blunder")
     assert body["text"].replace("\u00a0", " ") == "Šlo brát pěšce, například 3. Jxd5 nebo 3. exd5."
 
+    english = h.client.put("/api/me/settings", json={"language": "en"},
+                           headers={"X-CSRF-Token": h.csrf, "Origin": "http://localhost:5173"})
+    assert english.status_code == 200
+    h.llm.replies = ["You could take a pawn, for example 3. Jxd5 or 3. exd5. That wins the queen."]
+    body = h.post(f"/api/games/{game['id']}/coach/comment", {"ply": 4}).json()
+    prompt = h.llm.calls[-1]["prompt"]
+    assert "betterMove" in prompt and "equallyGoodIs" in prompt and "for example" in prompt
+    assert body["text"].replace("\u00a0", " ") == "You could take a pawn, for example 3. Nxd5 or 3. exd5.", \
+        "a comment is cached per language and checked like a Czech one"
+
 
 def test_live_comment_after_a_takeback_belongs_to_the_new_position(coached):
     h = coached

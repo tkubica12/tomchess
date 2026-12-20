@@ -118,8 +118,7 @@ Při měření se zaznamenává poslední herní aktivita, poslední požadavek 
 ## Později nebo ke zvážení
 
 - **Hra bez připojení:** Maia a Stockfish v prohlížeči podle vzoru maiachess.com pro trénink bez připojení.
-- **Volitelná angličtina (UI-10):** schválená, zařadí se po lekcích (F3) a opravách z testování. Výchozí zůstává čeština. Jedno nastavení v profilu přepne rozhraní, zápis, trenéra, rozbory i lekce a ověření šachových faktů platí v obou jazycích.
-- **Další jazyky** rozhraní a výkladu.
+- **Další jazyky** rozhraní a výkladu. Volitelná angličtina (UI-10) je hotová: jedno nastavení v profilu přepne rozhraní, zápis, trenéra, rozbory i lekce a ověření šachových faktů platí v obou jazycích.
 - **Nativní obal aplikace pro Android** jen v případě, že PWA narazí na zásadní omezení.
 
 ## Otevřené otázky a průzkumy

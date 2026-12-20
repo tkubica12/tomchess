@@ -39,6 +39,7 @@ import { TONE_BRUSH, type Anchor, type BranchKind, type CoachEntry, type ShownVa
 import { announceXp } from "../training/xp";
 import { errorCode, useReview } from "./useReview";
 import { evalFor, useLiveEval, type LiveEval } from "./useLiveEval";
+import { opponentName, variantLabel } from "../i18n/labels";
 
 interface Practice {
   ply: number;
@@ -112,6 +113,7 @@ export function ReviewScreen({ gameId, initialPly }: { gameId: string; initialPl
   const [queueError, setQueueError] = useState<string | null>(null);
   const trySeq = useRef(0);
   const stageRef = useRef<HTMLDivElement>(null);
+  const languageAsked = useRef(false);
 
   useEffect(() => {
     if (game?.status === "active") navigate(paths.game(gameId), { replace: true });
@@ -420,10 +422,19 @@ export function ReviewScreen({ gameId, initialPly }: { gameId: string; initialPl
       setCoach(await api.retryReview(gameId));
     } catch (err) {
       app.toast(tCode("error", errorCode(err), "error.coach_unavailable"));
+      if (analysis?.coach.status === "missing") setCoach({ status: "error" });
     } finally {
       setRetrying(false);
     }
   };
+
+  // A summary written before a language switch is fetched once in the new language, never in bulk.
+  const coachStatus = analysis?.coach.status;
+  useEffect(() => {
+    if (coachStatus !== "missing" || languageAsked.current) return;
+    languageAsked.current = true;
+    void retryCoach();
+  }, [coachStatus]);
 
   const queueAnalysis = async () => {
     setQueueing(true);
@@ -532,7 +543,7 @@ export function ReviewScreen({ gameId, initialPly }: { gameId: string; initialPl
     if (mode.kind === "variant") {
       const { tone, variant } = mode.shown;
       const name =
-        tone === "coach" ? variant.label || t("branch.coach") : tone === "try" ? t("branch.try") : tone === "refutation" && analysis?.moves[index]?.by === "bot" ? t("branch.punish") : t(`branch.${tone}`);
+        tone === "coach" ? (variant.label && variantLabel(variant)) || t("branch.coach") : tone === "try" ? t("branch.try") : tone === "refutation" && analysis?.moves[index]?.by === "bot" ? t("branch.punish") : t(`branch.${tone}`);
       return (
         <>
           <span className="review__caption-name">{name}</span>
@@ -688,7 +699,7 @@ export function ReviewScreen({ gameId, initialPly }: { gameId: string; initialPl
         <div className="review__title">
           <h1 className="review__pill">{t("review.tab")}</h1>
           <span className="review__meta">
-            {game.opponent.label} · {formatDate(game.endedAt ?? game.createdAt)}
+            {opponentName(game.opponent)} · {formatDate(game.endedAt ?? game.createdAt)}
           </span>
         </div>
         <button type="button" className="btn btn--quiet btn--icon" aria-label={t("game.flip")} onClick={() => setFlipped((f) => !f)}>

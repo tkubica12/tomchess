@@ -22,6 +22,7 @@ from ..auth import SessionUser, require_user
 from ..coach.notation import UCI_TOKEN
 from ..engines import opponents
 from ..games.service import GameError
+from ..i18n import account_lang
 from ..storage import Conflict, NotFound
 from ..training.api import merge_gains
 from ..training.progress import ProgressStore
@@ -85,7 +86,7 @@ def step_public(lesson: Lesson, step: dict, doc: dict) -> dict:
     return out
 
 
-def detail(lesson: Lesson, doc: dict) -> dict:
+def detail(lesson: Lesson, doc: dict, lang: str = "cs") -> dict:
     out = {**summary(lesson, doc), "intro": lesson.intro}
     if lesson.kind == "steps":
         out["steps"] = [step_public(lesson, s, doc) for s in lesson.steps]
@@ -95,7 +96,7 @@ def detail(lesson: Lesson, doc: dict) -> dict:
             "side": lesson.side,
             "roots": lesson.roots,
             "nodes": [{"id": n.id, "parent": n.parent, "san": n.san, "uci": n.uci, "fen": n.fen,
-                       "purpose": n.purpose, "mover": n.mover, "opening": localized(n.opening), "children": n.children}
+                       "purpose": n.purpose, "mover": n.mover, "opening": localized(n.opening, lang), "children": n.children}
                       for n in lesson.nodes.values()],
             "lines": [{"id": ln.id, "title": ln.title, "nodes": ln.nodes, "clean": clean.get(ln.id, 0)}
                       for ln in lesson.lines],
@@ -105,13 +106,16 @@ def detail(lesson: Lesson, doc: dict) -> dict:
 
 def register_lessons(app: FastAPI, repo, engines, store: ProgressStore, now, training, tablebase,
                      lessons: Catalog | None = None) -> None:
-    lessons = lessons or default_catalog()
     bank = training.bank
     find_cache: dict[tuple[str, str], tuple[dict, list[dict]]] = {}
     human_cache: dict[tuple[str, str], dict] = {}
 
-    def get_lesson(lesson_id: str) -> Lesson:
-        lesson = lessons.get(lesson_id)
+    async def catalog_for(user_id: str) -> Catalog:
+        """The lesson texts in the account language; tests may pin one catalog for every language."""
+        return lessons or default_catalog(await account_lang(repo, user_id))
+
+    async def get_lesson(user_id: str, lesson_id: str) -> Lesson:
+        lesson = (await catalog_for(user_id)).get(lesson_id)
         if lesson is None:
             raise GameError(404, "not_found")
         return lesson
@@ -163,14 +167,18 @@ def register_lessons(app: FastAPI, repo, engines, store: ProgressStore, now, tra
     @app.get("/api/lessons")
     async def list_lessons(user: SessionUser = Depends(require_user)):
         doc = await store.load(user.user_id)
+        cat = await catalog_for(user.user_id)
         return {"courses": [{"id": c["id"], "title": c["title"], "summary": c["summary"],
-                             "lessons": [summary(ls, doc) for ls in lessons.lessons.values() if ls.course == c["id"]]}
-                            for c in lessons.courses]}
+                             "lessons": [summary(ls, doc) for ls in cat.lessons.values() if ls.course == c["id"]]}
+                            for c in cat.courses]}
 
     @app.get("/api/lessons/{lesson_id}")
     async def lesson_detail(lesson_id: str, user: SessionUser = Depends(require_user)):
-        lesson = get_lesson(lesson_id)
-        return detail(lesson, await store.load(user.user_id))
+        lang = await account_lang(repo, user.user_id)
+        lesson = (lessons or default_catalog(lang)).get(lesson_id)
+        if lesson is None:
+            raise GameError(404, "not_found")
+        return detail(lesson, await store.load(user.user_id), lang)
 
     # ------------------------------------------------------------ find steps
 
@@ -189,7 +197,7 @@ def register_lessons(app: FastAPI, repo, engines, store: ProgressStore, now, tra
 
     @app.post("/api/lessons/{lesson_id}/steps/{step_id}/move")
     async def find_move(lesson_id: str, step_id: str, body: UciIn, user: SessionUser = Depends(require_user)):
-        lesson = get_lesson(lesson_id)
+        lesson = await get_lesson(user.user_id, lesson_id)
         step = get_step(lesson, step_id, "find")
         score, lines = await find_lines(lesson, step)
         result = await grade_move(engines, step["fen"], score, lines, body.uci, f"lesson-{step_id}")
@@ -211,7 +219,7 @@ def register_lessons(app: FastAPI, repo, engines, store: ProgressStore, now, tra
 
     @app.get("/api/lessons/{lesson_id}/steps/{step_id}/puzzle")
     async def lesson_puzzle(lesson_id: str, step_id: str, user: SessionUser = Depends(require_user)):
-        lesson = get_lesson(lesson_id)
+        lesson = await get_lesson(user.user_id, lesson_id)
         step = get_step(lesson, step_id, "puzzles")
         doc = await store.load(user.user_id)
         solved = _peek(doc, lesson.id)["steps"].get(step_id, {}).get("solved", [])
@@ -227,7 +235,7 @@ def register_lessons(app: FastAPI, repo, engines, store: ProgressStore, now, tra
     @app.post("/api/lessons/{lesson_id}/steps/{step_id}/puzzles/{puzzle_id}/move")
     async def lesson_puzzle_move(lesson_id: str, step_id: str, puzzle_id: str, body: LessonPuzzleMoveIn,
                                  user: SessionUser = Depends(require_user)):
-        lesson = get_lesson(lesson_id)
+        lesson = await get_lesson(user.user_id, lesson_id)
         step = get_step(lesson, step_id, "puzzles")
         p = bank.get(puzzle_id)
         if p is None or not p.themes.intersection(step["themes"]):
@@ -267,7 +275,7 @@ def register_lessons(app: FastAPI, repo, engines, store: ProgressStore, now, tra
 
     @app.post("/api/lessons/{lesson_id}/steps/{step_id}/run")
     async def start_goal(lesson_id: str, step_id: str, user: SessionUser = Depends(require_user)):
-        lesson = get_lesson(lesson_id)
+        lesson = await get_lesson(user.user_id, lesson_id)
         step = get_step(lesson, step_id, "goal")
         run = runs.new_goal_run(uuid.uuid4().hex, user.user_id, lesson, step, now())
         await repo.create(run)
@@ -275,7 +283,7 @@ def register_lessons(app: FastAPI, repo, engines, store: ProgressStore, now, tra
 
     @app.post("/api/lessons/{lesson_id}/practice")
     async def start_practice(lesson_id: str, user: SessionUser = Depends(require_user)):
-        lesson = get_lesson(lesson_id)
+        lesson = await get_lesson(user.user_id, lesson_id)
         if lesson.kind != "repertoire":
             raise GameError(404, "not_found")
         clean = _peek(await store.load(user.user_id), lesson.id)["lines"]
@@ -337,7 +345,7 @@ def register_lessons(app: FastAPI, repo, engines, store: ProgressStore, now, tra
                 if last.get("complete"):
                     return last["response"]
                 # The earlier attempt stopped before crediting progress (crash, lost connection): finish it.
-                return await complete_move(user.user_id, run, etag, get_lesson(run["lessonId"]))
+                return await complete_move(user.user_id, run, etag, await get_lesson(user.user_id, run["lessonId"]))
             if run["status"] != "running":
                 raise GameError(409, "run_finished", detail={"run": runs.public(run)})
             if body.ply != len(run["moves"]) or not runs.player_to_move(run):
@@ -346,7 +354,7 @@ def register_lessons(app: FastAPI, repo, engines, store: ProgressStore, now, tra
             move = chess.Move.from_uci(body.uci) if UCI_TOKEN.fullmatch(body.uci) else None
             if move is None or move not in board.legal_moves:
                 raise GameError(422, "illegal_move")
-            lesson = get_lesson(run["lessonId"])
+            lesson = await get_lesson(user.user_id, run["lessonId"])
             if run["kind"] == "goal":
                 result = await runs.goal_move(run, move, tablebase, engines)
                 result.update(purpose=None, expected=None)
@@ -368,7 +376,7 @@ def register_lessons(app: FastAPI, repo, engines, store: ProgressStore, now, tra
             run, etag = await load_run(user.user_id, raw_id)
             if run["status"] != "running" or not runs.player_to_move(run):
                 raise GameError(409, "run_finished", detail={"run": runs.public(run)})
-            answer = await runs.hint(run, get_lesson(run["lessonId"]), tablebase, engines)
+            answer = await runs.hint(run, await get_lesson(user.user_id, run["lessonId"]), tablebase, engines)
             run["hints"] += 1
             try:
                 await repo.replace(run, etag)
@@ -382,7 +390,7 @@ def register_lessons(app: FastAPI, repo, engines, store: ProgressStore, now, tra
     @app.get("/api/lessons/{lesson_id}/human")
     async def human(lesson_id: str, node: str | None = Query(default=None, max_length=16),
                     user: SessionUser = Depends(require_user)):
-        lesson = get_lesson(lesson_id)
+        lesson = await get_lesson(user.user_id, lesson_id)
         if lesson.kind != "repertoire" or (node is not None and node not in lesson.nodes):
             raise GameError(404, "not_found")
         key = (lesson.id, node or "")
