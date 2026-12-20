@@ -1,0 +1,204 @@
+# Požadavky
+
+**Stav:** specifikace k realizaci, 20. 12. 2026. Popisuje cílový stav, ne hotovou aplikaci. Technické řešení je v [architektuře](architecture.md), pořadí realizace v [roadmapě](roadmap.md).
+
+## 1. Cíl a uživatelé
+
+TomChess je osobní šachová aplikace pro hru a výuku na webu a na Androidu. Inspiruje se službou chess.com, ale není její kopií. Je přizpůsobená malému okruhu začátečníků, kteří se chtějí rychle zlepšit.
+
+**Měřítko úspěchu:** po partii hráč umí vysvětlit jednu důležitou chybu, najde lepší tah bez nápovědy a později pozná stejný motiv v jiné pozici. Aplikace proto propojuje čtyři kroky: **zahrát → pochopit → zkusit znovu → zopakovat později**.
+
+| Kdo | Co z toho plyne |
+|---|---|
+| Vlastník a malý okruh pozvaných (rodina, přátelé) | Přihlášení jen přes Google a jen pro adresy ze seznamu povolených. Seznam je výhradně v konfiguraci nasazení, nikdy v repozitáři. |
+| Začátečníci, zhruba 400–800 bodů v rapidu na chess.com | Obtížnost musí začínat velmi nízko a stoupat po malých krocích. Výklad musí být srozumitelný bez šachové terminologie. |
+| Česky mluvící hráči | Rozhraní i výklad česky, texty připravené na další jazyky. |
+
+### Priority
+
+- **MVP:** nutné pro první použitelnou verzi (fáze F1 v [roadmapě](roadmap.md)).
+- **F2–F5:** pozdější fáze: F2 profil a rating, F3 výuka, F4 gamifikace, F5 hra s přáteli.
+- **Podmíněně:** o zařazení rozhodne uvedený průzkum.
+
+## 2. Hlavní scénáře
+
+1. **První partie na telefonu.** Hráč otevře `sachy.tomasonline.net` v Chromu na Androidu, přihlásí se přes Google a přidá si aplikaci na plochu. Zvolí *Hrát 10+5* proti nejslabšímu soupeři a dohraje partii prsty.
+2. **Návrat po uspání telefonu.** Uprostřed partie zamkne telefon. Po návratu aplikace načte ze serveru pozici a čas; hodiny mezitím běžely. Pokud čas mezitím vypršel, uvidí výsledek.
+3. **Rozbor po partii.** Hned po konci vidí zápis a přehrávač, za chvíli graf a nejvýše tři klíčové momenty s českým výkladem. U chyby si sám zkusí lepší tah a potom porovná svou větev s lepším pokračováním.
+4. **Denní trénink.** Na deset minut zopakuje pozici ze své dřívější chyby a vyřeší dvě úlohy na motiv, který mu nejde. Body získá za samostatné řešení.
+5. **Import historie.** Zadá své uživatelské jméno na chess.com nebo Lichess. Aplikace stáhne veřejné partie, rozebere je a ukáže první souhrn slabin s vyznačenou nejistotou.
+6. **Hra s přítelem (F5).** Vyzve pozvaného hráče k partii 10+5. Po výpadku spojení oba vidí stejnou pozici a čas.
+
+## 3. Funkční požadavky
+
+### 3.1 Přístup a účet
+
+| ID | Požadavek | Priorita |
+|---|---|---|
+| AUTH-1 | Přihlášení výhradně přes Google na webu i v nainstalované PWA. | MVP |
+| AUTH-2 | Přístup jen pro adresy ze seznamu povolených e-mailů. Seznam je v konfiguraci nebo tajemstvích nasazení, nikdy ve zdrojovém kódu, testech ani dokumentaci. Nepovolený účet dostane srozumitelné odmítnutí. | MVP |
+| AUTH-3 | Server ověří podpis, vydavatele, publikum a expiraci tokenu Google a vyžaduje ověřený e-mail. Hráč je trvale identifikován neměnným Google `sub`, e-mail slouží jen k prvnímu spárování s povolenou adresou. | MVP |
+| AUTH-4 | Každý hráč vidí jen vlastní partie, rozbory, profil a trénink. Odebrání ze seznamu zablokuje další přístup včetně existujících relací. | MVP |
+| AUTH-5 | Odhlášení. Export vlastních dat (PGN a JSON) a smazání účtu včetně odvozeného profilu. | MVP: odhlášení, F2: export a smazání |
+
+### 3.2 Hra a hodiny
+
+| ID | Požadavek | Priorita |
+|---|---|---|
+| HRA-1 | Hra proti počítači s volbou barvy (bílé, černé, náhodně), soupeře, obtížnosti a tempa. Aplikace předvyplní poslední nastavení. Rozehranou partii nabídne jako první volbu. | MVP |
+| HRA-2 | Výchozí tempo 10+5: 600 s pro každou stranu a 5 s přírůstek za každý dokončený tah. Navíc hra bez času a další tempa. | MVP: 10+5 a bez času, F2: další tempa |
+| HRA-3 | Hodiny počítá jen server. Čas začne běžet až po připravení partie i soupeře, ne během probouzení služby. Tah za 12 s na začátku partie ponechá 9:53. Přírůstek se přičte právě jednou; neplatný nebo opakovaně doručený tah čas nemění. Soupeři se počítá i doba výpočtu. | MVP |
+| HRA-4 | Přepnutí aplikace, zamknutí telefonu ani výpadek sítě hodiny nezastaví. Po návratu klient převezme stav ze serveru. | MVP |
+| HRA-5 | Úplná pravidla: rošáda, braní mimochodem, proměna na všechny čtyři figury, mat, pat, trojí opakování a pravidlo 50 tahů (na žádost), automatická remíza po pětinásobném opakování nebo 75 tazích, nedostatečný materiál, vzdání. Po vypršení času je remíza, pokud soupeř nemůže dát mat žádnou posloupností legálních tahů. | MVP |
+| HRA-6 | Režim **Hrát** je bez nápovědy, hodnocení i vracení tahů a započítá se do ratingu. Režim **Trénovat** dovolí vrátit tah, žádat o postupnou nápovědu a pokračovat z odbočky; do herního ratingu se nepočítá. | MVP: Hrát a vracení tahů, F3: nápověda |
+| HRA-7 | Rozehranou partii lze otevřít na jiném zařízení. Hru bez času lze odložit a později obnovit. | MVP |
+| HRA-8 | Partie se ukládá jako PGN včetně zbývajícího času po každém tahu, aby šlo později vyhodnotit časovou tíseň. | MVP |
+
+### 3.3 Soupeři a obtížnost
+
+| ID | Požadavek | Priorita |
+|---|---|---|
+| BOT-1 | Hlavním soupeřem je [Maia-3](https://github.com/CSSLab/maia3). Je trénovaná na předpovídání tahů lidí dané úrovně, a proto hraje přirozeněji než oslabený klasický engine. | MVP |
+| BOT-2 | Stockfish jako alternativní soupeř, pokud ho lze oslabit na úroveň začátečníků bez nepřirozených tahů. Pokud ne, nabídne se jen Maia. | Podmíněně: rozhodne kalibrace |
+| BOT-3 | Stupnice obtížnosti s malými kroky od úrovně úplného začátečníka. Každý stupeň má změřený odhad síly s nejistotou. Mapování stupňů na nastavení enginů určí průzkum kalibrace. | MVP |
+| BOT-4 | Obtížnost se během partie nemění. Po partii smí aplikace navrhnout posun o stupeň, rozhoduje hráč. | MVP |
+| BOT-5 | Soupeři s osobností: jméno, avatar, herní styl, odemykání. | F4 |
+
+### 3.4 Šachovnice, ovládání a vzhled
+
+| ID | Požadavek | Priorita |
+|---|---|---|
+| UI-1 | Jedna responzivní aplikace pro telefon na výšku i desktop, na Androidu instalovatelná jako PWA. Na šířce 360 CSS px se stránka vodorovně neposouvá. | MVP |
+| UI-2 | Tah tažením i dvěma klepnutími nebo kliknutími. Puštění mimo desku tah zruší. Tažená figura je mírně nad prstem a stránka se během tažení neposouvá. | MVP |
+| UI-3 | Výběr, legální cíle, poslední tah a šach se liší tvarem i barvou. Proměna nabízí všechny čtyři figury. Vzdání vyžaduje potvrzení, běžný tah ne. | MVP |
+| UI-4 | Moderní čistý vzhled se světlým a tmavým režimem, plynulými animacemi a zvuky tahů. Později další sady figur a desek a volitelná haptická odezva na telefonu. | MVP: jeden motiv a zvuky, F4: sady a haptika |
+| UI-5 | Na telefonu dominuje šachovnice: soupeř s hodinami nad ní, hráč s hodinami pod ní, historie a trenér ve vysouvacím panelu. Příchod komentáře nemění rozměr desky. | MVP |
+| UI-6 | Přístupnost: ovládací prvky mimo desku alespoň 44 × 44 CSS px, ovládání klávesnicí, popis tahu a stavu pro čtečku obrazovky, respektování omezeného pohybu, dostatečný kontrast. | MVP |
+| UI-7 | Při výpadku spojení zobrazí „Obnovuji spojení“ a odliší nepotvrzený tah. Po obnovení převezme stav ze serveru. | MVP |
+| UI-8 | Volitelný tah předem (premove), ve výchozím stavu vypnutý. | F2 |
+| UI-9 | Rozhraní česky. Všechny texty jsou v katalogu překladů, formát čísel a dat odpovídá jazyku. | MVP |
+
+### 3.5 Rozbor partie
+
+| ID | Požadavek | Priorita |
+|---|---|---|
+| ROZ-1 | Ihned po konci partie zápis a přehrávač (vpřed, vzad, skok na tah), i když rozbor ještě běží. | MVP |
+| ROZ-2 | Ukazatel hodnocení a graf průběhu: hodnocení Stockfishe a pravděpodobnosti výhry, remízy a prohry (WDL), vždy z pohledu bílého. Mat se zobrazuje jako mat, ne jako velké číslo. | MVP |
+| ROZ-3 | Klasifikace každého tahu podle ztráty očekávaného bodu a přesnost tahů i partie (viz [výpočty](#5-pojmy-a-výpočty)). Vynucený tah a přehlédnutý mat se označí zvlášť. | MVP |
+| ROZ-4 | Nejvýše tři klíčové momenty pro první průchod: povedené rozhodnutí, promarněná příležitost a situace k procvičení, pokud v partii skutečně nastaly. Ostatní tahy zůstanou dostupné. | MVP |
+| ROZ-5 | V klíčovém momentu deska stojí **před** rozhodnutím. Hráč může řešení skrýt a zkusit vlastní tah (*Zkusit znovu*). Uznává se i jiný dostatečně dobrý tah. | MVP |
+| ROZ-6 | Přepínač větví ze stejné pozice: **Moje hra / Lepší pokračování / Tah člověka mé úrovně**. Poslední je předpověď Maie pro rating hráče, ne hlasování skutečných hráčů. Shodné tahy se nezdvojují. Každou větev lze krokovat i animovat 3–5 tahů dopředu, odbočit vlastním tahem a jedním klepnutím se vrátit do partie. | MVP: první dvě větve, F2: tah člověka |
+| ROZ-7 | Praktická šance: odhad výsledku lidské partie z modelu Maia-3 vedle objektivního hodnocení, zřetelně odlišený. Zobrazí se až po ověření na samostatném vzorku partií. | F2 |
+| ROZ-8 | Stejný rozbor i pro importované partie. | F2 |
+
+### 3.6 Trenér s jazykovým modelem
+
+| ID | Požadavek | Priorita |
+|---|---|---|
+| LLM-1 | Výklad píše model GPT-6.2 Sol z Azure AI Foundry česky a srozumitelně pro začátečníka. Popíše, co se stalo, proč byl tah dobrý nebo chybný, jaká byla hrozba, co bylo lepší a pravidlo pro příště. Zmíní i dobrá rozhodnutí. | MVP |
+| LLM-2 | **Jazykový model šachy nepočítá.** Dostává jen strukturovaná fakta z enginů: hodnocení, WDL, nejlepší varianty, klasifikace tahů, taktické motivy a pravděpodobnosti tahů z Maie. Odkazuje na ně identifikátory. Tahy, výsledky ani čísla nesmí pocházet z volného textu modelu. | MVP |
+| LLM-3 | Každou variantu i konkrétní tvrzení o šachu, matu, zisku materiálu nebo hrozbě ověří před zobrazením kód nad příslušnou pozicí. Neověřitelná věta se vypustí, nelegální varianta se nikdy nezobrazí. | MVP |
+| LLM-4 | Pokud model nefunguje, zůstane přehrávač, graf a ověřené varianty. Výklad bude označený jako nedostupný s možností zkusit to znovu. | MVP |
+| LLM-5 | Dotazy na trenéra k libovolné pozici, například „Proč ne Jf3?“. Server navržený tah nejdřív propočítá enginem a model odpovídá jen z těchto faktů. | F2 |
+| LLM-6 | Do modelu nejdou jména, e-maily ani účty hráčů, jen pozice, fakta z enginů a anonymní souhrn dovedností. | MVP |
+| LLM-7 | Limit volání na hráče a den, mezipaměť výkladů podle verze rozboru a zadání a nižší priorita pro hromadný import. | MVP |
+
+### 3.7 Profil hráče a rating
+
+| ID | Požadavek | Priorita |
+|---|---|---|
+| PROF-1 | Herní rating TomChess metodou Glicko-2 z partií proti kalibrovaným soupeřům, odděleně podle tempa a s viditelnou nejistotou. Nejde o oficiální Elo FIDE ani rating chess.com. | F2 |
+| PROF-2 | Hrubý odhad výkonu v jednotlivé partii z přesnosti a ztráty očekávaných bodů jako doplňkový údaj. | F2 |
+| PROF-3 | Samostatný rating úloh. | F3 |
+| PROF-4 | Slabá místa podle fáze partie, taktického motivu, časové tísně a zahájení. Vždy jako podíl chyb na skutečných příležitostech; u malého vzorku se zobrazí „zatím málo příkladů“. Profil vychází z doložitelných situací, ne z domněnek o úmyslu hráče. | F2 |
+| PROF-5 | Hra s nápovědou, importované výsledky ani opakování známé pozice nezvyšují herní rating. | F2 |
+| PROF-6 | Přehled pokroku v čase: rating, přesnost a nejčastější chyby. | F2 |
+
+### 3.8 Výuka a trénink
+
+| ID | Požadavek | Priorita |
+|---|---|---|
+| VYU-1 | Úlohy z vlastních chyb: pozice před chybou se opakuje v rostoucích intervalech, výchozí 1, 3, 7 a 14 dní. Po neúspěchu se interval zkrátí. | F3, v MVP jen *Zkusit znovu* v rozboru |
+| VYU-2 | Taktické úlohy z [databáze Lichess](https://database.lichess.org/) (CC0) vybrané podle ratingu a témat, ve kterých hráč chybuje. | F3 |
+| VYU-3 | Zahájení: vlastní repertoár za bílé i černé, účel každého tahu a nejčastější odchylky soupeře. Názvy a kódy podle [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings) (CC0). | F3 |
+| VYU-4 | Maty a obrana: mat jedním a dvěma tahy, slabá pole f2 a f7, mat na poslední řadě, základní maty věží a dámou. | F3 |
+| VYU-5 | Koncovky: opozice, pěšcový průlom a základní věžové koncovky. Správnost řešení ověří tabulky Syzygy. | F3 |
+| VYU-6 | Krátký denní trénink: nejdřív opakování, potom nový motiv. Zlepšení se dokládá úspěchem v dosud neviděné pozici se stejným motivem, ne zapamatováním tahu. | F3 |
+
+### 3.9 Gamifikace
+
+| ID | Požadavek | Priorita |
+|---|---|---|
+| GAM-1 | Body zkušeností (XP) a úrovně. Body i za rozbor prohrané partie a samostatnou opravu chyby, ne jen za výhry. | F4 |
+| GAM-2 | Dobrovolná denní série. Vynechaný den nemaže naučený pokrok. | F4 |
+| GAM-3 | Odznaky za milníky, například první mat, deset opravených chyb nebo zvládnuté zahájení. | F4 |
+| GAM-4 | Denní úloha a závod v řešení úloh na čas (3 nebo 5 minut). | F4 |
+| GAM-5 | Odemykání soupeřů s osobností (BOT-5). | F4 |
+| GAM-6 | Žádný veřejný žebříček. Opakované odkliknutí stejné odpovědi nepřinese další body. | F4 |
+
+### 3.10 Import historie
+
+| ID | Požadavek | Priorita |
+|---|---|---|
+| IMP-1 | Import veřejných partií z chess.com ([Published-Data API](https://www.chess.com/news/view/published-data-api)) a [Lichess](https://lichess.org/api) po zadání uživatelského jména v aplikaci, případně nahrání souboru PGN. | F2 |
+| IMP-2 | Uživatelská jména a stažené partie se ukládají jen k profilu hráče v databázi, nikdy do repozitáře, telemetrie ani zadání pro model. | F2 |
+| IMP-3 | Před uložením náhled rozsahu (počet partií, období, tempa). Opakovaný import partie neduplikuje. | F2 |
+| IMP-4 | Kontrola varianty (jen standardní šachy), barvy hráče, tempa a dostupnosti času. Chybějící čas je „neznámý“, ne nula. Partie s jiným tempem se vyhodnocují odděleně. | F2 |
+| IMP-5 | Importované partie ovlivní analýzu slabých míst, ne herní rating TomChess. | F2 |
+
+### 3.11 Hra s přáteli
+
+| ID | Požadavek | Priorita |
+|---|---|---|
+| PVP-1 | Výzva pozvanému hráči k partii s volbou tempa. | F5 |
+| PVP-2 | Živá hra přes WebSocket. Server je jediným zdrojem pravdy o pozici a hodinách; po obnovení spojení obě strany vidí totéž. | F5 |
+| PVP-3 | Během partie nemá žádná strana přístup k rozboru, nápovědě ani enginu. | F5 |
+| PVP-4 | Nabídka remízy, vzdání a odveta. | F5 |
+
+## 4. Nefunkční požadavky
+
+Číselné hodnoty jsou cíle k ověření v [průzkumech](roadmap.md#otevřené-otázky-a-průzkumy), ne naměřené výsledky.
+
+| ID | Oblast | Požadavek | Priorita |
+|---|---|---|---|
+| NF-1 | Odezva | Při běžící službě potvrzení tahu hráče do 300 ms (p95, bez započtení sítě) a tah soupeře obvykle do 2 s. Tažení figury plynulé i na běžném telefonu. | MVP |
+| NF-2 | Studený start | Otevření aplikace okamžitě probudí API. Cíl je méně než 30 s do připravenosti soupeře. Hodiny do té doby neběží a klient ukazuje průběh. | MVP |
+| NF-3 | Úspora | API se uspí přibližně po 20 minutách (1 200 s) bez požadavků. Během partie, rozboru a lekce se neuspí. Jde o cíl k měření, ne o záruku přesného okamžiku. | MVP |
+| NF-4 | Spolehlivost | Stav partie nikdy neexistuje jen v paměti. Každý tah se ukládá atomicky s revizí a příjem tahů je idempotentní. Po pádu instance se partie obnoví a selhání soupeře neznamená prohru hráče. | MVP |
+| NF-5 | Bezpečnost | Jen HTTPS. Ověření tokenu Google na serveru, relace v cookie `HttpOnly` a `Secure`, ochrana proti CSRF, CORS jen pro web aplikace a kontrola oprávnění u každého objektu. Přístup ke službám Azure přes spravovanou identitu bez klíčů. Žádná tajemství v repozitáři. | MVP |
+| NF-6 | Soukromí | Veřejný repozitář neobsahuje jména, e-maily, uživatelská jména na šachových serverech, seznam povolených adres ani identifikátory prostředků Azure. Telemetrie používá jen interní identifikátory. | MVP |
+| NF-7 | Přístupnost | WCAG 2.2 AA pro ovládací prvky mimo šachovnici: kontrast, ovládání klávesnicí, popisky. | MVP |
+| NF-8 | Prostředí | Aktuální Chrome na Androidu (prohlížeč i nainstalovaná PWA) a aktuální Chrome, Edge, Firefox a Safari na desktopu. iOS není cílovou platformou, ale web na něm nesmí být nepoužitelný. | MVP |
+| NF-9 | Lokalizace | Čeština jako první jazyk. Výklad modelu v jazyce rozhraní. | MVP |
+| NF-10 | Náklady | Provoz pro malý okruh v řádu jednotek až nízkých desítek USD měsíčně bez jazykového modelu. Náklady modelu se měří a omezují limity (LLM-7). Viz [odhad](architecture.md#9-odhad-nákladů). | MVP |
+| NF-11 | Licence | Projekt je pod AGPL-3.0. Aplikace v nabídce *O aplikaci* odkazuje na zdrojový kód přesně nasazené verze, jak vyžaduje čl. 13 licence. Licence závislostí, modelových vah, figur a zvuků se evidují. | MVP |
+| NF-12 | Pozorovatelnost | Metriky odezvy tahů a soupeře, studených startů, délky rozboru, spotřeby a ceny modelu a odmítnutých tvrzení validace. Logy bez osobních údajů. | MVP |
+
+## 5. Pojmy a výpočty
+
+| Pojem | Definice |
+|---|---|
+| Hodnocení | Výstup Stockfishe ve středních pěšcích, vždy z pohledu bílého bez ohledu na otočení desky. Kladná hodnota zvýhodňuje bílého. |
+| WDL | Pravděpodobnosti výhry, remízy a prohry z [modelu WDL Stockfishe](https://github.com/official-stockfish/WDL_model). Popisují výsledky her enginů za podmínek kalibrace, ne šanci konkrétního člověka. |
+| Očekávaný bod | Z pohledu hráče na tahu `E = W + D / 2`: výhra má hodnotu 1, remíza 0,5 a prohra 0. |
+| Ztráta tahu | `ΔE = E(nejlepší tah) − E(zahraný tah)` ze stejné pozice, pro stejného hráče a při stejném výpočetním rozpočtu. |
+| Klasifikace | Výchozí prahy: nepřesnost od 0,05, chyba od 0,10 a hrubá chyba od 0,15 bodu. Odpovídají [prahům Lichess](https://github.com/lichess-org/lila/blob/master/modules/tree/src/main/Advice.scala) 0,1, 0,2 a 0,3 na škále šancí −1 až 1. Lichess je počítá z hodnocení v pěšcích, TomChess z WDL, proto se prahy budou ladit. |
+| Přesnost tahu | Podle [vzorce Lichess](https://lichess.org/page/accuracy): `103,1668 · exp(−0,04354 · (W_před − W_po)) − 3,1669`, kde `W = 100 · E`. Čísla nejsou srovnatelná s chess.com ani Lichess. |
+
+**Příklad výpočtu:** hráč má před rozhodnutím po nejlepším tahu vyhlídku 60 % výhra, 30 % remíza a 10 % prohra, tedy 0,75 bodu. Po zahraném tahu má 30 %, 40 % a 30 %, tedy 0,50 bodu. Ztráta je **0,25 bodu**, tedy hrubá chyba. Nejde o pokles šance na výhru o 25 procentních bodů. Při nestabilním hodnocení se výpočet prohloubí, nebo se kategorický soud vynechá.
+
+**Příklad výkladu (ilustrační, ne partie hráče):** po `1. e4 e5 2. Bc4 Nc6 3. Qh5` je na tahu černý. Než uvidí řešení, dostane otázku: „Co soupeř udělá, když můj útok úplně ignoruje?“
+
+- `3...Nf6? 4. Qxf7#`: jezdec sice napadne dámu, ale ta dá mat. Střelec z c4 kryje f7, takže král dámu nemůže vzít.
+- `3...g6 4. Qf3 Nf6`: černý nejdřív přeruší útok dámy na f7. Po nové hrozbě z f3 jezdec na f6 zastoupí dámě cestu.
+
+Do tréninku se přenese motiv: před vlastním útokem zkontroluj bezprostřední hrozbu soupeře. Uvedená obrana není bez měření označena za jedinou nejlepší.
+
+## 6. Mimo rozsah první verze
+
+- Nativní aplikace pro Android nebo iOS. PWA stačí a přehodnotí se jen při zásadním problému.
+- Veřejná registrace, hledání náhodných soupeřů, turnaje, veřejné žebříčky a chat.
+- Hra bez připojení k internetu. Možná později s Maiou a Stockfishem v prohlížeči, viz [roadmapa](roadmap.md#později-nebo-ke-zvážení).
+- Varianty šachu jako Chess960 a import nestandardních partií.
+- Detekce podvádění, placené funkce a reklamy.
+- Věrná kopie rozhraní nebo obsahu chess.com.
