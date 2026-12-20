@@ -379,7 +379,7 @@ Application Insights a pracovní prostor Log Analytics jsou zatím jen plán ([k
 - **Překlad názvů:** aplikace a SDK používají běžné názvy služeb (`*.documents.azure.com`, `*.queue.core.windows.net`). Uvnitř sítě je privátní DNS zóna přeloží na adresu endpointu. Názvy `privatelink` do konfigurace nepatří.
 - **Veřejné služby:** Foundry a ACR zůstávají na veřejných endpointech a ověřují spravovanou identitu. Na veřejném endpointu bude i plánované Application Insights. API navíc odchozím HTTPS volá veřejné API chess.com (import partií) a tablebase Lichess (lekce koncovek), proto výstup do internetu nesmí být omezený jen na Azure.
 - **Důsledek pro provoz:** data nejde číst z vlastního počítače přes internet. Připojení ověřuje `python -m tomchess.selftest` uvnitř prostředí (viz [Konfigurace](#konfigurace)).
-- **Návrat:** předchozí prostředí bez vlastní sítě zůstává zachované pro případný návrat. Původní proměnné `ACR_NAME` a `AZURE_CLIENT_ID` zůstávají vedle nových, aby se na něj dalo vrátit. Názvy a adresy obou prostředí jsou mimo Git.
+- **Návrat:** předchozí prostředí bez vlastní sítě bylo po ověření nového a se souhlasem vlastníka 20. 12. 2026 odstraněno včetně identit, rolí a proměnných `ACR_NAME` a `AZURE_CLIENT_ID`. Verze se vrací novým vydáním, prostředí se obnovuje nasazením šablon ([infra/README.md](../infra/README.md)). Názvy a adresy prostředí jsou mimo Git.
 
 ### Infrastruktura a vydání
 
@@ -535,7 +535,7 @@ Kód pod GPL-3.0 lze s AGPL-3.0 kombinovat. Podle čl. 13 AGPL musí provozovate
 
 Load balancer a obě IP vycházejí z [dokumentace spravovaných prostředků ACA](https://learn.microsoft.com/azure/container-apps/custom-virtual-networks#managed-resources), ne z faktury. Virtuální síť sama poplatek nemá.
 
-**Mimo model:** ponechané předchozí prostředí pro návrat se účtuje zvlášť, dokud se nezruší. Dočasně k tomu patří druhý registr ACR Basic za přibližně 5,07 USD za celý měsíc. Ostatní jeho náklady model nepočítá.
+**Mimo model:** nic. Předchozí prostředí včetně druhého registru ACR Basic bylo 20. 12. 2026 odstraněno a dál se neúčtuje.
 
 **Modelový měsíc pro herní API:** 60 sezení po 45 minutách používání a 20 minutách dobíhání, tedy 65 minut a celkem 234 000 s běhu repliky 2 vCPU / 4 GiB.
 
