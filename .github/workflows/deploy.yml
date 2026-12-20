@@ -1,0 +1,126 @@
+name: Azure
+
+on:
+  pull_request:
+    paths:
+      - 'infra/**'
+      - '.github/workflows/deploy.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'frontend/**'
+      - 'backend/**'
+      - 'infra/**'
+      - '.github/workflows/deploy.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Compile ARM templates
+        run: |
+          for template in infra/*.bicep; do
+            az bicep build --file "$template" --stdout > /dev/null
+          done
+
+  deploy:
+    needs: validate
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    concurrency: tomchess-production
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      RG: ${{ vars.AZURE_RESOURCE_GROUP }}
+      ACR: ${{ vars.ACR_NAME }}
+      API_BASE: ${{ vars.API_BASE }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Check for application sources
+        id: app
+        run: |
+          if [[ -d frontend || -d backend ]]; then
+            test -f backend/Dockerfile
+            test -f frontend/package-lock.json
+            echo 'ready=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'Infrastructure only: verify Azure access without replacing the bootstrap image.'
+          fi
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        if: steps.app.outputs.ready == 'true'
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Build frontend
+        if: steps.app.outputs.ready == 'true'
+        working-directory: frontend
+        env:
+          VITE_API_BASE: ${{ vars.API_BASE }}
+          VITE_GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID }}
+        run: |
+          npm ci
+          npm run build
+          test -s dist/index.html
+      - name: Build API and worker
+        if: steps.app.outputs.ready == 'true'
+        run: docker build -t "$ACR.azurecr.io/tomchess:$GITHUB_SHA" backend
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Verify deployment access
+        run: |
+          az acr login --name "$ACR"
+          az containerapp show -g "$RG" -n tomchess-api -o none
+          az containerapp job show -g "$RG" -n tomchess-worker -o none
+          az staticwebapp show -g "$RG" -n tomchess-web -o none
+      - name: Release the same image to both workloads
+        if: steps.app.outputs.ready == 'true'
+        run: |
+          image="$ACR.azurecr.io/tomchess:$GITHUB_SHA"
+          docker push "$image"
+          az containerapp job update -g "$RG" -n tomchess-worker --image "$image" -o none
+          az containerapp update -g "$RG" -n tomchess-api --image "$image" -o none
+          for attempt in {1..30}; do
+            app=$(az containerapp show -g "$RG" -n tomchess-api -o json)
+            if jq -e --arg image "$image" '
+              .properties | .latestRevisionName == .latestReadyRevisionName and
+                .template.containers[0].image == $image and .template.scale.cooldownPeriod == 1200
+            ' <<< "$app" > /dev/null; then
+              break
+            fi
+            if [[ $attempt == 30 ]]; then
+              echo 'New API revision not ready or scale configuration changed.' >&2
+              exit 1
+            fi
+            sleep 10
+          done
+          curl -fsS --retry 6 --retry-all-errors --max-time 120 "$API_BASE/healthz" -o /dev/null
+      - name: Get the site deployment token from Azure
+        if: steps.app.outputs.ready == 'true'
+        run: |
+          token=$(az staticwebapp secrets list -g "$RG" -n tomchess-web --query properties.apiKey -o tsv)
+          test -n "$token"
+          echo "::add-mask::$token"
+          echo "SWA_TOKEN=$token" >> "$GITHUB_ENV"
+      - name: Publish frontend
+        if: steps.app.outputs.ready == 'true'
+        uses: Azure/static-web-apps-deploy@v1
+        with:
+          azure_static_web_apps_api_token: ${{ env.SWA_TOKEN }}
+          action: upload
+          app_location: frontend/dist
+          skip_app_build: true
+          skip_api_build: true
