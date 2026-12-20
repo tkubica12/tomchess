@@ -19,6 +19,7 @@ from .coach.service import Coach
 from .config import Settings
 from .engines.core import EngineManager
 from .games.service import game_item_id
+from .games.settle import SETTLE_WINDOW_MS, settle_game
 from .learning.stats import game_stat
 from .storage import Conflict, NotFound
 from .training import drills
@@ -56,7 +57,11 @@ class AnalysisWorker:
                 continue
 
     async def handle(self, body: dict) -> str:
-        """Analyse one finished game; safe to repeat for the same message."""
+        """Analyse one finished game; safe to repeat for the same message.
+
+        A redelivered message never recomputes a current analysis. It completes whatever an earlier attempt
+        left unfinished (statistics, drill cards, game status, rating and XP, the coach review).
+        """
         user_id, game_id = body.get("userId"), body.get("gameId")
         if body.get("kind") != "analysis" or not isinstance(user_id, str) or not isinstance(game_id, str):
             return "invalid"
@@ -66,14 +71,23 @@ class AnalysisWorker:
         game = loaded[0]
         if game["status"] != "finished":
             return "not_finished"
+        coach_ready = self.coach is not None and self.coach.enabled
         existing = await self.repo.get(user_id, analysis_item_id(game_id))
-        if existing is not None:
-            prior = existing[0]
-            if prior.get("version", 0) >= ANALYSIS_VERSION and prior.get("gameRevision") == game["revision"]:
-                await self._set_game_analysis(user_id, game_id, {
-                    "status": "done", "version": prior["version"], "completedAt": prior.get("completedAt")})
-                return "already_done"
+        prior = existing[0] if existing is not None else None
+        if prior is not None and prior.get("version", 0) >= ANALYSIS_VERSION \
+                and prior.get("gameRevision") == game["revision"]:
+            analysis, outcome = prior, "already_done"
+        else:
+            analysis, outcome = await self._analyse(user_id, game, coach_ready), "done"
+        await self._complete(user_id, game, analysis)
+        if coach_ready and (analysis.get("coach") or {}).get("status") == "pending":
+            status = await self._fill_coach(user_id, game)
+            if outcome == "already_done" and status is not None:
+                outcome = "coach_completed"
+        return outcome
 
+    async def _analyse(self, user_id: str, game: dict, coach_ready: bool) -> dict:
+        game_id = game["gameId"]
         started = self.now()
         await self._set_game_analysis(user_id, game_id, {"status": "running", "startedAt": started})
         if not await self.engines.ensure_ready(timeout=180):
@@ -89,7 +103,6 @@ class AnalysisWorker:
             human_elo=human_elo)
         completed = self.now()
         details = self.engines.status.details
-        coach_ready = self.coach is not None and self.coach.enabled
         analysis = {
             "id": analysis_item_id(game_id),
             "type": "analysis",
@@ -107,20 +120,42 @@ class AnalysisWorker:
             "completedAt": completed,
         }
         await self.repo.upsert(analysis)
+        log.info("analysed game with %d plies in %.1f s", len(positions) - 1, (completed - started) / 1000)
+        return analysis
+
+    async def _complete(self, user_id: str, game: dict, analysis: dict) -> None:
+        """Every step is idempotent, so a redelivery repeats them all instead of guessing which one failed."""
+        game_id = game["gameId"]
         await self.repo.upsert(game_stat(game, analysis))
+        progress = ProgressStore(self.repo, self.now)
         try:
-            await drills.create_for_game(self.repo, game, analysis, completed)
-            await drills.mark_games(ProgressStore(self.repo, self.now), user_id, [game_id])
+            await drills.create_for_game(self.repo, game, analysis, analysis.get("completedAt") or self.now())
+            await drills.mark_games(progress, user_id, [game_id])
         except Exception:  # noqa: BLE001 - drills are backfilled later; never fail the analysis
             log.exception("drill cards failed")
         await self._set_game_analysis(user_id, game_id, {
-            "status": "done", "version": ANALYSIS_VERSION, "completedAt": completed})
-        log.info("analysed game with %d plies in %.1f s", len(positions) - 1, (completed - started) / 1000)
-        if coach_ready:
+            "status": "done", "version": analysis["version"], "completedAt": analysis.get("completedAt")})
+        if self.now() - (game.get("endedAt") or 0) <= SETTLE_WINDOW_MS:
+            await settle_game(self.repo, progress, user_id, game)
+
+    async def _fill_coach(self, user_id: str, game: dict) -> str | None:
+        """Write the coach review only over a still pending one, so a retry from the API is never overwritten."""
+        for _ in range(3):
+            found = await self.repo.get(user_id, analysis_item_id(game["gameId"]))
+            if found is None:
+                return None
+            analysis, etag = found
+            if (analysis.get("coach") or {}).get("status") != "pending":
+                return None
+            started = self.now()
             analysis["coach"] = await self.coach.review(game, analysis)
-            await self.repo.upsert(analysis)
-            log.info("coach review %s in %.1f s", analysis["coach"]["status"], (self.now() - completed) / 1000)
-        return "done"
+            try:
+                await self.repo.replace(analysis, etag)
+            except (Conflict, NotFound):
+                continue
+            log.info("coach review %s in %.1f s", analysis["coach"]["status"], (self.now() - started) / 1000)
+            return analysis["coach"]["status"]
+        return None
 
     async def give_up(self, body: dict) -> None:
         user_id, game_id = body.get("userId"), body.get("gameId")

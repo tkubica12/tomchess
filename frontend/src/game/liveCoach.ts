@@ -1,10 +1,11 @@
 import type { MoveRecord } from "../api/types";
 import { figurine } from "../lib/chess";
 
-/** A human move the coach was asked about: its index in the game and what was played there. */
+/** A human move the coach was asked about: its index, what was played there and every move up to it (the position). */
 export interface CoachedMove {
   ply: number;
   uci: string;
+  line: string;
 }
 
 type Moves = Pick<MoveRecord, "uci" | "by">[];
@@ -15,18 +16,31 @@ export function latestHumanPly(moves: Moves): number {
   return -1;
 }
 
-/** Whether ``move`` still stands in the game (not taken back or replaced by another move). */
+/** The moves up to and including ``ply``: the same move after a different history is a different comment. */
+export function lineThrough(moves: Moves, ply: number): string {
+  return moves
+    .slice(0, ply + 1)
+    .map((m) => m.uci)
+    .join(" ");
+}
+
+/** The move at ``ply`` as a comment key. */
+export function coachedAt(moves: Moves, ply: number): CoachedMove {
+  return { ply, uci: moves[ply].uci, line: lineThrough(moves, ply) };
+}
+
+/** Whether ``move`` still stands in the game (not taken back or replaced, and reached the same way). */
 export function stillPlayed(moves: Moves, move: CoachedMove): boolean {
   const record = moves[move.ply];
-  return Boolean(record && record.by === "human" && record.uci === move.uci);
+  return Boolean(record && record.by === "human" && record.uci === move.uci && lineThrough(moves, move.ply) === move.line);
 }
 
 /** The newest human move that still needs a comment, or null. Older uncommented moves are skipped on purpose. */
 export function commentTarget(moves: Moves, handled: readonly CoachedMove[]): CoachedMove | null {
   const ply = latestHumanPly(moves);
   if (ply < 0) return null;
-  const target = { ply, uci: moves[ply].uci };
-  return handled.some((h) => h.ply === target.ply && h.uci === target.uci) ? null : target;
+  const target = coachedAt(moves, ply);
+  return handled.some((h) => h.line === target.line) ? null : target;
 }
 
 /** Drop entries whose move no longer stands (after a takeback). Returns the same array when nothing changed. */

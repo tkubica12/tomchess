@@ -26,7 +26,15 @@ export function tMaybe(key: string, fallback: string): string {
   return key in catalogue ? bindShortWords(catalogue[key as MessageKey]) : fallback;
 }
 
-type PluralBase = "games.moves" | "profile.rating.games" | "training.days" | "training.rating.games" | "training.again";
+type PluralBase =
+  | "games.moves"
+  | "profile.rating.games"
+  | "profile.sample.all"
+  | "profile.sample.games"
+  | "profile.sample.analysed"
+  | "training.days"
+  | "training.rating.games"
+  | "training.again";
 
 /** Czech has three plural forms: 1, 2–4 and the rest. */
 export function tPlural(base: PluralBase, n: number): string {

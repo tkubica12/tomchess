@@ -5,7 +5,7 @@ import { useApp } from "../app/context";
 import { Tempo } from "../app/Tempo";
 import { navigate, paths } from "../lib/router";
 import { t, tCode } from "../i18n";
-import { defaultSetup, startGame } from "./HomeScreen";
+import { defaultSetup, rememberSetup, startGame } from "./HomeScreen";
 
 const COLORS: { id: Color | "random"; key: "setup.color.white" | "setup.color.black" | "setup.color.random" }[] = [
   { id: "white", key: "setup.color.white" },
@@ -38,7 +38,7 @@ export function SetupScreen({ mode }: { mode?: "rated" | "training" }) {
     try {
       const id = await startGame(request, app.ensureReady);
       if (id) {
-        void app.updateSettings({ lastSetup: request });
+        if (rememberSetup(request)) void app.updateSettings({ lastSetup: request });
         navigate(paths.game(id));
       }
     } catch (err) {
@@ -105,6 +105,9 @@ export function SetupScreen({ mode }: { mode?: "rated" | "training" }) {
                       onChange={() => setChoice({ ...choice, levelId: l.id })}
                       aria-label={l.label}
                     />
+                    <span className="ladder__n" aria-hidden="true">
+                      {index + 1}
+                    </span>
                     <span className="ladder__bar" style={{ "--h": `${30 + (index / Math.max(1, levels.length - 1)) * 70}%` } as React.CSSProperties} />
                   </label>
                 ))}

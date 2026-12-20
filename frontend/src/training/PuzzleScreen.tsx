@@ -6,7 +6,7 @@ import { tMove } from "../review/CoachProse";
 import { figurine } from "../lib/chess";
 import { linkProps, paths } from "../lib/router";
 import { t } from "../i18n";
-import { arrow, errorText, goNext, motifName, safePlay, sansFor, tabStyle, themeName, useTrainingHeartbeat } from "./common";
+import { arrow, errorText, goNext, motifName, namedThemes, safePlay, sansFor, tabStyle, themeName, useTrainingHeartbeat } from "./common";
 import { LineSteps } from "./LineSteps";
 import { isOver, puzzleStart, runFen, runLastMove, runStep, type PuzzleRun } from "./model";
 import { SolveFrame } from "./SolveFrame";
@@ -258,12 +258,12 @@ export function OutcomeFacts({ outcome }: { outcome: PuzzleOutcome }) {
           </dd>
         </div>
       )}
-      {outcome.themes.length > 0 && (
+      {namedThemes(outcome.themes).length > 0 && (
         <div className="solve__themes">
           <dt>{t("puzzle.themes")}</dt>
           <dd>
             <ul className="rv-chips">
-              {outcome.themes.map((theme) => (
+              {namedThemes(outcome.themes).map((theme) => (
                 <li key={theme} className="rv-chip">
                   {themeName(theme)}
                 </li>

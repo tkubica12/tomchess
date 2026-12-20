@@ -235,7 +235,27 @@ class GameService:
     # ------------------------------------------------------------------ create
 
     async def active_games(self, user_id: str) -> list[dict]:
-        return await self.repo.query(user_id, "game", {"status": "active"})
+        """Active games. One whose player's clock has run out is ended first, so the home screen, a new game and the
+        no-advice rule see the same result as the game screen (a flag fall is settled lazily)."""
+        active = []
+        for doc in await self.repo.query(user_id, "game", {"status": "active"}):
+            if self._flagged(doc):
+                doc = await self._settle_flag_fall(user_id, doc)
+            if doc["status"] == "active":
+                active.append(doc)
+        return active
+
+    def _flagged(self, doc: dict, board: chess.Board | None = None) -> bool:
+        if doc["status"] != "active" or not doc.get("clock"):
+            return False
+        side = color_name((board or self.board(doc)).turn)
+        return side == doc["humanColor"] and clk.is_flagged(doc["clock"], side, self.now())
+
+    async def _settle_flag_fall(self, user_id: str, doc: dict) -> dict:
+        doc, just_finished = await self._mutate(
+            user_id, doc["gameId"], lambda d: self._settle_timeout(d, self.board(d), self.now()))
+        await self._after_change(user_id, doc, just_finished)
+        return doc
 
     async def create_game(self, user_id: str, req: dict) -> dict:
         mode = req.get("mode", "rated")
@@ -414,14 +434,8 @@ class GameService:
                         wait_s: float = 0.0) -> dict:
         doc, _ = await self._load(user_id, game_id)
         board = self.board(doc)
-        if doc["status"] == "active" and doc.get("clock"):
-            now = self.now()
-            side = color_name(board.turn)
-            if side == doc["humanColor"] and clk.is_flagged(doc["clock"], side, now):
-                doc, just_finished = await self._mutate(
-                    user_id, game_id, lambda d: self._settle_timeout(d, self.board(d), self.now()))
-                await self._after_change(user_id, doc, just_finished)
-                return self.public_state(doc)
+        if self._flagged(doc, board):
+            return self.public_state(await self._settle_flag_fall(user_id, doc))
         if doc["status"] == "active" and color_name(board.turn) != doc["humanColor"]:
             task = self.schedule_bot(user_id, game_id)
             if after_revision is not None and doc["revision"] <= after_revision and wait_s > 0:

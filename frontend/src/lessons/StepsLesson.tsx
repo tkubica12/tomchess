@@ -16,7 +16,7 @@ import { OutcomeFacts, failedLine } from "../training/PuzzleScreen";
 import { BoardPlaceholder, TrainBoard } from "../training/TrainBoard";
 import { usePuzzleRun } from "../training/usePuzzleRun";
 import { announceXp } from "../training/xp";
-import { INITIAL_FEN, firstOpenStep, goalText, nextStepIndex, numberedMoves, runKey, withStep, withSummary } from "./model";
+import { INITIAL_FEN, goalText, hasSavedRun, nextStepIndex, numberedMoves, resumeStep, runKey, withStep, withSummary } from "./model";
 import { LessonFrame, LessonIntro, LessonProse, revealBoard } from "./parts";
 
 const SETUP_MS = 600;
@@ -40,7 +40,7 @@ interface StepProps {
 /** Mates and endgames: a short intro and a row of steps, one of them on the board. */
 export function StepsLesson({ lesson, onUpdate }: Props) {
   const steps = lesson.steps ?? [];
-  const [active, setActive] = useState(() => firstOpenStep(steps));
+  const [active, setActive] = useState(() => resumeStep(steps, (id) => hasSavedRun(lesson.id, id)));
   const step = steps[Math.min(active, steps.length - 1)];
   const next = nextStepIndex(steps, active);
 
@@ -612,7 +612,7 @@ function GoalStep({ lesson, step, head, onProgress, onNext }: StepProps) {
     try {
       const given = await api.lessonRunHint(run.id);
       setHint(given);
-      setRun((current) => (current ? { ...current, hints: current.hints + 1 } : current));
+      setRun((current) => (current ? { ...current, hints: current.hints + 1, verifiedBy: given.verifiedBy } : current));
     } catch (err) {
       setError(errorText(err));
     } finally {
@@ -623,6 +623,7 @@ function GoalStep({ lesson, step, head, onProgress, onNext }: StepProps) {
   const status = run?.status ?? null;
   const failed = status === "failed";
   const won = status === "won";
+  const undecided = status === "undecided";
 
   const view = useMemo(() => {
     if (failed && failedFrom && last?.best) {
@@ -702,6 +703,7 @@ function GoalStep({ lesson, step, head, onProgress, onNext }: StepProps) {
           {hint && (
             <p className="ls-hint">
               {tMove("lesson.goal.hintText", figurine(hint.san))}
+              {hint.source !== "repertoire" && <span className="ls-hint__source">{t(`lesson.goal.hintBy.${hint.source}`)}</span>}
               {hint.purpose && (
                 <>
                   {" "}
@@ -748,9 +750,26 @@ function GoalStep({ lesson, step, head, onProgress, onNext }: StepProps) {
               ✕
             </span>
             <span className="rv-verdict__text">{t("lesson.goal.failed")}</span>
-            <span className="rv-verdict__sub">{reasonText(run.reason)}</span>
+            <span className="rv-verdict__sub">{reasonText(run)}</span>
           </div>
           {last?.best && <p className="solve__best">{tMove("lesson.goal.best", figurine(last.best.san))}</p>}
+          <div className="rv-practice__actions solve__actions">
+            <button type="button" className="btn btn--primary" disabled={starting} onClick={() => void start()}>
+              {t("lesson.retry")}
+            </button>
+          </div>
+        </>
+      )}
+
+      {run && undecided && (
+        <>
+          <div className="rv-verdict ls-verdict--open" role="status">
+            <span className="rv-verdict__glyph solve__mark" aria-hidden="true">
+              ?
+            </span>
+            <span className="rv-verdict__text">{t("lesson.goal.undecided")}</span>
+            <span className="rv-verdict__sub">{reasonText(run)}</span>
+          </div>
           <div className="rv-practice__actions solve__actions">
             <button type="button" className="btn btn--primary" disabled={starting} onClick={() => void start()}>
               {t("lesson.retry")}
@@ -766,7 +785,7 @@ function GoalStep({ lesson, step, head, onProgress, onNext }: StepProps) {
               ✓
             </span>
             <span className="rv-verdict__text">{t("lesson.goal.won")}</span>
-            <span className="rv-verdict__sub">{reasonText(run.reason)}</span>
+            <span className="rv-verdict__sub">{reasonText(run)}</span>
           </div>
           <Explain text={last?.step?.explain ?? step.explain} />
           {last?.xp && last.xp.amount > 0 && (
@@ -786,8 +805,13 @@ function GoalStep({ lesson, step, head, onProgress, onNext }: StepProps) {
   );
 }
 
-function reasonText(reason: LessonRun["reason"]): string {
-  return reason ? t(`lesson.reason.${reason}` as MessageKey) : "";
+function reasonText(run: LessonRun): string {
+  if (run.reason === "promoted") return t(`lesson.reason.promoted.${run.promoted ?? "q"}`);
+  if (run.reason === "unverified")
+    return run.goal === "hold"
+      ? t("lesson.reason.unverified.hold", { moves: tPlural("games.moves", run.holdMoves ?? 0) })
+      : t("lesson.reason.unverified.promote");
+  return run.reason ? t(`lesson.reason.${run.reason}` as MessageKey) : "";
 }
 
 function Trust({ verifiedBy }: { verifiedBy: LessonRun["verifiedBy"] }) {

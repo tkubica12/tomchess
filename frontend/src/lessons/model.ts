@@ -63,6 +63,12 @@ export function firstOpenStep(steps: LessonStep[]): number {
   return index < 0 ? 0 : index;
 }
 
+/** After a reload: the step whose attempt this tab was playing, else the first unfinished one. */
+export function resumeStep(steps: LessonStep[], hasRun: (stepId: string) => boolean): number {
+  const index = steps.findIndex((s) => s.type === "goal" && hasRun(s.id));
+  return index < 0 ? firstOpenStep(steps) : index;
+}
+
 /** The next unfinished step after ``current`` (wrapping), else simply the following one. */
 export function nextStepIndex(steps: LessonStep[], current: number): number | null {
   for (let i = current + 1; i < steps.length; i++) if (!steps[i].done) return i;
@@ -189,4 +195,13 @@ export function runPlayerMoves(moves: Pick<RunMove, "by">[]): number {
 /** sessionStorage key of the running attempt, so a reload resumes it. */
 export function runKey(lessonId: string, stepId: string | null): string {
   return `tomchess.lessonRun.${lessonId}.${stepId ?? "practice"}`;
+}
+
+/** Whether this tab remembers an attempt for the step (null = the practice line). */
+export function hasSavedRun(lessonId: string, stepId: string | null): boolean {
+  try {
+    return window.sessionStorage.getItem(runKey(lessonId, stepId)) !== null;
+  } catch {
+    return false;
+  }
 }

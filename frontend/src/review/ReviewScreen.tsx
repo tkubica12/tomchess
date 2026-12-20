@@ -38,7 +38,7 @@ import { expectedPoints, percent } from "./evalFormat";
 import { TONE_BRUSH, type Anchor, type BranchKind, type CoachEntry, type ShownVariant, type Tone } from "./model";
 import { announceXp } from "../training/xp";
 import { errorCode, useReview } from "./useReview";
-import { useLiveEval, type LiveEval } from "./useLiveEval";
+import { evalFor, useLiveEval, type LiveEval } from "./useLiveEval";
 
 interface Practice {
   ply: number;
@@ -186,7 +186,7 @@ export function ReviewScreen({ gameId, initialPly }: { gameId: string; initialPl
     evalRequest && evalRequest.moves.every((uci, k) => ucis[evalRequest.ply + k] === uci) ? stored(positions?.[evalRequest.ply + evalRequest.moves.length]) : null;
   const live = useLiveEval(gameId, analysis ? evalRequest : null, storedEval);
   const liveKey = evalRequest ? `${evalRequest.ply}:${evalRequest.moves.join(" ")}` : null;
-  const liveResult: LiveEval | null = storedEval ?? (live.result && (live.loading || live.forKey === liveKey) ? live.result : null);
+  const liveResult = evalFor(live, liveKey, storedEval);
   const liveBusy = !storedEval && live.loading;
   const shownEval: Eval | null =
     mode.kind === "game" || (mode.kind === "practice" && mode.practice.phase !== "verdict")
@@ -657,6 +657,20 @@ export function ReviewScreen({ gameId, initialPly }: { gameId: string; initialPl
           <h2 className="card__title">{t("review.title")}</h2>
         </div>
         <p className="rv-status__text">{t(key)}</p>
+        {status === "error" && (
+          <>
+            {queueError && (
+              <p className="notice notice--error" role="alert">
+                {queueError}
+              </p>
+            )}
+            <div className="rv-status__actions">
+              <button type="button" className="btn btn--primary" disabled={queueing} onClick={() => void queueAnalysis()}>
+                {queueing ? t("review.analyseBusy") : t("review.analyseAgain")}
+              </button>
+            </div>
+          </>
+        )}
       </section>
     );
   })();

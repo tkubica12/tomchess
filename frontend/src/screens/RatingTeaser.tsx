@@ -14,7 +14,7 @@ export function RatingTeaser({ profile }: { profile: ProfileResponse }) {
       <span className="card__tab card__tab--profile">{t("profile.rating.tab")}</span>
       <span className="teaser__figure">
         <span className="teaser__number">{main.rating}</span>
-        <span className="teaser__rd">± {main.rd}</span>
+        {!main.provisional && <span className="teaser__rd">± {main.rd}</span>}
       </span>
       <span className="teaser__text">
         <span className="teaser__meta">

@@ -57,6 +57,9 @@ export function sansFor(fen: string, ucis: string[]): string[] {
 
 export const themeName = (theme: string) => tMaybe(`theme.${theme}`, theme);
 
+/** Puzzle themes worth showing a player: database tags without a name (e.g. "master") are left out. */
+export const namedThemes = (themes: string[]) => themes.filter((theme) => tMaybe(`theme.${theme}`, "") !== "");
+
 export const motifName = (code: MotifCode) => tMaybe(`motif.${code}`, code);
 
 export const badgeName = (code: string) => tMaybe(`badge.${code}.name`, code);

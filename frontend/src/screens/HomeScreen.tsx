@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { ApiError, api } from "../api/client";
 import type { GameState, GameSummary, ProfileResponse, SetupChoice, TrainingState } from "../api/types";
 import { useApp } from "../app/context";
-import { Tempo } from "../app/Tempo";
+import { Tempo, tempoText } from "../app/Tempo";
 import { Board } from "../game/Board";
 import { lastMoveKeys } from "../lib/chess";
 import { linkProps, navigate, paths } from "../lib/router";
@@ -28,6 +28,11 @@ export async function startGame(choice: SetupChoice, ensureReady: () => Promise<
     }
     throw error;
   }
+}
+
+/** Only a rated start becomes the quick start: a game without a clock must not replace its tempo, level and colour. */
+export function rememberSetup(choice: SetupChoice): boolean {
+  return choice.mode === "rated";
 }
 
 export function HomeScreen() {
@@ -61,7 +66,7 @@ export function HomeScreen() {
     try {
       const id = await startGame(choice, app.ensureReady);
       if (id) {
-        void app.updateSettings({ lastSetup: choice });
+        if (rememberSetup(choice)) void app.updateSettings({ lastSetup: choice });
         navigate(paths.game(id));
       }
     } catch {
@@ -118,7 +123,11 @@ export function HomeScreen() {
                   </span>
                   <span className="pull__cta">{starting === "rated" ? t("setup.starting") : t("nav.play")}</span>
                 </button>
-                <p className="pull__hint ink-2">{t("home.quickHint", { level: level?.label ?? "", color: colorText })}</p>
+                <p className="pull__hint ink-2">{t("home.quickHint", {
+                    tempo: rated.timeControl === "untimed" ? t("game.untimed") : tempoText(rated.timeControl),
+                    level: level?.label ?? "",
+                    color: colorText,
+                  })}</p>
               </div>
               <div className="pull__more">
                 <button

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, api } from "../api/client";
 import type { GameState, LiveComment } from "../api/types";
 import { t } from "../i18n";
-import { acceptComment, commentTarget, keepPlayed, latestHumanPly, type CoachedMove } from "./liveCoach";
+import { acceptComment, coachedAt, commentTarget, keepPlayed, latestHumanPly, type CoachedMove } from "./liveCoach";
 
 export interface ShownComment extends CoachedMove {
   comment: LiveComment;
@@ -56,7 +56,7 @@ export function useLiveCoach(state: GameState | null, applyState: (next: GameSta
     // A move that was already on the board when the page opened is not news.
     if (handled.current === null) {
       const ply = latestHumanPly(moves);
-      handled.current = ply >= 0 ? [{ ply, uci: moves[ply].uci }] : [];
+      handled.current = ply >= 0 ? [coachedAt(moves, ply)] : [];
     }
     handled.current = keepPlayed(handled.current, moves);
     setComments((list) => keepPlayed(list, moves));

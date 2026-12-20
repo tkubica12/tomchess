@@ -844,15 +844,54 @@
   background: #9fb5cd;
 }
 
-.ladder__rung input:checked + .ladder__bar {
+.ladder__rung input:checked ~ .ladder__bar {
   background: var(--tab-play);
   box-shadow: inset 0 0 0 2px var(--card-ink);
   transform: translateY(-4px);
 }
 
-.ladder__rung input:focus-visible + .ladder__bar {
+.ladder__rung input:focus-visible ~ .ladder__bar {
   outline: 3px solid var(--tab-games);
   outline-offset: 2px;
+}
+
+.ladder__n {
+  display: none;
+}
+
+/* Eight rungs of 44 px do not fit a phone in one row: two rows of four, numbered. */
+@media (max-width: 30rem) {
+  .ladder__rungs {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    height: auto;
+  }
+
+  .ladder__rung {
+    flex-direction: column;
+    justify-content: flex-end;
+    height: 3.25rem;
+    min-width: 0;
+  }
+
+  .ladder__n {
+    display: block;
+    margin-bottom: 2px;
+    font-size: var(--step--1);
+    font-weight: 700;
+    line-height: 1;
+    text-align: center;
+    color: var(--card-ink-2);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .ladder__rung input:checked ~ .ladder__n {
+    color: var(--card-ink);
+  }
+
+  .ladder__bar {
+    height: calc(var(--h) * 0.66);
+  }
 }
 
 .ladder__ends {
@@ -1157,8 +1196,9 @@
 
   .score .moves__cell {
     margin-right: 0;
-    height: 2.25rem;
-    line-height: 2.25rem;
+    min-width: var(--touch);
+    height: var(--touch);
+    line-height: var(--touch);
   }
 
   .score .moves__cell--blank {
@@ -1242,6 +1282,19 @@
     grid-template-columns: 4rem minmax(0, 1fr);
     gap: var(--space-4);
     padding-inline: var(--space-4);
+  }
+}
+
+@media (pointer: coarse) {
+  .moves__row {
+    height: var(--touch);
+  }
+
+  .moves__cell,
+  .moves__cell--blank {
+    min-width: var(--touch);
+    height: var(--touch);
+    line-height: var(--touch);
   }
 }
 

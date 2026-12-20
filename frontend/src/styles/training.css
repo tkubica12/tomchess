@@ -622,6 +622,9 @@
 }
 
 .tr-progress__badges {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--touch);
   white-space: nowrap;
 }
 

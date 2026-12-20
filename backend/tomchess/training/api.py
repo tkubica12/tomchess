@@ -14,7 +14,7 @@ from ..games.service import GameError
 from ..learning import stats as gamestats
 from ..storage import Conflict, NotFound
 from . import drills as drill_cards
-from .progress import MOTIF_THEMES, ProgressStore, motif_training, public_progress, public_rating
+from .progress import MOTIF_THEMES, ProgressStore, motif_training, public_progress, public_rating, puzzle_motif
 from .puzzles import PuzzleBank, check_move, view
 
 DAILY_DRILLS = 5
@@ -65,8 +65,8 @@ def register_training(app: FastAPI, repo, engines, store: ProgressStore, now,
     def plan_public(plan: dict | None) -> dict | None:
         if not plan:
             return None
-        return {k: plan[k] for k in ("drills", "puzzles", "motif", "done", "complete", "dailyPuzzle",
-                                     "dailyPuzzleDone")}
+        public = {k: plan[k] for k in ("drills", "puzzles", "done", "complete", "dailyPuzzle", "dailyPuzzleDone")}
+        return {**public, "motif": puzzle_motif(plan["motif"])}
 
     def finish_plan_item(doc: dict, item_id: str, today: str) -> tuple[bool, list[dict | None]]:
         """Mark a daily-plan item done; completing the plan extends the streak and awards the daily XP."""
@@ -87,11 +87,11 @@ def register_training(app: FastAPI, repo, engines, store: ProgressStore, now,
             return None
         summary = gamestats.aggregate(stats, len(games), now())
         for row in summary["topMistakes"]:
-            if row["code"] in MOTIF_THEMES:
-                return row["code"]
+            if puzzle_motif(row["code"]):
+                return puzzle_motif(row["code"])
         for row in summary["motifs"]:
-            if row["rate"]["count"] and row["code"] in MOTIF_THEMES:
-                return row["code"]
+            if row["rate"]["count"] and puzzle_motif(row["code"]):
+                return puzzle_motif(row["code"])
         return None
 
     async def ensure_plan(user_id: str, due: list[dict]) -> dict:
@@ -201,13 +201,15 @@ def register_training(app: FastAPI, repo, engines, store: ProgressStore, now,
     def plan_motif(doc: dict, puzzle_id: str) -> str | None:
         plan = doc.get("daily")
         if plan and plan["day"] == store.today() and puzzle_id in plan["puzzles"]:
-            return plan["motif"]
+            return puzzle_motif(plan["motif"])
         return None
 
     @app.get("/api/puzzles/next")
     async def next_puzzle(motif: str | None = Query(default=None), user: SessionUser = Depends(require_user)):
-        if motif is not None and motif not in MOTIF_THEMES:
-            raise GameError(422, "invalid_motif")
+        if motif is not None:
+            motif = puzzle_motif(motif)
+            if motif is None:
+                raise GameError(422, "invalid_motif")
         doc = await store.load(user.user_id)
         picked = bank.pick(doc["puzzle"]["rating"], themes=MOTIF_THEMES.get(motif) if motif else None,
                            exclude=doc["seen"], seed=f"next:{user.user_id}:{len(doc['seen'])}:{now()}")
@@ -348,8 +350,13 @@ def register_training(app: FastAPI, repo, engines, store: ProgressStore, now,
 
     @app.get("/api/rush/{raw_id}")
     async def rush_state(raw_id: str, user: SessionUser = Depends(require_user)):
+        """State of a rush; while it runs it includes the current puzzle, so a reloaded page resumes the same run."""
         rush, etag = await load_rush(user.user_id, raw_id)
-        return rush_public(await expire_if_due(user.user_id, rush, etag) or rush)
+        rush = await expire_if_due(user.user_id, rush, etag) or rush
+        out = rush_public(rush)
+        if not rush["finished"] and rush.get("current"):
+            out["puzzle"] = view(get_puzzle(rush["current"]), "rush", rush_id=out["id"])
+        return out
 
     async def rush_move(user_id: str, p, body: PuzzleMoveIn) -> dict:
         if not body.rushId:
