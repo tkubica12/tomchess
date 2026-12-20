@@ -160,7 +160,7 @@ resource frontend 'Microsoft.Web/staticSites@2024-04-01' = {
   sku: { name: 'Free', tier: 'Free' }
   properties: {
     provider: 'Custom'
-    allowConfigFileUpdates: false
+    allowConfigFileUpdates: true
   }
 }
 

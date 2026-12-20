@@ -74,7 +74,7 @@ jobs:
           test -s dist/index.html
       - name: Build API and worker
         if: steps.app.outputs.ready == 'true'
-        run: docker build -t "$ACR.azurecr.io/tomchess:$GITHUB_SHA" backend
+        run: docker build --build-arg "SOURCE_REVISION=$GITHUB_SHA" -t "$ACR.azurecr.io/tomchess:$GITHUB_SHA" backend
       - uses: azure/login@v2
         with:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
@@ -124,4 +124,3 @@ jobs:
           action: upload
           app_location: frontend/dist
           skip_app_build: true
-          skip_api_build: true
