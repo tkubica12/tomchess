@@ -1,6 +1,7 @@
 param computeLocation string = 'germanywestcentral'
 param image string
 param frontendOrigin string
+param publicApiUrl string
 param googleClientId string
 param openAIEndpoint string
 param openAIDeployment string = 'gpt-6.2-sol'
@@ -95,6 +96,7 @@ resource api 'Microsoft.App/containerApps@2025-07-01' = {
           resources: resources
           env: concat(sharedEnv, [
             { name: 'FRONTEND_ORIGIN', value: frontendOrigin }
+            { name: 'PUBLIC_API_URL', value: publicApiUrl }
             { name: 'GOOGLE_CLIENT_ID', value: googleClientId }
             { name: 'ALLOWED_EMAILS', secretRef: 'allowed-emails' }
             { name: 'SESSION_SECRET', secretRef: 'session-secret' }

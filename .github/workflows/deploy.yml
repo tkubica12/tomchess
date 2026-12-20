@@ -92,7 +92,8 @@ jobs:
           image="$ACR.azurecr.io/tomchess:$GITHUB_SHA"
           docker push "$image"
           az containerapp job update -g "$RG" -n tomchess-worker --image "$image" -o none
-          az containerapp update -g "$RG" -n tomchess-api --image "$image" -o none
+          az containerapp update -g "$RG" -n tomchess-api --image "$image" \
+            --set-env-vars "PUBLIC_API_URL=$API_BASE" -o none
           for attempt in {1..30}; do
             app=$(az containerapp show -g "$RG" -n tomchess-api -o json)
             if jq -e --arg image "$image" '
