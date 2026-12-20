@@ -3,6 +3,7 @@ import { useRegisterSW } from "virtual:pwa-register/react";
 import { ApiError, api, isTransient, onUnauthorized, setCsrfToken } from "../api/client";
 import type { AppConfig, Me, Settings } from "../api/types";
 import { GameScreen } from "../game/GameScreen";
+import { ReviewScreen } from "../review/ReviewScreen";
 import { installActivityTracking } from "../lib/activity";
 import { linkProps, paths, useRoute, type Route } from "../lib/router";
 import { AboutScreen } from "../screens/AboutScreen";
@@ -170,7 +171,7 @@ export function App() {
       {context && (
         <AppContext.Provider value={context}>
           <div className="shell">
-            {route.name !== "game" && <Rail route={route} />}
+            {route.name !== "game" && route.name !== "review" && <Rail route={route} />}
             <Screen route={route} />
           </div>
         </AppContext.Provider>
@@ -236,6 +237,8 @@ function Screen({ route }: { route: Route }) {
       return <GamesScreen />;
     case "game":
       return <GameScreen key={route.id} gameId={route.id} />;
+    case "review":
+      return <ReviewScreen key={route.id} gameId={route.id} />;
     case "settings":
       return <SettingsScreen />;
     case "about":

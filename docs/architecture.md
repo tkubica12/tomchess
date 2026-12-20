@@ -110,7 +110,7 @@ API odvodí `userId` z relace, nikoli z těla požadavku. Zápisy partie použí
 ### 3.5 Výukový obsah
 
 - **Úlohy:** předzpracovaná podmnožina [databáze úloh Lichess](https://database.lichess.org/) (CC0) podle ratingu a témat. Názvy témat z této databáze slouží i jako jednotné označení motivů v profilu hráče.
-- **Zahájení:** [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings) (CC0) jako součást obrazu.
+- **Zahájení:** [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings) (CC0) jako součást obrazu (`backend/tomchess/data/openings.tsv`, zdroj a commit v hlavičce souboru). Slouží k označení tahů „teorie“ a názvu zahájení v rozboru.
 - **Koncovky:** tabulky Syzygy pro 3–5 kamenů (zhruba 1 GB) na připojeném úložišti, nebo veřejná služba. Rozhodne se ve fázi F3.
 
 ### 3.6 Jazykový model
@@ -119,7 +119,9 @@ API odvodí `userId` z relace, nikoli z těla požadavku. Zápisy partie použí
 - Volitelně `AZURE_OPENAI_FAST_DEPLOYMENT` (např. `gpt-6-luna`) pro krátké vypínatelné komentáře v tréninku a `AZURE_OPENAI_DEEP_DEPLOYMENT` (např. `gpt-6.3-astra`) jen pro vyžádané „Vysvětli víc“. Bez nich se použije hlavní nasazení. Pro všechny platí stejné ověřování šachových faktů a zákaz rad v ostré partii.
 - Volání jde přes rozhraní Responses (`/openai/v1`) s tokenem Entra ID ze spravované identity.
 - Spravovaná identita pro API a worker potřebuje na prostředku Foundry oprávnění pro [volání modelu bez klíčů](https://learn.microsoft.com/azure/foundry/foundry-models/how-to/configure-entra-id), například roli **Cognitive Services OpenAI User**.
-- Vstupem je JSON s ověřenými fakty, výstupem JSON podle schématu: odstavce s odkazy na `positionId` a `variantId` a typovaná tvrzení (šach, mat, materiál, hrozba) pro validaci.
+- Vstupem jsou ověřená fakta z enginu (klasifikace, důvody, hodnocení, WDL a varianty v české notaci). Výstupem je krátký český text, u souhrnu partie JSON se souhrnem a texty klíčových momentů.
+- Validátor (`tomchess.coach.validate`) prochází výstup po větách. Vypustí větu, která zmiňuje tah mimo ověřené varianty, tvrdí mat bez matu ve faktech, uvádí větší materiální zisk či ztrátu než fakta nebo cituje procento či desetinné číslo, které ve faktech není. Anglickou notaci přepíše na českou, Markdown odstraní. Uložené a zobrazené varianty jsou vždy ty spočítané enginem, ne text modelu.
+- Výklad, dotazy a „Vysvětli víc“ počítá denní limit `LLM_DAILY_LIMIT` na hráče (výchozí 200, včetně neúspěšných volání). Automatický souhrn po partii do limitu nespadá. Výpadek modelu vrátí `503 coach_unavailable`, hodnocení enginem zůstává dostupné.
 
 ## 4. Toky dat
 
@@ -209,6 +211,34 @@ flowchart TD
 4. Taktické motivy (nekrytá figura, vidlička, vazba, mat na poslední řadě a další) rozpozná kód nad pozicemi a variantami. Model dostane fakta s identifikátory a nezbytný anonymní souhrn dovedností. Validátor přehraje každou variantu a ověří typovaná tvrzení. Co nelze doložit, vypustí. Výpadek modelu neznepřístupní výsledky enginů.
 5. Výsledky se ukládají do Cosmos DB. Zprávu worker odstraní až po trvalém zápisu výsledku. Klient načítá průběh a výsledek přes API. Pokud byl mezitím zavřený, dostane při návratu poslední uložený stav.
 
+**Implementace (fáze 2).** Worker ukládá rozbor jako položku `analysis:{gameId}` s `version` (`ANALYSIS_VERSION`) a `gameRevision`. Po změně verze API při dalším čtení rozbor znovu zařadí. Stockfish počítá každou pozici s MultiPV 3 do hloubky `ANALYSIS_DEPTH` se stropem `ANALYSIS_MAX_TIME_S`; zahraný tah mimo hlavní varianty propočítá zvlášť (`root_moves`). Maia-3 na úrovni soupeře dodá tři nejčastější lidské tahy a pro nejčastější, pokud se liší od zahraného, i jeho variantu. Graf a klasifikace jsou hotové (`status: done`) dřív než výklad trenéra (`coach.status: pending` → `done`, `error` nebo `disabled`).
+
+Klasifikace vychází ze ztráty očekávaných bodů (EP = výhra + ½ remíza podle WDL Stockfishe) z pohledu táhnoucího:
+
+| Třída | Podmínka |
+|---|---|
+| Vynucený | Jediný legální tah |
+| Teorie | Pozice z databáze zahájení, nejdéle do 40. půltahu |
+| Hrubá chyba / chyba / nepřesnost | Ztráta ≥ 0,15 / 0,10 / 0,05 |
+| Promarněná šance | Ztráta ≥ 0,10, po tahu stále EP ≥ 0,35 a soupeř předtím chyboval (EP ≥ 0,6) nebo šlo o mat |
+| Brilantní | Ztráta ≤ 0,02 a oběť aspoň 2 pěšců hodnoty, která se do 4 půltahů nevrátí; po tahu EP ≥ 0,45 |
+| Skvělý | Jediný dobrý tah: druhá varianta horší aspoň o 0,15, nejde o prosté dobrání |
+| Nejlepší / výborný / dobrý | Ztráta ≤ 0,005 / ≤ 0,02 / jinak |
+
+Důvody (`reasons`) jsou kódy pro rozhraní a trenéra, např. `hanging_piece`, `allowed_fork`, `missed_mate`, `missed_material`. Přesnost tahu i partie počítá vzorec Lichess. Klíčové momenty jsou nejhorší chyby, promarněné šance a nejlepší tahy hráče.
+
+**Rozhraní rozboru (fáze 2).** Všechna volání vyžadují dokončenou partii a odmítnou se (`409 rated_game_in_progress`), dokud hráč hraje jinou ostrou partii.
+
+| Endpoint | Účel |
+|---|---|
+| `GET /api/games/{id}/analysis` | Stav a výsledek rozboru |
+| `POST /api/games/{id}/evaluate` | Živé hodnocení odbočky `{ply, moves}` |
+| `POST /api/games/{id}/try` | „Zkusit znovu“: posouzení náhradního tahu `{ply, uci}` |
+| `POST /api/games/{id}/continue` | „Dohrát odsud“: nová tréninková partie `{ply, moves, color?}`, originál se nemění |
+| `POST /api/games/{id}/coach/explain` | Výklad tahu `{ply, more}`; `more` použije hlubší nasazení |
+| `POST /api/games/{id}/coach/ask` | Volný dotaz `{ply, moves, question}`; zmíněný tah server nejprve ověří a propočítá |
+| `POST /api/games/{id}/coach/review` | Opakování souhrnu trenéra po chybě |
+
 **Návrh obnovy:** zápis do Cosmos DB a odeslání zprávy nejsou jedna transakce. Konečný výsledek proto uložit se stavem čekajícího rozboru a při selhání odeslání umožnit jeho opětovné zařazení. Pro opakované doručení použít klíč odvozený z partie, konečné revize, verzí enginů, modelu a zadání. Po pádu pokračovat od uloženého kroku. Opakování nesmí zdvojit položky profilu ani odměny.
 
 ### 4.4 Práce s konkrétní pozicí
@@ -273,6 +303,7 @@ Veřejný kontrakt určuje názvy proměnných a účel. Skutečné adresy prost
 | `PUBLIC_API_URL` | API | Veřejná adresa API pro návrat z Google za TLS terminací |
 | `CHESSCOM_LINKS` | Tajemství API (volitelné) | `email=uživatel;…` předvyplní propojení profilu chess.com při prvním přihlášení |
 | `ANALYSIS_DEPTH`, `ANALYSIS_MAX_TIME_S`, `ANALYSIS_THREADS`, `WORKER_MAX_RUNTIME_S` | Worker (volitelné) | Hloubka a časový strop rozboru na pozici, vlákna Stockfishe (0 = všechna jádra) a strop běhu úlohy |
+| `LLM_DAILY_LIMIT` | API (volitelné) | Denní počet volání trenéra na hráče (výchozí 200) |
 
 **Ověření nasazení:** stejný obraz obsahuje `python -m tomchess.selftest [engines] [cosmos] [queue] [llm]`. Kontrola načte Maia-3 a Stockfish a zahraje tah, zapíše a smaže zkušební položku v Cosmos DB, přečte vlastnosti fronty a od každého nastaveného nasazení modelu vyžaduje neprázdnou českou odpověď. Vypisuje jeden řádek JSON na kontrolu a při chybě skončí nenulovým kódem.
 

@@ -8,9 +8,14 @@ export function GameRow({ game }: { game: GameSummary }) {
   const outcome = outcomeOf(game);
   const mode = game.mode === "rated" ? t("game.mode.rated") : t("game.mode.training");
   const tempo = game.timeControl === "untimed" || !game.timeControl ? t("game.untimed") : game.timeControl;
+  const review = game.status !== "active" && game.analysis !== null && game.analysis.status !== "skipped";
   return (
     <li>
-      <a className="row" {...linkProps(paths.game(game.id))} aria-label={`${t("games.open")}: ${game.opponent.label}`}>
+      <a
+        className="row"
+        {...linkProps(review ? paths.review(game.id) : paths.game(game.id))}
+        aria-label={`${review ? t("games.openReview") : t("games.open")}: ${game.opponent.label}`}
+      >
         <span className="row__stamp">
           {outcome ? (
             <span className={`stamp ${STAMP_CLASS[outcome]}`}>{t(OUTCOME_KEY[outcome])}</span>

@@ -1,4 +1,19 @@
-import type { AppConfig, GameState, GameSummary, Me, ReadyStatus, Settings, SetupChoice } from "./types";
+import type {
+  AnalysisResponse,
+  AppConfig,
+  CoachAnswer,
+  CoachReview,
+  CoachText,
+  Color,
+  EvaluateResult,
+  GameState,
+  GameSummary,
+  Me,
+  ReadyStatus,
+  Settings,
+  SetupChoice,
+  TryResult,
+} from "./types";
 
 export const API_BASE = (import.meta.env.VITE_API_BASE as string | undefined)?.replace(/\/$/, "") || "http://localhost:8000";
 
@@ -110,4 +125,21 @@ export const api = {
   pgn: (id: string) => request<string>(`/api/games/${encodeURIComponent(id)}/pgn`, { raw: true }),
   heartbeat: (kind: "game" | "analysis" | "lesson", id: string) =>
     request<{ continue: boolean }>("/api/heartbeat", { method: "POST", body: { kind, id } }),
+
+  // Review (stage 2). ``ply`` addresses the position before move ``ply``; ``moves`` is an
+  // optional branch (UCI) played from there on the analysis board.
+  analysis: (id: string, signal?: AbortSignal) =>
+    request<AnalysisResponse>(`/api/games/${encodeURIComponent(id)}/analysis`, { signal }),
+  evaluate: (id: string, body: { ply: number; moves: string[] }, signal?: AbortSignal) =>
+    request<EvaluateResult>(`/api/games/${encodeURIComponent(id)}/evaluate`, { method: "POST", body, signal }),
+  tryMove: (id: string, body: { ply: number; uci: string }) =>
+    request<TryResult>(`/api/games/${encodeURIComponent(id)}/try`, { method: "POST", body }),
+  continueFrom: (id: string, body: { ply: number; moves: string[]; color?: Color }) =>
+    request<GameState>(`/api/games/${encodeURIComponent(id)}/continue`, { method: "POST", body }),
+  explain: (id: string, body: { ply: number; more: boolean }) =>
+    request<CoachText>(`/api/games/${encodeURIComponent(id)}/coach/explain`, { method: "POST", body }),
+  ask: (id: string, body: { ply: number; moves: string[]; question: string }) =>
+    request<CoachAnswer>(`/api/games/${encodeURIComponent(id)}/coach/ask`, { method: "POST", body }),
+  retryReview: (id: string) =>
+    request<CoachReview>(`/api/games/${encodeURIComponent(id)}/coach/review`, { method: "POST" }),
 };

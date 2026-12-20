@@ -30,12 +30,15 @@ from .auth import (
     safe_next,
     verify_id_token,
 )
+from .coach.llm import LLM
+from .coach.service import Coach
 from .config import Settings
 from .engines import opponents
 from .engines.core import EngineManager
 from .games.service import TIME_CONTROLS, GameError, GameService
 from .jobqueue import LocalQueue
 from .platform import Platform
+from .review import register_review
 from .storage import Conflict
 from .worker import AnalysisWorker
 
@@ -101,6 +104,7 @@ def create_app(
     repo=None,
     engines: EngineManager | None = None,
     queue=None,
+    llm=None,
     google_keys: GoogleKeys | None = None,
     now=None,
     sleep=None,
@@ -121,7 +125,10 @@ def create_app(
     if sleep:
         service_kwargs["sleep"] = sleep
     games = GameService(repo, engines, settings, on_finished=enqueue_analysis, **service_kwargs)
-    local_worker = AnalysisWorker(repo, engines, settings) if isinstance(queue, LocalQueue) else None
+    if llm is None and settings.llm_enabled:
+        llm = LLM(settings, credential=platform.credential())
+    coach = Coach(repo, llm, engines, settings, **({"now": now} if now else {}))
+    local_worker = AnalysisWorker(repo, engines, settings, coach=coach) if isinstance(queue, LocalQueue) else None
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -131,6 +138,10 @@ def create_app(
         if drain is not None:
             drain.cancel()
         await engines.close()
+        if llm is not None and getattr(llm, "_credential", None) is platform._credential:
+            llm._credential = None  # owned by the platform
+        if llm is not None:
+            await llm.close()
         await queue.close()
         await repo.close()
         await platform.close()
@@ -144,6 +155,7 @@ def create_app(
     app.state.queue = queue
     app.state.engines = engines
     app.state.games = games
+    app.state.coach = coach
 
     app.add_middleware(
         CORSMiddleware,
@@ -387,8 +399,13 @@ def create_app(
     async def heartbeat(body: HeartbeatIn, user: SessionUser = Depends(require_user)):
         if body.kind == "game":
             return {"continue": await games.heartbeat_game(user.user_id, body.id)}
+        if body.kind == "analysis":
+            found = await repo.get(user.user_id, f"game:{body.id}")
+            return {"continue": found is not None and found[0].get("status") != "active"}
         found = await repo.get(user.user_id, f"{body.kind}:{body.id}")
         return {"continue": found is not None}
+
+    register_review(app, repo, engines, games, coach, enqueue_analysis)
 
     @app.get("/")
     async def root():
