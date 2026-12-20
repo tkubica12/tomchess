@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import type { MotifCode } from "../api/types";
 
 export type Route =
   | { name: "home" }
@@ -7,6 +8,11 @@ export type Route =
   | { name: "game"; id: string }
   | { name: "review"; id: string; ply?: number }
   | { name: "profile" }
+  | { name: "training" }
+  | { name: "drill"; id: string }
+  | { name: "puzzle"; id: string; mode: "training" | "daily" }
+  | { name: "practice"; motif?: MotifCode }
+  | { name: "rush"; minutes?: 3 | 5 }
   | { name: "settings" }
   | { name: "about" }
   | { name: "notFound" };
@@ -28,9 +34,30 @@ export function parseRoute(pathname: string, search = ""): Route {
     return ply === undefined ? { name: "review", id: review[1] } : { name: "review", id: review[1], ply };
   }
   if (path === "/profil") return { name: "profile" };
+  if (path === "/trenink") return { name: "training" };
+  if (path === "/trenink/zavod") {
+    const minutes = new URLSearchParams(search).get("min");
+    return minutes === "3" || minutes === "5" ? { name: "rush", minutes: Number(minutes) as 3 | 5 } : { name: "rush" };
+  }
+  if (path === "/trenink/ulohy") {
+    const motif = new URLSearchParams(search).get("tema");
+    return motif && /^[a-z_]{2,40}$/.test(motif) ? { name: "practice", motif: motif as MotifCode } : { name: "practice" };
+  }
+  const drill = /^\/trenink\/chyba\/([A-Za-z0-9_:%.-]{1,160})$/.exec(path);
+  if (drill) return { name: "drill", id: safeDecode(drill[1]) };
+  const puzzle = /^\/trenink\/uloha\/([A-Za-z0-9_-]{1,64})$/.exec(path);
+  if (puzzle) return { name: "puzzle", id: puzzle[1], mode: new URLSearchParams(search).get("mode") === "daily" ? "daily" : "training" };
   if (path === "/nastaveni") return { name: "settings" };
   if (path === "/o-aplikaci") return { name: "about" };
   return { name: "notFound" };
+}
+
+function safeDecode(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
 }
 
 export const paths = {
@@ -40,6 +67,12 @@ export const paths = {
   game: (id: string) => `/partie/${id}`,
   review: (id: string, ply?: number) => (ply === undefined ? `/partie/${id}/rozbor` : `/partie/${id}/rozbor?tah=${ply}`),
   profile: () => "/profil",
+  training: () => "/trenink",
+  drill: (id: string) => `/trenink/chyba/${encodeURIComponent(id)}`,
+  puzzle: (id: string, mode: "training" | "daily" = "training") =>
+    `/trenink/uloha/${encodeURIComponent(id)}${mode === "daily" ? "?mode=daily" : ""}`,
+  practice: (motif?: MotifCode) => (motif ? `/trenink/ulohy?tema=${motif}` : "/trenink/ulohy"),
+  rush: (minutes?: 3 | 5) => (minutes ? `/trenink/zavod?min=${minutes}` : "/trenink/zavod"),
   settings: () => "/nastaveni",
   about: () => "/o-aplikaci",
 };

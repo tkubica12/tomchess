@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, NetworkError, api, isTransient } from "../api/client";
 import type { AnalysisResponse, CoachReview } from "../api/types";
 import { startHeartbeat } from "../lib/activity";
+import { announceXp } from "../training/xp";
 
 export const POLL_MS = 3000;
 
@@ -55,6 +56,7 @@ export function useReview(gameId: string) {
         const next = await fetchOnce();
         if (stopped) return;
         failures = 0;
+        announceXp(next.xp);
         setData(next);
         setError(null);
         if (stillWorking(next)) schedule(POLL_MS);

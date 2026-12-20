@@ -9,7 +9,8 @@ from fastapi import Depends, FastAPI
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from .analysis.classify import BEST_EPS, BLUNDER, EXCELLENT, INACCURACY, MISTAKE, ep, variant
+from .analysis.classify import BAD
+from .analysis.grade import grade_move
 from .analysis.evaluate import ANALYSIS_VERSION, analysis_item_id, line_dict
 from .auth import SessionUser, require_user
 from .coach.notation import UCI_TOKEN
@@ -46,21 +47,7 @@ class AskIn(BranchIn):
     question: str = Field(min_length=1, max_length=300)
 
 
-def _verdict(loss: float, same_as_best: bool) -> str:
-    if same_as_best or loss <= BEST_EPS:
-        return "best"
-    if loss < EXCELLENT:
-        return "excellent"
-    if loss < INACCURACY:
-        return "good"
-    if loss < MISTAKE:
-        return "inaccuracy"
-    if loss < BLUNDER:
-        return "mistake"
-    return "blunder"
-
-
-def register_review(app: FastAPI, repo, engines, games: GameService, coach: Coach, enqueue) -> None:
+def register_review(app: FastAPI, repo, engines, games: GameService, coach: Coach, enqueue, progress=None) -> None:
     @app.exception_handler(CoachError)
     async def coach_error(_request, exc: CoachError):
         return JSONResponse(status_code=exc.status, content={"error": exc.code})
@@ -131,8 +118,11 @@ def register_review(app: FastAPI, repo, engines, games: GameService, coach: Coac
             if analysis is None and doc["status"] == "finished":
                 doc = await requeue_if_stale(user.user_id, doc)
         body = None if analysis is None else {k: v for k, v in analysis.items() if k not in INTERNAL_FIELDS}
+        xp = None
+        if analysis is not None and progress is not None:
+            xp = await progress.award(user.user_id, f"review:{game_id}", "review", counters={"reviews": 1})
         return {"status": (doc.get("analysis") or {}).get("status"), "game": games.public_state(doc),
-                "analysis": body}
+                "analysis": body, "xp": xp}
 
     @app.post("/api/games/{game_id}/evaluate")
     async def evaluate(game_id: str, body: BranchIn, user: SessionUser = Depends(require_user)):
@@ -164,25 +154,13 @@ def register_review(app: FastAPI, repo, engines, games: GameService, coach: Coac
         if body.ply >= len(positions) - 1:
             raise GameError(422, "invalid_ply")
         pos = positions[body.ply]
-        board = chess.Board(pos["fen"])
-        move = chess.Move.from_uci(body.uci) if UCI_TOKEN.fullmatch(body.uci) else None
-        if move is None or move not in board.legal_moves:
-            raise GameError(422, "illegal_move")
-        mover = pos["turn"]
-        best = pos["lines"][0]
-        line = next((line for line in pos["lines"] if line["uci"] == move.uci()), None)
-        if line is None:
-            if not await engines.ensure_ready(timeout=30):
-                raise GameError(503, "engines_not_ready")
-            found = await engines.deep_eval(board, depth=16, max_time_s=1.2, multipv=1, root_moves=[move])
-            if not found or not found[0].pv:
-                raise GameError(503, "engines_not_ready")
-            line = line_dict(board, found[0])
-        loss = max(0.0, ep(pos["eval"], mover) - ep(line, mover))
-        cls = _verdict(loss, line["uci"] == best["uci"])
-        return {"accepted": loss < INACCURACY, "cls": cls, "loss": round(loss, 4), "san": board.san(move),
-                "best": {"uci": best["uci"], "san": best["san"]},
-                "line": variant(f"try-{body.ply}", "Po tvém tahu", pos["fen"], line["pv"], line["pvSan"])}
+        result = await grade_move(engines, pos["fen"], pos["eval"], pos["lines"], body.uci, f"try-{body.ply}")
+        result.pop("bestLine")
+        result["xp"] = None
+        assessed = analysis["moves"][body.ply]
+        if progress is not None and result["accepted"] and assessed["by"] == "human" and assessed["cls"] in BAD:
+            result["xp"] = await progress.award(user.user_id, f"fix:{game_id}:{body.ply}", "fix", counters={"fixes": 1})
+        return result
 
     @app.post("/api/games/{game_id}/continue", status_code=201)
     async def continue_from(game_id: str, body: ContinueIn, user: SessionUser = Depends(require_user)):

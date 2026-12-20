@@ -1,0 +1,339 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { api } from "../api/client";
+import type { PuzzleView, RushState } from "../api/types";
+import { useApp } from "../app/context";
+import { formatClock } from "../lib/clock";
+import { linkProps, paths } from "../lib/router";
+import { t } from "../i18n";
+import { errorCode, errorText, tabStyle, useTrainingHeartbeat, useWallClock } from "./common";
+import { isOver, runFen, runLastMove, rushClock, rushRemaining, type RushClock } from "./model";
+import { SolveFrame } from "./SolveFrame";
+import { BoardPlaceholder, TrainBoard } from "./TrainBoard";
+import { usePuzzleRun } from "./usePuzzleRun";
+import { announceXp } from "./xp";
+
+type Phase = { kind: "choose" } | { kind: "starting"; minutes: 3 | 5 } | { kind: "running" } | { kind: "summary" };
+
+const SETUP_MS = 250;
+const REPLY_MS = 200;
+const BETWEEN_MS = 450;
+const ENDED = new Set(["rush_finished", "rush_expired"]);
+
+export function RushScreen({ autostart }: { autostart?: 3 | 5 }) {
+  const app = useApp();
+  const [phase, setPhase] = useState<Phase>({ kind: "choose" });
+  const [rush, setRush] = useState<RushState | null>(null);
+  const [clock, setClock] = useState<RushClock | null>(null);
+  const [puzzle, setPuzzle] = useState<PuzzleView | null>(null);
+  const [best, setBest] = useState<{ best3: number | null; best5: number | null } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [flash, setFlash] = useState<"solved" | "failed" | null>(null);
+  const confirming = useRef(0);
+  const autostarted = useRef(false);
+  const announced = useRef<string | null>(null);
+
+  useTrainingHeartbeat();
+
+  useEffect(() => {
+    let cancelled = false;
+    api.training().then(
+      (state) => !cancelled && setBest(state.rush),
+      () => undefined,
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const accept = useCallback((state: RushState) => {
+    setRush(state);
+    setClock(rushClock(state, Date.now()));
+    if (state.finished) {
+      setPhase({ kind: "summary" });
+      if (announced.current !== state.id) {
+        announced.current = state.id;
+        announceXp(state.xp);
+      }
+      setBest((b) => {
+        const key = state.minutes === 3 ? "best3" : "best5";
+        return { best3: b?.best3 ?? null, best5: b?.best5 ?? null, [key]: state.best };
+      });
+    }
+  }, []);
+
+  const confirmEnd = useCallback(
+    async (id: string) => {
+      try {
+        accept(await api.rush(id));
+      } catch {
+        setPhase({ kind: "summary" });
+      }
+    },
+    [accept],
+  );
+
+  const { run, move, resetKey } = usePuzzleRun(puzzle, {
+    setupMs: SETUP_MS,
+    replyMs: REPLY_MS,
+    send: (current, uci) =>
+      api.puzzleMove(current.puzzle.id, { moves: current.line, uci, mode: "rush", rushId: rush?.id ?? current.puzzle.rushId }),
+    onResult: (result) => {
+      const ended = result.done || !result.correct;
+      if (ended) setFlash(result.correct ? "solved" : "failed");
+      const state = result.rush;
+      if (state && !state.finished) {
+        setRush(state);
+        setClock(rushClock(state, Date.now()));
+      }
+      if (!ended) return;
+      window.setTimeout(() => {
+        setFlash(null);
+        if (state?.finished) accept(state);
+        else if (result.next) setPuzzle(result.next);
+        else if (state) void confirmEnd(state.id);
+      }, BETWEEN_MS);
+    },
+    onError: (err) => {
+      const code = errorCode(err);
+      if (code && ENDED.has(code) && rush) {
+        void confirmEnd(rush.id);
+        return true;
+      }
+      return false;
+    },
+  });
+
+  const running = phase.kind === "running";
+  const now = useWallClock(running, 100);
+  const remaining = clock ? rushRemaining(clock, now) : 0;
+
+  // Local zero is only a guess: the server decides when the rush is over.
+  useEffect(() => {
+    if (!running || !rush || remaining > 0) return;
+    if (Date.now() - confirming.current < 1000) return;
+    confirming.current = Date.now();
+    api.rush(rush.id).then(
+      (state) => {
+        if (state.finished) accept(state);
+        else {
+          setRush(state);
+          setClock(rushClock(state, Date.now()));
+        }
+      },
+      () => undefined,
+    );
+  }, [running, rush, remaining, accept]);
+
+  const start = async (minutes: 3 | 5) => {
+    setPhase({ kind: "starting", minutes });
+    setError(null);
+    if (!(await app.ensureReady())) {
+      setPhase({ kind: "choose" });
+      return;
+    }
+    try {
+      const res = await api.startRush(minutes);
+      announced.current = null;
+      setRush(res.rush);
+      setClock(rushClock(res.rush, Date.now()));
+      setPuzzle(res.puzzle);
+      setPhase({ kind: "running" });
+    } catch (err) {
+      setError(errorText(err));
+      setPhase({ kind: "choose" });
+    }
+  };
+
+  useEffect(() => {
+    if (!autostart || autostarted.current) return;
+    autostarted.current = true;
+    void start(autostart);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autostart]);
+
+  const again = () => {
+    setPuzzle(null);
+    setRush(null);
+    setClock(null);
+    setPhase({ kind: "choose" });
+  };
+
+  const view = useMemo(() => (run ? { fen: runFen(run), lastMove: runLastMove(run) } : null), [run]);
+
+  if (phase.kind === "choose" || phase.kind === "starting") {
+    return (
+      <SolveFrame
+        className="solve--rush solve--choose"
+        pill={t("rush.pill")}
+        board={<BoardPlaceholder />}
+        side={
+          <section className="card rv-card solve__card" aria-labelledby="rush-title">
+            <span className="card__tab" style={tabStyle("train")}>
+              {t("training.rush.tab")}
+            </span>
+            <div className="solve__body">
+              <h2 className="card__title solve__q" id="rush-title">
+                {t("rush.choose")}
+              </h2>
+              <p className="rv-practice__sub">{t("rush.rules")}</p>
+              <RushChoices best={best} starting={phase.kind === "starting" ? phase.minutes : null} onStart={(m) => void start(m)} />
+              {error && (
+                <p className="notice notice--error" role="alert">
+                  {error}
+                </p>
+              )}
+            </div>
+          </section>
+        }
+      />
+    );
+  }
+
+  if (phase.kind === "summary" && rush) {
+    const record = rush.best !== null && rush.score > 0 && rush.score >= rush.best;
+    return (
+      <SolveFrame
+        className="solve--rush solve--summary"
+        pill={t("rush.pill")}
+        board={
+          view && run ? (
+            <TrainBoard fen={view.fen} orientation={run.puzzle.color} movable={false} lastMove={view.lastMove} label={t("rush.pill")} />
+          ) : (
+            <BoardPlaceholder />
+          )
+        }
+        side={
+          <section className="card rv-card solve__card" aria-labelledby="rush-title">
+            <span className="card__tab" style={tabStyle("train")}>
+              {t("training.rush.tab")}
+            </span>
+            <div className="solve__body">
+              <h2 className="card__title solve__q" id="rush-title">
+                {t("rush.over")}
+              </h2>
+              <p className="rv-practice__sub">{rush.strikes >= 3 ? t("rush.struckOut") : t("rush.timeUp")}</p>
+              <div className="rush-score" role="status">
+                <span className="rush-score__number">{rush.score}</span>
+                <span className="rush-score__label">{t("rush.result")}</span>
+                {record && <span className="stamp stamp--win rush-score__stamp">{t("rush.record")}</span>}
+              </div>
+              <div className="solve__facts">
+                {rush.best !== null && <span className="solve__again">{t("rush.best", { n: rush.best })}</span>}
+                {rush.xp && rush.xp.amount > 0 && <span className="solve__xp">{t("xp.gain", { n: rush.xp.amount })}</span>}
+              </div>
+              <div className="rv-practice__actions solve__actions">
+                <button type="button" className="btn btn--primary" onClick={again}>
+                  {t("rush.again")}
+                </button>
+                <a className="btn btn--quiet" {...linkProps(paths.training())}>
+                  {t("training.back")}
+                </a>
+              </div>
+            </div>
+          </section>
+        }
+      />
+    );
+  }
+
+  const strikes = rush?.strikes ?? 0;
+  const low = remaining < 10_000;
+  const waitingEnd = running && remaining === 0;
+  const color = run ? t(run.puzzle.color === "white" ? "color.white" : "color.black") : "";
+
+  return (
+    <SolveFrame
+      className={`solve--rush${flash ? ` is-${flash}` : ""}`}
+      pill={t("rush.pill")}
+      meta={rush ? t(rush.minutes === 3 ? "training.rush.min3" : "training.rush.min5") : undefined}
+      strip={
+        <div className="rush-strip">
+          <div className={`rush-strip__clock${low ? " is-low" : ""}`}>
+            <span className="rush-strip__label">{t("rush.time")}</span>
+            <span className="rush-strip__time" role="timer" aria-live="off">
+              {formatClock(remaining)}
+            </span>
+          </div>
+          <div className="rush-strip__score">
+            <span className="rush-strip__label">{t("rush.score")}</span>
+            <span className="rush-strip__number" aria-live="polite">
+              {rush?.score ?? 0}
+            </span>
+          </div>
+          <div className="rush-strip__strikes" role="img" aria-label={t("rush.strikes", { n: strikes })}>
+            {[0, 1, 2].map((i) => (
+              <span key={i} className={i < strikes ? "rush-strike is-on" : "rush-strike"} aria-hidden="true">
+                ✕
+              </span>
+            ))}
+          </div>
+        </div>
+      }
+      board={
+        run && view ? (
+          <TrainBoard
+            fen={view.fen}
+            orientation={run.puzzle.color}
+            movable={run.phase === "await" && !waitingEnd}
+            lastMove={view.lastMove}
+            onMove={(uci) => void move(uci)}
+            resetKey={resetKey}
+            label={t("rush.pill")}
+          />
+        ) : (
+          <BoardPlaceholder />
+        )
+      }
+      side={
+        <section className="card rv-card solve__card" aria-labelledby="rush-title">
+          <span className="card__tab" style={tabStyle("train")}>
+            {t("training.rush.tab")}
+          </span>
+          <div className="solve__body">
+            <h2 className="card__title solve__q" id="rush-title">
+              {run ? t("puzzle.find", { color }) : t("rush.starting")}
+            </h2>
+            <p className="rv-wait solve__status" aria-live="polite">
+              {waitingEnd
+                ? t("rush.ending")
+                : flash === "solved"
+                  ? t("puzzle.solved")
+                  : flash === "failed"
+                    ? t("puzzle.failed")
+                    : run && !isOver(run) && run.phase === "setup"
+                      ? t("puzzle.setup")
+                      : run && run.line.length > 0 && !isOver(run)
+                        ? t("puzzle.good")
+                        : null}
+            </p>
+          </div>
+        </section>
+      }
+    />
+  );
+}
+
+function RushChoices({
+  best,
+  starting,
+  onStart,
+}: {
+  best: { best3: number | null; best5: number | null } | null;
+  starting: 3 | 5 | null;
+  onStart: (minutes: 3 | 5) => void;
+}) {
+  const options: { minutes: 3 | 5; label: string; best: number | null }[] = [
+    { minutes: 3, label: t("training.rush.min3"), best: best?.best3 ?? null },
+    { minutes: 5, label: t("training.rush.min5"), best: best?.best5 ?? null },
+  ];
+  return (
+    <div className="rush-choices">
+      {options.map((o) => (
+        <button key={o.minutes} type="button" className="rush-choice" disabled={starting !== null} onClick={() => onStart(o.minutes)}>
+          <span className="rush-choice__time">{starting === o.minutes ? t("rush.starting") : o.label}</span>
+          <span className="rush-choice__best">{o.best !== null ? t("training.rush.best", { n: o.best }) : t("training.rush.noBest")}</span>
+        </button>
+      ))}
+    </div>
+  );
+}

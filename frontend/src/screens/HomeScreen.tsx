@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { ApiError, api } from "../api/client";
-import type { GameState, GameSummary, ProfileResponse, SetupChoice } from "../api/types";
+import type { GameState, GameSummary, ProfileResponse, SetupChoice, TrainingState } from "../api/types";
 import { useApp } from "../app/context";
 import { Tempo } from "../app/Tempo";
 import { Board } from "../game/Board";
@@ -9,6 +9,7 @@ import { linkProps, navigate, paths } from "../lib/router";
 import { t } from "../i18n";
 import { GameRow } from "./GameRow";
 import { RatingTeaser } from "./RatingTeaser";
+import { TrainingTeaser } from "../training/TrainingTeaser";
 
 export function defaultSetup(levelId: string | undefined): SetupChoice {
   return { mode: "rated", color: "white", levelId: levelId ?? "maia-800", timeControl: "10+5" };
@@ -34,12 +35,14 @@ export function HomeScreen() {
   const [recent, setRecent] = useState<GameSummary[] | null>(null);
   const [starting, setStarting] = useState<"rated" | "training" | null>(null);
   const [profile, setProfile] = useState<ProfileResponse | null>(null);
+  const [training, setTraining] = useState<TrainingState | null>(null);
 
   useEffect(() => {
     let cancelled = false;
     api.activeGame().then((res) => !cancelled && setActive(res.game), () => !cancelled && setActive(null));
     api.games().then((res) => !cancelled && setRecent(res.games.slice(0, 6)), () => !cancelled && setRecent([]));
     api.profile().then((res) => !cancelled && setProfile(res), () => undefined);
+    api.training().then((res) => !cancelled && setTraining(res), () => undefined);
     return () => {
       cancelled = true;
     };
@@ -131,6 +134,7 @@ export function HomeScreen() {
               </div>
             </div>
           )}
+          {training && <TrainingTeaser state={training} />}
           {profile && profile.ratings.length > 0 && <RatingTeaser profile={profile} />}
         </div>
 

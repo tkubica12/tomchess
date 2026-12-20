@@ -1,0 +1,37 @@
+import type { ReactNode } from "react";
+import { IconBack } from "../app/icons";
+import { linkProps, paths } from "../lib/router";
+import { t } from "../i18n";
+
+interface SolveFrameProps {
+  pill: string;
+  meta?: ReactNode;
+  /** Above the board (the rush clock). */
+  strip?: ReactNode;
+  board: ReactNode;
+  side: ReactNode;
+  className?: string;
+  busy?: boolean;
+}
+
+/** Board on the left, one card beside it; on a phone the card follows the board. */
+export function SolveFrame({ pill, meta, strip, board, side, className = "", busy }: SolveFrameProps) {
+  return (
+    <div className={`solve ${className}`} aria-busy={busy || undefined}>
+      <header className="solve__bar">
+        <a className="btn btn--quiet btn--icon" aria-label={t("training.back")} {...linkProps(paths.training())}>
+          <IconBack />
+        </a>
+        <div className="solve__title">
+          <h1 className="solve__pill">{pill}</h1>
+          {meta && <span className="solve__meta">{meta}</span>}
+        </div>
+      </header>
+      <div className="solve__stage">
+        {strip}
+        {board}
+      </div>
+      <div className="solve__side">{side}</div>
+    </div>
+  );
+}
