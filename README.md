@@ -2,7 +2,7 @@
 
 Osobní šachová aplikace pro hru a výuku na webu a na Androidu. Hráč si zahraje proti počítači, který táhne jako člověk jeho úrovně ([Maia-3](https://github.com/CSSLab/maia3)). Po partii si ji přehraje s českým výkladem trenéra a trénuje přesně to, co mu nejde.
 
-**Stav: specifikace.** Repozitář zatím obsahuje požadavky, architekturu a plán. Aplikace ještě není implementovaná.
+**Stav dokumentace: specifikace.** Popisuje cílové chování a dohodnutá rozhraní, nikoli výsledky ověření nasazené aplikace.
 
 ## Dokumentace
 
@@ -15,9 +15,10 @@ Osobní šachová aplikace pro hru a výuku na webu a na Androidu. Hráč si zah
 ## Hlavní rozhodnutí
 
 - Web a instalovatelná PWA pro Android. Přihlášení jen přes Google a jen pro pozvané hráče.
-- Web v Azure Static Web Apps na `sachy.tomasonline.net`. API a šachové enginy (Maia-3, Stockfish) v Azure Container Apps na `api.sachy.tomasonline.net`, s uspáním po zhruba 20 minutách nečinnosti.
+- Web v Azure Static Web Apps na `sachy.tomasonline.net`. API a šachové enginy (Maia-3, Stockfish) v Azure Container Apps na `api.sachy.tomasonline.net`. Cílem je uspání API po zhruba 20 minutách nečinnosti.
 - O pozici, hodinách (výchozí tempo 10+5) a výsledku rozhoduje vždy server.
-- Výklad píše GPT-6.2 Sol z Azure AI Foundry. Model šachy nepočítá, jen vysvětluje fakta z enginů a každou variantu ověřuje kód.
+- Po každé partii se rozbor automaticky zařadí do fronty `analysis`. Samostatná úloha ACA ho zpracuje i po zavření aplikace. GPT-6.2 Sol z Azure AI Foundry vysvětluje fakta z enginů, každou variantu ověřuje kód.
+- V rozboru můžeš táhnout za obě barvy s živým hodnocením, ze zvolené pozice začít trénink proti botovi nebo se zeptat trenéra. V ostré partii žádné rady nedostaneš, při tréninku můžeš průběžné komentáře vypnout.
 
 ## Soukromí
 
