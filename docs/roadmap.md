@@ -22,7 +22,7 @@ Průzkumy z F0 mohou běžet souběžně se začátkem F1. Do produkce se ale MV
 | Škálování na nulu | Změřené chování nastavení `cooldownPeriod: 1200` a heartbeatu ve scénářích níže. |
 | Google OAuth klient | Webový klient OAuth s povoleným původem `https://sachy.tomasonline.net` (a místním vývojovým původem), rozhodnutí o stavu publikování obrazovky souhlasu a ověřené přihlášení v nainstalované PWA na Androidu včetně návratu z prohlížeče. |
 | DNS a certifikáty | Záznamy pro web a API a vydaný spravovaný certifikát pro `api.sachy.tomasonline.net`. |
-| Náklady modelu | Počet tokenů a cena jednoho rozboru na vzorku partií, z toho denní limity (LLM-7). |
+| Nasazení a náklady modelu | Ověřit shodu s [cílovým modelem, verzí a typem nasazení](architecture.md#36-jazykový-model) a volání z ACA přes spravovanou identitu bez klíčů. Změřit počet tokenů a cenu jednoho rozboru na vzorku partií a stanovit denní limity (LLM-7). |
 | Licence | Potvrzená licence vah Maia-3, vybraných sad figur a zvuků. |
 
 ### Scénáře měření škálování
@@ -31,8 +31,10 @@ Při měření se zaznamenává poslední herní aktivita, poslední požadavek 
 
 | Scénář | Očekávaný výsledek |
 |---|---|
-| Aktivní partie delší než 20 minut | Po úvodním probuzení žádný studený start. Heartbeat chodí i při souběžném rozboru. |
-| Zamčený telefon uprostřed partie | Po návratu před vypršením času i po něm odpovídá pozice a čas uloženým tahům a uplynulé době. |
+| Časovaná partie delší než 20 minut | Po úvodním probuzení žádný studený start. Heartbeat chodí i při souběžném rozboru. |
+| Aktivní hra bez času: 30 minut na viditelné desce, každé 4 minuty vybrat figuru bez odeslání tahu | Na vstup chodí jen `POST /activity` přibližně každých 60 s. Replika se neuspí, pozice a revize se nezmění a další tah nevyvolá studený start. |
+| Hru bez času ponechat otevřenou bez interakce, poté scénář zopakovat s výslovným odložením | Po 5 minutách bez interakce heartbeat ustane, při odložení ihned. Bez dalšího provozu změřit dobu od posledního požadavku do nuly replik vůči cíli 1 200 s. Po probuzení lze pokračovat z uložené pozice bez prohry na čas. |
+| Zamčený telefon uprostřed časované partie | Po návratu před vypršením času i po něm odpovídá pozice a čas uloženým tahům a uplynulé době. |
 | Konec partie, odložený trénink, zavřená karta | Heartbeat skončí. Skutečná doba do nuly replik se porovná s cílem 1 200 s a zaznamená se odchylka. |
 | Pád repliky během tahu soupeře | Žádný ztracený ani zdvojený tah, přírůstek se nepřičte dvakrát. |
 | Rozbor rozpracovaný při uspání | Po dalším spuštění rozbor pokračuje a doběhne. |

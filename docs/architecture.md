@@ -107,8 +107,8 @@ Zápisy partie používají optimistickou souběžnost přes ETag (`If-Match`). 
 
 ### 3.6 Jazykový model
 
-- Model GPT-6.2 Sol. Endpoint, název nasazení a region jsou jen v konfiguraci nasazení, ne v repozitáři. ACA poběží ve stejném regionu jako prostředek Foundry kvůli odezvě.
-- Spravovaná identita kontejnerové aplikace dostane na prostředku Foundry roli **Cognitive Services OpenAI User**. Ta [stačí k volání modelů OpenAI](https://learn.microsoft.com/azure/foundry/foundry-models/how-to/configure-entra-id) a nic dalšího nedovoluje.
+- Cílové nasazení v Azure AI Foundry je `gpt-6.2-sol` (model GPT-6.2 Sol, verze `2026-11-17`, typ nasazení `GlobalStandard`). Backend načte adresu a název nasazení z `FOUNDRY_ENDPOINT` a `FOUNDRY_DEPLOYMENT`. Konkrétní hodnoty prostředí, včetně regionu a identifikátorů prostředků, zůstanou mimo Git. Kvůli odezvě poběží ACA ve stejném regionu jako prostředek Foundry.
+- Spravovaná identita kontejnerové aplikace dostane na prostředku Foundry roli **Cognitive Services OpenAI User** pro [volání modelu bez klíčů](https://learn.microsoft.com/azure/foundry/foundry-models/how-to/configure-entra-id).
 - Vstupem je JSON s ověřenými fakty, výstupem JSON podle schématu: odstavce s odkazy na `positionId` a `variantId` a typovaná tvrzení (šach, mat, materiál, hrozba) pro validaci.
 
 ## 4. Toky dat
@@ -154,7 +154,7 @@ sequenceDiagram
     A-->>K: nový stav s oběma tahy a časy
 ```
 
-**Hodiny.** Záznam partie obsahuje zbývající čas obou stran, stranu na tahu a serverový okamžik `turnStartedAt`, kdy jí začaly běžet hodiny.
+**Hodiny.** U hry bez času se neodečítá čas, nepřičítá přírůstek a nevyhodnocuje prohra na čas. Limit na výpočet tahu enginu platí i v tomto režimu. U časované partie server ukládá zbývající čas obou stran, stranu na tahu a okamžik `turnStartedAt`, kdy jí začaly běžet hodiny.
 
 - Aktuální zůstatek strany na tahu: `zbývá − (teď − turnStartedAt)`.
 - Při přijetí tahu: `spotřeba = teď − turnStartedAt`. Je-li spotřeba větší nebo rovna zbývajícímu času, partie skončila na čas. Jinak `zbývá = zbývá − spotřeba + přírůstek`, nastaví se nové `turnStartedAt` a hodiny se předají soupeři. Stejné pravidlo platí pro počítačového soupeře, jeho limit na výpočet se odvozuje od jeho zbývajícího času.
@@ -252,22 +252,22 @@ stateDiagram-v2
     Aktivni --> Aktivni: tah, heartbeat, dotaz
     Aktivni --> Dobihani: žádné požadavky
     Dobihani --> Aktivni: nový požadavek
-    Dobihani --> Nula: 1200 s bez požadavku
+    Dobihani --> Nula: cíl 1200 s bez požadavku
 ```
 
 ### Heartbeat a vnitřní kontrola
 
-Klient posílá heartbeat jen tehdy, když hráč skutečně něco dělá. Server pokaždé ověří, zda aktivita stále trvá, a jinak heartbeat ukončí. To je původní záměr „uvnitř koukat, jestli se ještě hraje“: o tom, zda má smysl zůstat vzhůru, rozhoduje server, signál ale musí přijít přes vstup.
+Při aktivní hře, rozboru nebo lekci posílá klient přibližně každých 60 s přes vstup ACA autentizovaný `POST /activity` (heartbeat). Server ověří oprávnění hráče a stav příslušné partie, rozboru nebo lekce. Po odpovědi `continue: false` klient přestane požadavky posílat. Heartbeat sám není interakcí hráče a nemění pozici, revizi ani hodiny.
 
 | Situace | Klient | Server |
 |---|---|---|
 | Otevření aplikace | Ihned zavolá `/ready`, čímž probudí API, a ukáže „Připravuji soupeře“. | Odpoví až po načtení enginů. Hodiny partie do té doby nestartují. |
-| Časovaná partie, stránka viditelná | `POST /activity` přibližně každých 60 s. | Ověří, že partie trvá a hodiny nevypršely. Jinak vrátí `continue: false`. |
-| Rozbor nebo lekce | Heartbeat jen při viditelné stránce a interakci v posledních 5 minutách. Průběh rozboru se načítá dotazy. | Ověří, že rozbor nebo lekce patří hráči a je otevřená. |
-| Domovská stránka, skrytá karta, dohraná partie | Nic. | Na případný heartbeat odpoví `continue: false`. |
-| Telefon uspaný uprostřed partie | Nic, Android stránku pozastaví. | Stav i hodiny jsou v databázi. Replika dobíhá nejméně 1 200 s od posledního požadavku. |
+| Časovaná partie, stránka viditelná | Heartbeat po celou dobu hry, i při delším přemýšlení. | Ověří, že partie trvá a hodiny nevypršely. |
+| Partie bez času, stránka viditelná | Heartbeat po zahájení či obnovení hry a dokud hráč v posledních 5 minutách pracoval s deskou (např. vybral figuru nebo zahrál tah). Při odložení ihned skončí. | Ověří, že partie je rozehraná a není odložená. Nečinnost není důvodem k ukončení partie. |
+| Rozbor nebo lekce | Heartbeat i dotazy na průběh jen při viditelné stránce a interakci v posledních 5 minutách. | Ověří, že rozbor nebo lekce patří hráči a je otevřená. |
+| Domovská stránka, skrytá karta, uspaný telefon nebo konec hry | Žádný heartbeat. | Stav zůstává v databázi. Při odložení nebo konci hry vrátí na opožděný heartbeat `continue: false`. |
 
-**Uspání Androidu nerozhoduje o partii.** Hodiny se počítají z uložených časových razítek, ne z běžícího časovače v telefonu. Hráč v partii 10+5 by musel nastřádat přírůstky z více než 120 velmi rychlých tahů, aby měl víc než 20 minut. Replika proto v praxi dobíhá déle, než může partie bez tahu trvat. I kdyby se uspala, výsledek se dopočítá při dalším požadavku.
+**Uspání Androidu nerozhoduje o partii.** Po návratu klient načte potvrzený stav ze serveru a obnoví heartbeat jen pro aktivní hru. V časované partii server dopočítá zbývající čas a případný výsledek z uložených časových razítek. Ve hře bez času lze i po uspání API pokračovat ze stejné uložené pozice. Pětiminutové okno interakce řídí jen odesílání požadavků; prodlevu ACA měříme od posledního požadavku na vstupu.
 
 **Proč server nepinguje sám sebe.** Kdyby server posílal požadavky na vlastní veřejnou adresu, nahradil by skutečný signál od hráče vlastním. Chyba v podmínce by pak službu udržovala vzhůru neomezeně. Server proto jen rozhoduje, zda heartbeat od klienta ještě platí.
 

@@ -52,7 +52,7 @@ TomChess je osobní šachová aplikace pro hru a výuku na webu a na Androidu. I
 | HRA-5 | Úplná pravidla: rošáda, braní mimochodem, proměna na všechny čtyři figury, mat, pat, trojí opakování a pravidlo 50 tahů (na žádost), automatická remíza po pětinásobném opakování nebo 75 tazích, nedostatečný materiál, vzdání. Po vypršení času je remíza, pokud soupeř nemůže dát mat žádnou posloupností legálních tahů. | MVP |
 | HRA-6 | Režim **Hrát** je bez nápovědy, hodnocení i vracení tahů a započítá se do ratingu. Režim **Trénovat** dovolí vrátit tah, žádat o postupnou nápovědu a pokračovat z odbočky; do herního ratingu se nepočítá. | MVP: Hrát a vracení tahů, F3: nápověda |
 | HRA-7 | Rozehranou partii lze otevřít na jiném zařízení. Hru bez času lze odložit a později obnovit. | MVP |
-| HRA-8 | Partie se ukládá jako PGN včetně zbývajícího času po každém tahu, aby šlo později vyhodnotit časovou tíseň. | MVP |
+| HRA-8 | Partie se ukládá jako PGN. U časované partie se po každém tahu uloží i zbývající čas, aby šlo později vyhodnotit časovou tíseň. | MVP |
 
 ### 3.3 Soupeři a obtížnost
 
@@ -163,7 +163,7 @@ TomChess je osobní šachová aplikace pro hru a výuku na webu a na Androidu. I
 |---|---|---|---|
 | NF-1 | Odezva | Při běžící službě potvrzení tahu hráče do 300 ms (p95, bez započtení sítě) a tah soupeře obvykle do 2 s. Tažení figury plynulé i na běžném telefonu. | MVP |
 | NF-2 | Studený start | Otevření aplikace okamžitě probudí API. Cíl je méně než 30 s do připravenosti soupeře. Hodiny do té doby neběží a klient ukazuje průběh. | MVP |
-| NF-3 | Úspora | API se uspí přibližně po 20 minutách (1 200 s) bez požadavků. Během partie, rozboru a lekce se neuspí. Jde o cíl k měření, ne o záruku přesného okamžiku. | MVP |
+| NF-3 | Úspora | Při aktivní hře s hodinami i bez času, rozboru nebo lekci se API neuspí. Odložená hra ani nečinná karta ho nesmí udržovat vzhůru. Cílem je přechod na nulu přibližně po 20 minutách (1 200 s) od posledního požadavku na vstupu, nikoli záruka přesného okamžiku. Viz [pravidla aktivity](architecture.md#heartbeat-a-vnitřní-kontrola). | MVP |
 | NF-4 | Spolehlivost | Stav partie nikdy neexistuje jen v paměti. Každý tah se ukládá atomicky s revizí a příjem tahů je idempotentní. Po pádu instance se partie obnoví a selhání soupeře neznamená prohru hráče. | MVP |
 | NF-5 | Bezpečnost | Jen HTTPS. Ověření tokenu Google na serveru, relace v cookie `HttpOnly` a `Secure`, ochrana proti CSRF, CORS jen pro web aplikace a kontrola oprávnění u každého objektu. Přístup ke službám Azure přes spravovanou identitu bez klíčů. Žádná tajemství v repozitáři. | MVP |
 | NF-6 | Soukromí | Veřejný repozitář neobsahuje jména, e-maily, uživatelská jména na šachových serverech, seznam povolených adres ani identifikátory prostředků Azure. Telemetrie používá jen interní identifikátory. | MVP |
@@ -178,7 +178,7 @@ TomChess je osobní šachová aplikace pro hru a výuku na webu a na Androidu. I
 
 | Pojem | Definice |
 |---|---|
-| Hodnocení | Výstup Stockfishe ve středních pěšcích, vždy z pohledu bílého bez ohledu na otočení desky. Kladná hodnota zvýhodňuje bílého. |
+| Hodnocení | Výstup Stockfishe v setinách pěšce, vždy z pohledu bílého bez ohledu na otočení desky. Kladná hodnota zvýhodňuje bílého. |
 | WDL | Pravděpodobnosti výhry, remízy a prohry z [modelu WDL Stockfishe](https://github.com/official-stockfish/WDL_model). Popisují výsledky her enginů za podmínek kalibrace, ne šanci konkrétního člověka. |
 | Očekávaný bod | Z pohledu hráče na tahu `E = W + D / 2`: výhra má hodnotu 1, remíza 0,5 a prohra 0. |
 | Ztráta tahu | `ΔE = E(nejlepší tah) − E(zahraný tah)` ze stejné pozice, pro stejného hráče a při stejném výpočetním rozpočtu. |
