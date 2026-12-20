@@ -1,4 +1,6 @@
-import type { GameState } from "../api/types";
+import { useEffect, useState } from "react";
+import { api } from "../api/client";
+import type { AnalysisStatus, GameState } from "../api/types";
 import { linkProps, paths } from "../lib/router";
 import { t } from "../i18n";
 import { OUTCOME_KEY, STAMP_CLASS, outcomeOf, reasonText } from "./result";
@@ -11,8 +13,9 @@ interface GameOverCardProps {
 /** The finished game's card slides up out of the drawer with its result stamped on it. */
 export function GameOverCard({ state, onRematch }: GameOverCardProps) {
   const outcome = outcomeOf(state) ?? "aborted";
-  const analysisQueued =
-    state.status === "finished" && (state.analysis?.status === "queued" || state.analysis?.status === "running");
+  const analysis = useAnalysisStatus(state);
+  const analysisQueued = analysis === "queued" || analysis === "running";
+  const analysisDone = analysis === "done";
   return (
     <section className={`card result result--${outcome}`} aria-labelledby="result-title">
       <span className="card__tab" style={{ "--tab-color": "var(--tab-games)", "--tab-color-ink": "var(--tab-games-ink)" } as React.CSSProperties}>
@@ -26,24 +29,67 @@ export function GameOverCard({ state, onRematch }: GameOverCardProps) {
       <div className="result__body">
         <p className="result__reason">{reasonText(state.result?.reason)}</p>
         {analysisQueued && (
-          <p className="result__analysis">
+          <a className="result__analysis result__analysis--link" {...linkProps(paths.review(state.id))}>
             <span className="dots" aria-hidden="true">
               <i />
               <i />
               <i />
             </span>
-            {t("game.analysisQueued")} {t("game.analysisLater")}
-          </p>
+            <span>
+              <span className="result__analysis-label">{t("game.analysisQueued")}</span> {t("game.analysisLater")}
+            </span>
+          </a>
         )}
       </div>
       <div className="result__actions">
-        <button type="button" className="btn btn--primary" onClick={onRematch}>
-          {t("game.newGame")}
-        </button>
+        {analysisDone && (
+          <a className="btn btn--primary" {...linkProps(paths.review(state.id))}>
+            {t("review.open")}
+          </a>
+        )}
+        {state.mode !== "imported" && (
+          <button type="button" className={`btn ${analysisDone ? "btn--quiet" : "btn--primary"}`} onClick={onRematch}>
+            {t("game.newGame")}
+          </button>
+        )}
         <a className="btn btn--quiet" {...linkProps(paths.setup())}>
           {t("home.custom")}
         </a>
       </div>
     </section>
   );
+}
+
+const POLL_MS = 5000;
+
+/** Analysis status of a finished game, polled (while the page is visible) until the review is ready. */
+function useAnalysisStatus(state: GameState): AnalysisStatus["status"] | null {
+  const [polled, setPolled] = useState<AnalysisStatus["status"] | null>(null);
+  const [tick, setTick] = useState(0);
+  const status = polled ?? state.analysis?.status ?? null;
+  const waiting = state.status !== "active" && (status === "queued" || status === "running");
+
+  useEffect(() => {
+    if (!waiting) return;
+    let stopped = false;
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      if (document.visibilityState === "visible") {
+        try {
+          const res = await api.analysis(state.id, controller.signal);
+          if (!stopped && res.status) setPolled(res.status);
+        } catch {
+          // Not ready yet or offline: ask again on the next tick.
+        }
+      }
+      if (!stopped) setTick((n) => n + 1);
+    }, POLL_MS);
+    return () => {
+      stopped = true;
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [waiting, state.id, tick]);
+
+  return status;
 }

@@ -1,4 +1,34 @@
-import type { AppConfig, GameState, GameSummary, Me, ReadyStatus, Settings, SetupChoice } from "./types";
+import type {
+  AnalysisResponse,
+  AnalysisStatus,
+  AppConfig,
+  CoachAnswer,
+  CoachReview,
+  CoachText,
+  Color,
+  EvaluateResult,
+  GameState,
+  GameSummary,
+  ImportPreview,
+  ImportResult,
+  ImportStatus,
+  LiveComment,
+  DrillCard,
+  DrillResult,
+  MotifCode,
+  Progress,
+  PuzzleMoveResult,
+  PuzzleView,
+  RushState,
+  TrainingState,
+  Me,
+  ProfileResponse,
+  ReadyStatus,
+  Settings,
+  SetupChoice,
+  TimeClass,
+  TryResult,
+} from "./types";
 
 export const API_BASE = (import.meta.env.VITE_API_BASE as string | undefined)?.replace(/\/$/, "") || "http://localhost:8000";
 
@@ -108,6 +138,54 @@ export const api = {
     request<GameState>(`/api/games/${encodeURIComponent(id)}/takeback`, { method: "POST", body: { expectedRevision } }),
   pause: (id: string) => request<GameState>(`/api/games/${encodeURIComponent(id)}/pause`, { method: "POST" }),
   pgn: (id: string) => request<string>(`/api/games/${encodeURIComponent(id)}/pgn`, { raw: true }),
-  heartbeat: (kind: "game" | "analysis" | "lesson", id: string) =>
+  heartbeat: (kind: "game" | "analysis" | "lesson" | "training", id: string) =>
     request<{ continue: boolean }>("/api/heartbeat", { method: "POST", body: { kind, id } }),
+
+  // Review (stage 2). ``ply`` addresses the position before move ``ply``; ``moves`` is an
+  // optional branch (UCI) played from there on the analysis board.
+  analysis: (id: string, signal?: AbortSignal) =>
+    request<AnalysisResponse>(`/api/games/${encodeURIComponent(id)}/analysis`, { signal }),
+  evaluate: (id: string, body: { ply: number; moves: string[] }, signal?: AbortSignal) =>
+    request<EvaluateResult>(`/api/games/${encodeURIComponent(id)}/evaluate`, { method: "POST", body, signal }),
+  tryMove: (id: string, body: { ply: number; uci: string }) =>
+    request<TryResult>(`/api/games/${encodeURIComponent(id)}/try`, { method: "POST", body }),
+  continueFrom: (id: string, body: { ply: number; moves: string[]; color?: Color }) =>
+    request<GameState>(`/api/games/${encodeURIComponent(id)}/continue`, { method: "POST", body }),
+  explain: (id: string, body: { ply: number; more: boolean }) =>
+    request<CoachText>(`/api/games/${encodeURIComponent(id)}/coach/explain`, { method: "POST", body }),
+  ask: (id: string, body: { ply: number; moves: string[]; question: string }) =>
+    request<CoachAnswer>(`/api/games/${encodeURIComponent(id)}/coach/ask`, { method: "POST", body }),
+  retryReview: (id: string) =>
+    request<CoachReview>(`/api/games/${encodeURIComponent(id)}/coach/review`, { method: "POST" }),
+
+  // Profile, import and live comments (stage 3).
+  profile: () => request<ProfileResponse>("/api/profile"),
+  imports: () => request<{ chesscom: ImportStatus | null }>("/api/imports"),
+  importPreview: (body: { source: "chesscom"; username?: string; months: number }) =>
+    request<ImportPreview>("/api/imports/preview", { method: "POST", body }),
+  importGames: (body: { source: "chesscom"; username?: string; months: number; timeClasses: TimeClass[]; analyse: number }) =>
+    request<ImportResult>("/api/imports", { method: "POST", body }),
+  analyse: (id: string) =>
+    request<{ status: AnalysisStatus }>(`/api/games/${encodeURIComponent(id)}/analyse`, { method: "POST" }),
+  liveComment: (id: string, ply: number, signal?: AbortSignal) =>
+    request<LiveComment>(`/api/games/${encodeURIComponent(id)}/coach/comment`, { method: "POST", body: { ply }, signal }),
+  setCoachComments: (id: string, enabled: boolean) =>
+    request<GameState>(`/api/games/${encodeURIComponent(id)}/coach`, { method: "POST", body: { enabled } }),
+
+  // Training: own-mistake drills, puzzles, rush and progress (stage 3b).
+  training: () => request<TrainingState>("/api/training"),
+  progress: () => request<Progress>("/api/progress"),
+  drill: (id: string) => request<DrillCard>(`/api/drills/${encodeURIComponent(id)}`),
+  drillAttempt: (id: string, uci: string) =>
+    request<DrillResult>(`/api/drills/${encodeURIComponent(id)}/attempt`, { method: "POST", body: { uci } }),
+  puzzle: (id: string, mode: PuzzleView["mode"] = "training") =>
+    request<PuzzleView>(`/api/puzzles/${encodeURIComponent(id)}?mode=${mode}`),
+  nextPuzzle: (motif?: MotifCode) =>
+    request<PuzzleView>(`/api/puzzles/next${motif ? `?motif=${motif}` : ""}`),
+  /** `moves`: everything played after the setup move so far (player moves and replies, alternating). */
+  puzzleMove: (id: string, body: { moves: string[]; uci: string; mode: PuzzleView["mode"]; rushId?: string }) =>
+    request<PuzzleMoveResult>(`/api/puzzles/${encodeURIComponent(id)}/move`, { method: "POST", body }),
+  startRush: (minutes: 3 | 5) =>
+    request<{ rush: RushState; puzzle: PuzzleView }>("/api/rush", { method: "POST", body: { minutes } }),
+  rush: (id: string) => request<RushState>(`/api/rush/${encodeURIComponent(id)}`),
 };

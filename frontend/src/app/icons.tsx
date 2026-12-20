@@ -86,6 +86,37 @@ export const IconX = (p: IconProps) => (
   </svg>
 );
 
+export const IconSearch = (p: IconProps) => (
+  <svg {...base(p)}>
+    <path d="M10.5 17a6.5 6.5 0 100-13 6.5 6.5 0 000 13zM15.5 15.5L20 20" />
+  </svg>
+);
+
+export const IconRetry = (p: IconProps) => (
+  <svg {...base(p)}>
+    <path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v4.5h4.5" />
+  </svg>
+);
+
+export const IconPlay = (p: IconProps) => (
+  <svg {...base(p)}>
+    <path d="M7 5l12 7-12 7z" />
+  </svg>
+);
+
+export const IconEye = (p: IconProps) => (
+  <svg {...base(p)}>
+    <path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" />
+    <path d="M12 14.5a2.5 2.5 0 100-5 2.5 2.5 0 000 5z" />
+  </svg>
+);
+
+export const IconSend = (p: IconProps) => (
+  <svg {...base(p)}>
+    <path d="M4 12l16-8-6 16-2.5-6.5zM11.5 13.5L20 4" />
+  </svg>
+);
+
 export const IconCog = (p: IconProps) => (
   <svg {...base(p)}>
     <path d="M12 15a3 3 0 100-6 3 3 0 000 6z" />

@@ -21,8 +21,15 @@ export function tCode(prefix: "error" | "reason", code: string | null | undefine
   return code && key in catalogue ? bindShortWords(catalogue[key]) : t(fallback);
 }
 
+/** A catalogue entry for a key built at run time, or `fallback` (e.g. an unknown puzzle theme). */
+export function tMaybe(key: string, fallback: string): string {
+  return key in catalogue ? bindShortWords(catalogue[key as MessageKey]) : fallback;
+}
+
+type PluralBase = "games.moves" | "profile.rating.games" | "training.days" | "training.rating.games" | "training.again";
+
 /** Czech has three plural forms: 1, 2–4 and the rest. */
-export function tPlural(base: "games.moves", n: number): string {
+export function tPlural(base: PluralBase, n: number): string {
   const form = n === 1 ? "one" : n >= 2 && n <= 4 ? "few" : "many";
   return t(`${base}.${form}` as MessageKey, { n });
 }

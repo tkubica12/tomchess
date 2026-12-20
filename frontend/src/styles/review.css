@@ -1,0 +1,1858 @@
+/* ------------------------------------------------------------------ review */
+/* The post-game review: the board and its odds on the left, the coach's cards beside it. */
+
+:root {
+  /* Verdict inks, pencilled on card stock in both themes (each ≥ 4.5:1 on --card). */
+  --cls-brilliant: #0b6e7c;
+  --cls-great: #2c5fa8;
+  --cls-best: #1b6e3e;
+  --cls-excellent: #2a6f48;
+  --cls-good: #4f6b57;
+  --cls-book: #7a5a2e;
+  --cls-inaccuracy: #8a5a00;
+  --cls-mistake: #b04a0a;
+  --cls-blunder: #c23a2c;
+  --cls-miss: #a3306a;
+  /* Side-line keys: the same inks as the arrows drawn on the board. */
+  --line-mine: #3a4655;
+  --line-better: #1f9d55;
+  --line-human: #7b4fc2;
+  --line-refutation: #d33a2c;
+  --line-engine: #2f6fbf;
+  --rv-accent: var(--tab-games);
+  --rv-link: #0b5f6e;
+}
+
+[data-theme="light"] {
+  --rv-accent: #137a8c;
+}
+
+.glyph--brilliant,
+.rmoves__cell--brilliant,
+.graph__mark--brilliant,
+.rv-stamp--brilliant {
+  --cls: var(--cls-brilliant);
+}
+
+.glyph--great,
+.rmoves__cell--great,
+.graph__mark--great,
+.rv-stamp--great {
+  --cls: var(--cls-great);
+}
+
+.glyph--best,
+.rmoves__cell--best,
+.graph__mark--best,
+.rv-stamp--best {
+  --cls: var(--cls-best);
+}
+
+.glyph--excellent,
+.rmoves__cell--excellent,
+.graph__mark--excellent,
+.rv-stamp--excellent {
+  --cls: var(--cls-excellent);
+}
+
+.glyph--good,
+.rmoves__cell--good,
+.graph__mark--good,
+.rv-stamp--good {
+  --cls: var(--cls-good);
+}
+
+.glyph--book,
+.rmoves__cell--book,
+.graph__mark--book,
+.rv-stamp--book {
+  --cls: var(--cls-book);
+}
+
+.glyph--inaccuracy,
+.rmoves__cell--inaccuracy,
+.graph__mark--inaccuracy,
+.rv-stamp--inaccuracy {
+  --cls: var(--cls-inaccuracy);
+}
+
+.glyph--mistake,
+.rmoves__cell--mistake,
+.graph__mark--mistake,
+.rv-stamp--mistake {
+  --cls: var(--cls-mistake);
+}
+
+.glyph--blunder,
+.rmoves__cell--blunder,
+.graph__mark--blunder,
+.rv-stamp--blunder {
+  --cls: var(--cls-blunder);
+}
+
+.glyph--miss,
+.rmoves__cell--miss,
+.graph__mark--miss,
+.rv-stamp--miss {
+  --cls: var(--cls-miss);
+}
+
+/* A verdict mark pencilled beside a move: "??", "?!", a star, a tick. */
+.glyph {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  min-width: 1.15em;
+  height: 1.15em;
+  color: var(--cls, currentColor);
+  font-family: var(--font-display);
+  font-weight: 860;
+  font-stretch: 72%;
+  font-size: 0.95em;
+  line-height: 1;
+  letter-spacing: -0.03em;
+}
+
+.glyph svg {
+  width: 0.95em;
+  height: 0.95em;
+}
+
+.glyph--best svg {
+  width: 1.05em;
+  height: 1.05em;
+}
+
+/* ----------------------------------------------------------------- layout */
+
+.review {
+  --bar: 3.5rem;
+  --evalw: 1.75rem;
+  --col: 21rem;
+  --graph: 5.25rem;
+  --wdl: 1.5rem;
+  /* The whole stage (bar, board, odds, controls, graph, tools) fits one screen. */
+  --board: min(
+    calc(100dvh - var(--bar) - var(--wdl) - 2 * var(--touch) - var(--graph) - 4.5rem),
+    calc(100vw - 2 * var(--col) - var(--evalw) - 6.5rem),
+    46rem
+  );
+  --stage: calc(var(--evalw) + var(--space-3) + var(--board));
+  min-height: 100dvh;
+  display: grid;
+  grid-template-columns: var(--stage) minmax(19rem, 22rem) minmax(19rem, 22rem);
+  grid-template-rows: var(--bar) auto;
+  grid-template-areas:
+    "bar bar bar"
+    "stage focus overview";
+  justify-content: center;
+  align-items: start;
+  column-gap: var(--space-5);
+  row-gap: var(--space-3);
+  padding: env(safe-area-inset-top) var(--space-5) var(--space-6);
+}
+
+.review__layout,
+.review__side {
+  display: contents;
+}
+
+.review__bar {
+  grid-area: bar;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.review__title {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.review__pill {
+  flex: none;
+  padding: 0.15rem 0.6rem;
+  border-radius: 4px;
+  background: var(--tab-games);
+  color: var(--tab-games-ink);
+  font-weight: 780;
+  font-stretch: 84%;
+  font-size: var(--step-1);
+  line-height: 1.3;
+  letter-spacing: 0;
+}
+
+.review__meta {
+  min-width: 0;
+  color: var(--ink-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.review__bar-spacer {
+  width: var(--touch);
+  flex: none;
+}
+
+.review__stage {
+  grid-area: stage;
+  position: sticky;
+  top: var(--space-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: var(--stage);
+}
+
+.review__focus {
+  grid-area: focus;
+}
+
+.review__overview {
+  grid-area: overview;
+}
+
+.review__focus,
+.review__overview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+/* Three columns: the move under discussion stays beside the board while the overview scrolls past.
+   The inline padding keeps card shadows and focus rings inside the scroll box. */
+@media (min-width: 1360px) {
+  .review__focus {
+    position: sticky;
+    top: var(--space-3);
+    max-height: calc(100dvh - 2 * var(--space-3));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: var(--drawer-2) transparent;
+    margin-inline: calc(-1 * var(--space-3));
+    padding: 0 var(--space-3) var(--space-5);
+  }
+}
+
+/* Room for an index tab standing above its card. */
+.rv-card:has(> .card__tab) {
+  margin-top: 1.25rem;
+}
+
+.review__boardwrap {
+  display: flex;
+  gap: var(--space-3);
+}
+
+.review__board {
+  position: relative;
+  width: var(--board);
+  height: var(--board);
+  flex: none;
+}
+
+.review__board .board--placeholder {
+  width: 100%;
+  height: 100%;
+}
+
+/* Off the game's path the board's frame takes the colour of the side line. */
+.review--variant .review__board .board,
+.review--analysis .review__board .board {
+  box-shadow: 0 0 0 4px var(--rv-accent), 0 18px 40px -18px rgba(0, 0, 0, 0.8);
+}
+
+.review--practice .review__board .board {
+  box-shadow: 0 0 0 4px var(--tab-play), 0 18px 40px -18px rgba(0, 0, 0, 0.8);
+}
+
+.review__nav {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: var(--touch);
+}
+
+.review__nav .btn {
+  border-color: transparent;
+}
+
+.review__nav .btn:not(:disabled):hover {
+  border-color: var(--drawer-3);
+}
+
+.review__caption {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  font-family: var(--font-display);
+  font-weight: 760;
+  font-stretch: 88%;
+  font-size: var(--step-1);
+  line-height: 1.2;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.review__caption-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.review--variant .review__caption-name,
+.review--analysis .review__caption-name {
+  color: var(--rv-accent);
+}
+
+.review--practice .review__caption-name {
+  color: var(--ink-2);
+}
+
+.review__caption-move {
+  font-family: var(--font-ui);
+  font-weight: 700;
+  font-stretch: 100%;
+}
+
+.review__caption-step {
+  flex: none;
+  font-family: var(--font-ui);
+  font-size: var(--step--1);
+  font-weight: 700;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+/* On the drawer a verdict mark sits on a scrap of card so its ink keeps its colour. */
+.review__caption .glyph {
+  min-width: 1.6rem;
+  height: 1.5rem;
+  padding: 0 0.3rem;
+  border-radius: 4px;
+  background: var(--card);
+  font-size: var(--step-0);
+}
+
+.review__tools {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+/* --------------------------------------------------------------- eval bar */
+
+/* White's share as a column of card stock rising out of black ink. */
+.evalbar {
+  --share: 0.5;
+  position: relative;
+  flex: none;
+  width: var(--evalw);
+  height: var(--board);
+  border-radius: 3px;
+  overflow: hidden;
+  background: var(--card-ink);
+  box-shadow: 0 0 0 4px var(--drawer-3);
+}
+
+.evalbar::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 1px;
+  background: #7e93ab;
+  opacity: 0.8;
+}
+
+.evalbar__white {
+  position: absolute;
+  inset: 0;
+  background: var(--card);
+  transform: scaleY(var(--share));
+  transform-origin: 50% 100%;
+  transition: transform 280ms var(--ease-out);
+}
+
+.evalbar--black .evalbar__white {
+  transform-origin: 50% 0;
+}
+
+.evalbar__label {
+  position: absolute;
+  z-index: 1;
+  left: 0;
+  right: 0;
+  text-align: center;
+  font-family: var(--font-display);
+  font-weight: 840;
+  font-stretch: 66%;
+  font-size: 0.8125rem;
+  line-height: 1;
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+  transition: opacity 160ms var(--ease-out);
+}
+
+.evalbar__label--white {
+  bottom: 6px;
+  color: var(--card-ink);
+}
+
+.evalbar__label--black {
+  top: 6px;
+  color: var(--card);
+}
+
+.evalbar--black .evalbar__label--white {
+  top: 6px;
+  bottom: auto;
+}
+
+.evalbar--black .evalbar__label--black {
+  top: auto;
+  bottom: 6px;
+}
+
+.evalbar--busy .evalbar__label {
+  opacity: 0.5;
+}
+
+.evalbar--empty {
+  background: var(--drawer-2);
+}
+
+.evalbar--empty .evalbar__white {
+  background: var(--drawer-3);
+}
+
+.wdl {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 0.15rem var(--space-4);
+  min-height: var(--wdl);
+  font-size: var(--step--1);
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.wdl__item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  white-space: nowrap;
+}
+
+.wdl__key {
+  width: 0.65rem;
+  height: 0.65rem;
+  border-radius: 2px;
+}
+
+.wdl__key--white {
+  background: var(--card);
+  box-shadow: 0 0 0 1px var(--ink-3);
+}
+
+.wdl__key--draw {
+  background: #7e93ab;
+}
+
+.wdl__key--black {
+  background: var(--card-ink);
+  box-shadow: 0 0 0 1px var(--ink-3);
+}
+
+.wdl--empty {
+  color: var(--ink-3);
+}
+
+/* ------------------------------------------------------------------ graph */
+
+/* The game's story printed on a strip of card: black ink from the top, White's card below. */
+.graph {
+  position: relative;
+  flex: none;
+  height: var(--graph);
+  border-radius: var(--radius-card);
+  background: var(--card);
+  box-shadow: var(--shadow-card);
+  overflow: hidden;
+  cursor: pointer;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.graph svg {
+  position: absolute;
+  inset: 0;
+  display: block;
+}
+
+.graph:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
+}
+
+.graph__black {
+  fill: var(--card-ink);
+  fill-opacity: 0.86;
+}
+
+.graph__mid {
+  stroke: #7e93ab;
+  stroke-width: 1;
+  stroke-dasharray: 3 4;
+}
+
+.graph__span {
+  fill: var(--tab-games);
+  fill-opacity: 0.34;
+}
+
+.graph__curve {
+  fill: none;
+  stroke: #7e93ab;
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+
+.graph__ghost {
+  stroke: var(--card-ink-2);
+  stroke-width: 1;
+  stroke-dasharray: 2 3;
+}
+
+.graph__cursor {
+  stroke: #0e7d93;
+  stroke-width: 2;
+}
+
+.graph--detached .graph__cursor {
+  stroke-dasharray: 4 3;
+}
+
+.graph__mark {
+  fill: var(--cls);
+  stroke: var(--card);
+  stroke-width: 1.5;
+}
+
+.graph__mark--on {
+  stroke: var(--card-ink);
+  stroke-width: 2;
+}
+
+/* ------------------------------------------------------------------ cards */
+
+.rv-card {
+  --tab-color: var(--tab-games);
+  --tab-color-ink: var(--tab-games-ink);
+}
+
+.rv-tab {
+  font-variant-numeric: tabular-nums;
+}
+
+.rv-wait {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 1.75rem;
+  color: var(--card-ink-2);
+  font-size: var(--step--1);
+}
+
+.rv-wait .dots,
+.rv-coach__wait .dots,
+.rv-engine__busy .dots,
+.rv-status__title .dots {
+  color: var(--cls-brilliant);
+}
+
+.rv-move__error {
+  color: #9f2417;
+  font-size: var(--step--1);
+  line-height: 1.75rem;
+}
+
+.rv-link {
+  color: var(--rv-link);
+  font-weight: 700;
+}
+
+/* Moves set in running text: a small grey slip carrying the figurine. */
+.san {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.san--chip {
+  padding: 0.05em 0.3em;
+  border: 0;
+  border-radius: 4px;
+  background: rgba(126, 147, 171, 0.22);
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+/* Punctuation tucks into the slip's padding instead of floating after it. */
+.san--glued {
+  margin-right: -0.2em;
+}
+
+button.san--chip {
+  display: inline-block;
+  line-height: 1.45;
+  cursor: pointer;
+}
+
+button.san--chip:hover {
+  background: rgba(126, 147, 171, 0.38);
+}
+
+.san--best {
+  background: color-mix(in srgb, var(--cls-best) 14%, transparent);
+  color: var(--cls-best);
+}
+
+button.san--best:hover {
+  background: color-mix(in srgb, var(--cls-best) 24%, transparent);
+}
+
+/* The coach's notes: written on the ruling, set off by the red margin line. */
+.prose {
+  display: grid;
+}
+
+.prose p {
+  line-height: 1.75rem;
+}
+
+.prose p + p {
+  text-indent: 1.25em;
+}
+
+.prose__lines {
+  list-style: none;
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-2);
+}
+
+.prose__lines li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3);
+  border: 2px solid var(--card-rule);
+  border-radius: var(--radius-card);
+  background: var(--card-raised);
+}
+
+.prose__lines .vline {
+  flex: 1;
+}
+
+.prose__show {
+  flex: none;
+  padding-inline: var(--space-3);
+}
+
+.card .prose__show[aria-pressed="true"] {
+  background: var(--card-ink);
+  border-color: var(--card-ink);
+  color: var(--card);
+}
+
+.vline {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-2);
+  min-width: 0;
+  line-height: 1.6;
+}
+
+.vline__label {
+  flex-basis: 100%;
+  color: var(--card-ink-2);
+  font-size: var(--step--1);
+  font-weight: 700;
+}
+
+.vline__moves {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 0.2rem;
+}
+
+.vline__move {
+  white-space: nowrap;
+}
+
+/* Every move reserves the highlight padding, so stepping through a line never reflows it. */
+.vline__move .san {
+  padding: 0.05em 0.2em;
+  border-radius: 3px;
+}
+
+/* The move last stepped on the board. */
+.vline__move.is-current .san {
+  background: var(--card-ink);
+  color: var(--card);
+}
+
+.vline__no {
+  margin-right: 0.15em;
+  color: var(--card-ink-2);
+  font-size: var(--step--1);
+  font-variant-numeric: tabular-nums;
+}
+
+.vline__more {
+  color: var(--card-ink-2);
+}
+
+/* ---------------------------------------------------------------- summary */
+
+.rv-summary {
+  --head: 4.5rem;
+}
+
+.rv-status {
+  --head: 3.25rem;
+}
+
+.rv-summary__head {
+  justify-content: flex-start;
+  gap: var(--space-4);
+}
+
+.rv-summary__reason {
+  min-width: 0;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-stretch: 90%;
+  color: var(--card-ink-2);
+  line-height: 1.2;
+}
+
+.rv-summary__body {
+  display: grid;
+  padding: 0 var(--space-4) var(--space-4);
+}
+
+.rv-opening {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-width: 0;
+  line-height: 1.75rem;
+}
+
+.rv-opening__eco {
+  flex: none;
+  font-family: var(--font-display);
+  font-weight: 760;
+  font-stretch: 112%;
+  font-size: var(--step--1);
+  color: var(--card-ink-2);
+}
+
+.rv-opening__name {
+  min-width: 0;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rv-acc__caption,
+.rv-coach__title {
+  font-family: var(--font-display);
+  font-weight: 760;
+  font-stretch: 86%;
+  font-size: var(--step--1);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--card-ink-2);
+  line-height: 1.75rem;
+}
+
+.rv-acc {
+  margin-top: 1.75rem;
+}
+
+.rv-acc__list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 var(--space-4);
+  margin: 0;
+}
+
+.rv-acc__side {
+  display: grid;
+  min-width: 0;
+}
+
+.rv-acc__side dt {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  line-height: 1.75rem;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rv-acc__side dd {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 820;
+  font-stretch: 104%;
+  font-size: var(--step-4);
+  line-height: 3.5rem;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+
+.rv-acc__side:not(.rv-acc__side--you) dd {
+  color: var(--card-ink-2);
+}
+
+.rv-acc__piece {
+  flex: none;
+  width: 0.85rem;
+  height: 0.85rem;
+  border-radius: 50%;
+}
+
+.rv-acc__piece--white {
+  background: #fff;
+  box-shadow: 0 0 0 2px var(--card-ink);
+}
+
+.rv-acc__piece--black {
+  background: var(--card-ink);
+}
+
+.rv-counts {
+  width: 100%;
+  margin-top: 1.75rem;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.rv-counts th,
+.rv-counts td {
+  height: 1.75rem;
+  padding: 0;
+  line-height: 1;
+}
+
+.rv-counts thead th {
+  font-family: var(--font-display);
+  font-weight: 760;
+  font-stretch: 86%;
+  font-size: var(--step--1);
+  color: var(--card-ink-2);
+  text-align: right;
+}
+
+.rv-counts tbody th {
+  font-weight: 600;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.rv-counts tbody th .glyph {
+  width: 1.5rem;
+  margin-right: var(--space-2);
+}
+
+.rv-counts td {
+  width: 4rem;
+  text-align: right;
+  font-weight: 800;
+}
+
+.rv-counts td.is-zero {
+  font-weight: 500;
+  color: var(--card-ink-2);
+}
+
+.rv-counts__row--zero th {
+  color: var(--card-ink-2);
+}
+
+.rv-coach {
+  margin-top: 1.75rem;
+}
+
+.rv-coach__wait {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--card-ink-2);
+  line-height: 1.75rem;
+}
+
+.rv-coach__error {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-2);
+  color: var(--card-ink-2);
+  line-height: 1.75rem;
+}
+
+.rv-summary__pgn {
+  justify-self: start;
+  margin-top: var(--space-4);
+}
+
+.rv-status__title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.rv-status__text {
+  padding: 0 var(--space-4) var(--space-4);
+  color: var(--card-ink-2);
+  line-height: 1.75rem;
+}
+
+/* ---------------------------------------------------------------- moments */
+
+.rv-moments__list {
+  list-style: none;
+  margin: 0;
+  padding: var(--space-3) var(--space-4) var(--space-4);
+  display: grid;
+  gap: var(--space-2);
+}
+
+.rv-moment {
+  --kind: var(--cls-inaccuracy);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: stretch;
+  gap: var(--space-2);
+}
+
+.rv-moment--good {
+  --kind: var(--cls-best);
+}
+
+.rv-moment--missed {
+  --kind: var(--cls-miss);
+}
+
+.rv-moment__open {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  min-height: 3.25rem;
+  padding: var(--space-1) var(--space-3);
+  border: 2px solid var(--card-rule);
+  border-radius: var(--radius-card);
+  background: var(--card-raised);
+  color: var(--card-ink);
+  text-align: left;
+  transition: transform 160ms var(--ease-out), border-color 160ms var(--ease-out), box-shadow 160ms var(--ease-out);
+}
+
+.rv-moment__open:hover {
+  border-color: var(--card-ink-2);
+}
+
+.rv-moment__open[aria-current="true"] {
+  border-color: var(--card-ink);
+  box-shadow: 0 3px 0 var(--card-ink);
+  transform: translateY(-2px);
+}
+
+.rv-moment__mark .glyph {
+  font-size: var(--step-2);
+  min-width: 1.75rem;
+}
+
+.rv-moment__text {
+  display: grid;
+  min-width: 0;
+  line-height: 1.25;
+}
+
+.rv-moment__kind {
+  font-weight: 700;
+  font-size: var(--step--1);
+  letter-spacing: 0.01em;
+  color: var(--kind);
+}
+
+.rv-moment__where {
+  font-size: var(--step--1);
+  color: var(--card-ink-2);
+}
+
+.rv-moment__try {
+  gap: var(--space-1);
+  padding-inline: var(--space-3);
+  min-height: 3.25rem;
+  white-space: nowrap;
+}
+
+.rv-moments__empty {
+  padding: 0 var(--space-4) var(--space-4);
+  color: var(--card-ink-2);
+  line-height: 1.75rem;
+}
+
+/* -------------------------------------------------------------- move card */
+
+.rv-move__head {
+  padding-right: var(--space-3);
+}
+
+.rv-move__title {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0 0.35em;
+  min-width: 0;
+}
+
+.san--title {
+  font-family: var(--font-ui);
+  font-weight: 800;
+  font-stretch: 100%;
+  font-size: 1.08em;
+}
+
+.rv-stamp {
+  --stamp: var(--cls);
+  flex: none;
+}
+
+.rv-move__facts {
+  padding: 0 var(--space-4);
+  line-height: 1.75rem;
+}
+
+.rv-chips {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  margin: 0;
+  padding: 0.1875rem 0;
+}
+
+.rv-chip {
+  height: 1.375rem;
+  padding: 0 0.55rem;
+  border-radius: 4px;
+  background: rgba(126, 147, 171, 0.24);
+  font-size: var(--step--1);
+  font-weight: 700;
+  line-height: 1.375rem;
+  white-space: nowrap;
+}
+
+.rv-chip--alert {
+  background: color-mix(in srgb, var(--cls-blunder) 14%, transparent);
+  color: var(--cls-blunder);
+}
+
+.rv-move__chance-label {
+  color: var(--card-ink-2);
+}
+
+.rv-move__chance-values {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.rv-move__chance-values .is-down {
+  color: var(--cls-mistake);
+}
+
+.rv-move__human {
+  color: var(--card-ink-2);
+}
+
+.rv-move__human::before {
+  content: "";
+  display: inline-block;
+  width: 0.9rem;
+  height: 4px;
+  margin-right: var(--space-2);
+  vertical-align: 0.2em;
+  border-radius: 2px;
+  background: var(--line-human);
+}
+
+.rv-move__note {
+  padding: 0 var(--space-4) var(--space-4);
+  color: var(--card-ink-2);
+  line-height: 1.75rem;
+}
+
+/* Four ways to look at the decision; each key matches its arrow colour on the board. */
+.rv-branches {
+  padding: var(--space-3) var(--space-4) 0;
+}
+
+.rv-branches__tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.rv-branch {
+  --key: var(--line-mine);
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--touch);
+  padding: var(--space-1) var(--space-3);
+  border: 2px solid var(--card-rule);
+  border-radius: var(--radius-card);
+  background: var(--card-raised);
+  color: var(--card-ink);
+  font-family: var(--font-display);
+  font-weight: 740;
+  font-stretch: 86%;
+  font-size: var(--step--1);
+  line-height: 1.15;
+  text-align: left;
+  white-space: nowrap;
+  transition: transform 140ms var(--ease-out), background-color 140ms var(--ease-out), border-color 140ms var(--ease-out);
+}
+
+.rv-branch:hover {
+  border-color: var(--card-ink-2);
+}
+
+.rv-branch[aria-pressed="true"] {
+  border-color: var(--card-ink);
+  background: var(--tab-play);
+  color: var(--tab-play-ink);
+  box-shadow: 0 3px 0 var(--card-ink);
+  transform: translateY(-2px);
+}
+
+.rv-branch--better {
+  --key: var(--line-better);
+}
+
+.rv-branch--human {
+  --key: var(--line-human);
+}
+
+.rv-branch--refutation {
+  --key: var(--line-refutation);
+}
+
+.rv-branch__key {
+  flex: none;
+  width: 0.9rem;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--key);
+}
+
+.rv-branches__line {
+  display: grid;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border: 2px solid var(--card-rule);
+  border-radius: var(--radius-card);
+  background: var(--card-raised);
+}
+
+.rv-branches__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.rv-branches__step {
+  font-size: var(--step--1);
+  font-weight: 700;
+  color: var(--card-ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.rv-back {
+  padding-inline: var(--space-3);
+}
+
+.rv-move__coach {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-4) 0;
+}
+
+.rv-move__coach .rv-coach__title {
+  margin-bottom: calc(-1 * var(--space-3));
+}
+
+.rv-move__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding: var(--space-4);
+}
+
+.rv-move__actions .btn {
+  padding-inline: var(--space-4);
+}
+
+/* --------------------------------------------------------------- practice */
+
+.rv-practice__body,
+.rv-analysis__body {
+  display: grid;
+  padding: 0 var(--space-4) var(--space-4);
+}
+
+.rv-practice__q {
+  font-family: var(--font-display);
+  font-weight: 760;
+  font-stretch: 90%;
+  font-size: var(--step-1);
+  line-height: 1.75rem;
+}
+
+.rv-practice__sub {
+  color: var(--card-ink-2);
+  line-height: 1.75rem;
+}
+
+.rv-practice__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+}
+
+.rv-practice__actions .btn {
+  padding-inline: var(--space-4);
+}
+
+.rv-verdict {
+  --tone: var(--cls-mistake);
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  margin-top: var(--space-3);
+  padding: var(--space-3);
+  border: 2px solid var(--tone);
+  border-radius: var(--radius-card);
+  background: color-mix(in srgb, var(--tone) 10%, var(--card-raised));
+}
+
+.rv-verdict--yes {
+  --tone: var(--cls-best);
+}
+
+.rv-verdict__glyph {
+  grid-row: span 2;
+  font-size: var(--step-3);
+}
+
+.rv-verdict__text {
+  font-family: var(--font-display);
+  font-weight: 780;
+  font-stretch: 88%;
+  font-size: var(--step-1);
+  line-height: 1.2;
+  color: var(--tone);
+}
+
+/* --------------------------------------------------------------- analysis */
+
+.rv-analysis__nav {
+  display: flex;
+  gap: 2px;
+  margin-right: calc(-1 * var(--space-2));
+}
+
+.rv-analysis__nav .btn {
+  border-color: transparent;
+}
+
+.rv-line {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+  margin: 0;
+  padding: var(--space-2) 0;
+}
+
+.rv-line li {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.rv-line__move,
+.rv-line__start {
+  min-width: 2.25rem;
+  min-height: 2.25rem;
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--card-ink);
+  font-weight: 700;
+}
+
+.rv-line__move:hover,
+.rv-line__start:hover {
+  background: rgba(126, 147, 171, 0.2);
+}
+
+.rv-line__move[aria-current="true"],
+.rv-line__start[aria-current="true"] {
+  background: var(--card-ink);
+  color: var(--card);
+}
+
+.rv-analysis__hint {
+  font-size: var(--step--1);
+}
+
+.rv-engine {
+  display: grid;
+  gap: var(--space-1);
+  margin-top: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border: 2px solid var(--card-rule);
+  border-radius: var(--radius-card);
+  background: var(--card-raised);
+}
+
+.rv-engine__score {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+}
+
+.rv-engine__value {
+  font-family: var(--font-display);
+  font-weight: 820;
+  font-stretch: 104%;
+  font-size: var(--step-3);
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+
+.rv-engine__busy {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--step--1);
+  color: var(--card-ink-2);
+}
+
+.rv-engine__line {
+  display: grid;
+  gap: 2px;
+  line-height: 1.6;
+}
+
+.rv-engine__label {
+  font-size: var(--step--1);
+  font-weight: 700;
+  color: var(--card-ink-2);
+}
+
+.rv-continue {
+  display: grid;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+  padding: var(--space-3);
+  border-radius: var(--radius-card);
+  background: var(--card-raised);
+  box-shadow: inset 0 0 0 2px var(--card-rule);
+}
+
+.rv-continue__title {
+  font-family: var(--font-display);
+  font-weight: 780;
+  font-stretch: 88%;
+  font-size: var(--step-1);
+  line-height: 1.2;
+}
+
+.rv-continue__legend {
+  width: 100%;
+  padding: 0;
+  margin-bottom: var(--space-2);
+  font-size: var(--step--1);
+  font-weight: 700;
+  color: var(--card-ink-2);
+}
+
+.rv-continue__hint {
+  grid-column: 2;
+}
+
+.rv-continue .rv-practice__actions {
+  margin-top: 0;
+}
+
+/* -------------------------------------------------------------------- ask */
+
+.rv-thread {
+  list-style: none;
+  display: grid;
+  gap: var(--space-4);
+  margin: 0;
+  padding: var(--space-3) var(--space-4) 0;
+}
+
+.rv-thread__item {
+  display: grid;
+  gap: var(--space-2);
+  justify-items: start;
+}
+
+.rv-thread__at {
+  min-height: 1.75rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--rv-link);
+  font-size: var(--step--1);
+  font-weight: 700;
+  text-align: left;
+  text-decoration: underline;
+  text-decoration-style: dotted;
+  text-underline-offset: 3px;
+}
+
+.rv-thread__at:hover {
+  text-decoration-style: solid;
+}
+
+.rv-thread__q {
+  max-width: 100%;
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-card);
+  background: color-mix(in srgb, var(--tab-play) 30%, var(--card-raised));
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.rv-thread__a {
+  display: grid;
+  gap: var(--space-1);
+  width: 100%;
+}
+
+.rv-thread__checked {
+  font-size: var(--step--1);
+  color: var(--card-ink-2);
+  line-height: 1.75rem;
+}
+
+.rv-thread__checked.is-illegal {
+  color: #9f2417;
+  font-weight: 700;
+}
+
+.rv-ask__form {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-4) var(--space-4);
+}
+
+.rv-ask__at {
+  font-size: var(--step--1);
+  color: var(--card-ink-2);
+  line-height: 1.75rem;
+}
+
+.rv-ask__row {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-2);
+}
+
+.rv-ask__input {
+  flex: 1;
+  min-width: 0;
+  min-height: 4.5rem;
+  padding: var(--space-2) var(--space-3);
+  font: inherit;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.rv-ask__input::placeholder {
+  color: var(--card-ink-2);
+  opacity: 0.85;
+}
+
+/* -------------------------------------------------------------- move list */
+
+.rv-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.rmoves {
+  position: relative;
+  list-style: none;
+  margin: 0;
+  padding: 0 0 var(--space-3);
+  max-height: 19.25rem;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.rmoves__row {
+  display: grid;
+  grid-template-columns: 2.75rem minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  height: 1.75rem;
+}
+
+.rmoves__no {
+  padding-left: var(--space-4);
+  color: var(--card-ink-2);
+  font-size: var(--step--1);
+  font-variant-numeric: tabular-nums;
+}
+
+.rmoves__cell {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1);
+  min-width: 0;
+  height: 1.6rem;
+  margin-right: var(--space-2);
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--card-ink);
+  font-weight: 700;
+  text-align: left;
+}
+
+.rmoves__cell .san {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rmoves__cell:hover {
+  background: rgba(126, 147, 171, 0.2);
+}
+
+.rmoves__cell--inaccuracy,
+.rmoves__cell--mistake,
+.rmoves__cell--blunder,
+.rmoves__cell--miss {
+  background: color-mix(in srgb, var(--cls) 11%, transparent);
+}
+
+.rmoves__cell[aria-current="true"] {
+  background: var(--card-ink);
+  color: var(--card);
+}
+
+.rmoves__cell[aria-current="true"] .glyph {
+  border-radius: 3px;
+  background: var(--card);
+}
+
+.rmoves__cell--blank {
+  height: 1.6rem;
+}
+
+/* --------------------------------------------------------------- skeleton */
+
+.rv-skel {
+  min-height: 15rem;
+  background-image: none;
+  opacity: 0.35;
+}
+
+.rv-skel--tall {
+  min-height: 30rem;
+}
+
+/* ----------------------------------------------------------- game-over link */
+
+a.result__analysis--link {
+  text-decoration: none;
+  border-radius: 4px;
+}
+
+.result__analysis-label {
+  color: var(--rv-link);
+  font-weight: 700;
+  text-decoration: underline;
+  text-decoration-style: dotted;
+  text-underline-offset: 3px;
+}
+
+a.result__analysis--link:hover .result__analysis-label {
+  text-decoration-style: solid;
+}
+
+/* ------------------------------------------------------------- responsive */
+
+@media (pointer: coarse) {
+  .rv-line__move,
+  .rv-line__start,
+  .rmoves__cell {
+    min-width: var(--touch);
+  }
+
+  .rv-line__move,
+  .rv-line__start,
+  .rv-thread__at {
+    min-height: var(--touch);
+  }
+}
+
+/* Two columns: the board, then one stack of cards in the order a review is read. */
+@media (max-width: 1359.98px) {
+  .review {
+    --board: min(
+      calc(100dvh - var(--bar) - var(--wdl) - 2 * var(--touch) - var(--graph) - 4.5rem),
+      calc(100vw - var(--col) - var(--evalw) - 5.5rem),
+      46rem
+    );
+    grid-template-columns: var(--stage) minmax(19rem, 25rem);
+    grid-template-areas:
+      "bar bar"
+      "stage side";
+  }
+
+  .review__side {
+    grid-area: side;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    min-width: 0;
+  }
+
+  .review__focus,
+  .review__overview {
+    display: contents;
+  }
+
+  .review__side .rv-move {
+    order: 1;
+  }
+
+  .review__side .rv-summary {
+    order: 2;
+  }
+
+  .review__side .rv-moments {
+    order: 3;
+  }
+
+  .review__side .rv-ask {
+    order: 4;
+  }
+
+  .review__side .rv-list {
+    order: 5;
+  }
+}
+
+/* Phones: odds above the board, controls pinned under the thumb, cards stacked below. */
+@media (max-width: 899.98px) {
+  .review {
+    --board: min(calc(100vw - 1rem), calc(100dvh - 12rem));
+    --graph: 4.5rem;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "bar"
+      "stage"
+      "side";
+    padding: env(safe-area-inset-top) 0.5rem calc(5.5rem + env(safe-area-inset-bottom));
+    row-gap: var(--space-2);
+  }
+
+  .review__bar {
+    padding-inline: var(--space-1);
+  }
+
+  .review__stage {
+    position: static;
+    width: 100%;
+    max-width: var(--board);
+    justify-self: center;
+    gap: var(--space-3);
+  }
+
+  .review__side {
+    margin-top: var(--space-2);
+  }
+
+  .review__boardwrap {
+    flex-direction: column;
+    gap: var(--space-3);
+  }
+
+  .review__board {
+    width: 100%;
+    height: auto;
+    aspect-ratio: 1;
+  }
+
+  .evalbar {
+    width: 100%;
+    height: 1.25rem;
+  }
+
+  .evalbar::after {
+    top: 0;
+    bottom: 0;
+    left: 50%;
+    right: auto;
+    width: 1px;
+    height: auto;
+  }
+
+  .evalbar__white {
+    transform: scaleX(var(--share));
+    transform-origin: 0 50%;
+  }
+
+  .evalbar--black .evalbar__white {
+    transform-origin: 100% 50%;
+  }
+
+  .evalbar__label,
+  .evalbar--black .evalbar__label--white,
+  .evalbar--black .evalbar__label--black {
+    top: 50%;
+    bottom: auto;
+    left: auto;
+    right: auto;
+    padding: 0 var(--space-2);
+    transform: translateY(-50%);
+    font-size: 0.8125rem;
+  }
+
+  .evalbar--white .evalbar__label--white,
+  .evalbar--black .evalbar__label--black {
+    left: 0;
+  }
+
+  .evalbar--white .evalbar__label--black,
+  .evalbar--black .evalbar__label--white {
+    right: 0;
+  }
+
+  .review__nav {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 25;
+    gap: var(--space-1);
+    padding: var(--space-2) max(var(--space-2), env(safe-area-inset-right)) calc(var(--space-2) + env(safe-area-inset-bottom))
+      max(var(--space-2), env(safe-area-inset-left));
+    background: var(--drawer-1);
+    border-top: 3px solid var(--drawer-3);
+    box-shadow: 0 -12px 24px -14px rgba(0, 0, 0, 0.7);
+  }
+
+  .review__nav .btn--icon {
+    width: 3rem;
+    min-height: 3rem;
+    border-color: var(--drawer-3);
+  }
+
+  .review__nav .btn--icon svg {
+    width: 22px;
+    height: 22px;
+  }
+
+  .review__caption {
+    font-size: var(--step-0);
+  }
+
+  .review__tools .btn {
+    flex: 1 1 0;
+    padding-inline: var(--space-3);
+  }
+
+  .rmoves {
+    max-height: none;
+  }
+
+  /* Thumb-sized score-sheet rows, ruled by hand. */
+  .rv-list.card {
+    background-image: none;
+  }
+
+  .rmoves__row {
+    height: 2.75rem;
+    border-bottom: 1px solid var(--card-rule);
+  }
+
+  .rmoves__cell,
+  .rmoves__cell--blank {
+    height: 2.375rem;
+  }
+
+  .rv-skel--tall {
+    min-height: 18rem;
+  }
+
+  body:has(.review) .toast {
+    bottom: calc(env(safe-area-inset-bottom) + 5.25rem);
+  }
+}
+
+@media (max-width: 380px) {
+  .rv-acc__side dd {
+    font-size: var(--step-3);
+  }
+}

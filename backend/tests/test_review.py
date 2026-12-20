@@ -1,0 +1,301 @@
+import math
+import time
+
+import chess
+import pytest
+
+from tomchess.analysis.classify import CLASSES, WIN_K, ep, move_accuracy, summarise
+from tomchess.coach import notation
+from tomchess.coach.validate import MOVE_NUMBER_TIGHT, Facts, check
+
+from .conftest import Harness, make_settings
+
+DRAW = [0, 1000, 0]
+
+
+def cp_for(wdl):
+    """Centipawns whose Lichess win% equals the WDL expected points, so tests can think in EP."""
+    e = (wdl[0] + wdl[1] / 2) / 1000
+    if e >= 0.9999 or e <= 0.0001:
+        return 1000 if e > 0.5 else -1000
+    return -math.log(1 / e - 1) / WIN_K
+
+
+def pos(fen, wdl, lines=(), played=None, by="human"):
+    board = chess.Board(fen)
+    entry = {"ply": 0, "fen": fen, "turn": "white" if board.turn else "black",
+             "eval": {"cp": cp_for(wdl), "mate": None, "wdl": list(wdl)}, "lines": []}
+    for uci_line, line_wdl in lines:
+        b = board.copy()
+        san = []
+        for uci in uci_line:
+            san.append(b.san(chess.Move.from_uci(uci)))
+            b.push_uci(uci)
+        entry["lines"].append({"uci": uci_line[0], "san": san[0], "pv": list(uci_line), "pvSan": san, "cp": cp_for(line_wdl),
+                               "mate": None, "wdl": list(line_wdl)})
+    if played:
+        entry["played"] = {"uci": played, "san": board.san(chess.Move.from_uci(played)), "by": by}
+    return entry
+
+
+def chain(*entries):
+    for i, e in enumerate(entries):
+        e["ply"] = i
+    return list(entries)
+
+
+ROOKS_W = "4k3/8/8/3r4/8/8/8/R3K3 w - - 0 1"
+ROOKS_AFTER_RA5 = "4k3/8/8/R2r4/8/8/8/4K3 b - - 1 1"
+
+
+def test_hanging_rook_is_a_blunder_with_refutation_and_better_line():
+    positions = chain(
+        pos(ROOKS_W, DRAW, [(["a1a8", "e8e7"], DRAW), (["a1b1", "d5d1"], DRAW)], played="a1a5"),
+        pos(ROOKS_AFTER_RA5, [0, 0, 1000], [(["d5a5", "e1d2"], [0, 0, 1000])]),
+    )
+    move = summarise(positions, "white")["moves"][0]
+    assert move["cls"] == "blunder"
+    assert move["loss"] == pytest.approx(0.4754, abs=1e-4)
+    assert "hanging_piece" in move["reasons"]
+    assert move["best"] == {"uci": "a1a8", "san": "Ra8+"}
+    assert move["refutation"]["fen"] == ROOKS_AFTER_RA5 and move["refutation"]["moves"][0] == "d5a5"
+    assert move["better"]["moves"] == ["a1a8", "e8e7"]
+    assert move["accuracy"] < 20
+
+
+def test_only_good_move_is_great_and_thresholds_grade_smaller_losses():
+    after = "R3k3/8/8/3r4/8/8/8/4K3 b - - 1 1"
+    great = chain(pos(ROOKS_W, [500, 500, 0], [(["a1a8", "e8e7"], [500, 500, 0]), (["a1b1"], DRAW)], played="a1a8"),
+                  pos(after, [500, 500, 0]))
+    assert summarise(great, "white")["moves"][0]["cls"] == "great"
+    for after_wdl, expected in (([0, 900, 100], "inaccuracy"), ([0, 780, 220], "mistake"), ([0, 600, 400], "blunder"),
+                                ([0, 940, 60], "good"), ([0, 980, 20], "excellent")):
+        positions = chain(pos(ROOKS_W, DRAW, [(["a1a8", "e8e7"], DRAW)], played="a1b1"),
+                          pos("4k3/8/8/3r4/8/8/8/1R2K3 b - - 1 1", after_wdl))
+        assert summarise(positions, "white")["moves"][0]["cls"] == expected, after_wdl
+
+
+def test_failing_to_punish_a_blunder_is_a_miss_and_becomes_a_key_moment():
+    positions = chain(
+        pos("4k3/8/8/3r4/8/8/8/R3K3 b - - 0 1", DRAW, [(["e8d8"], DRAW)], played="e8e7", by="bot"),
+        pos("8/4k3/8/3r4/8/8/8/R3K3 w - - 1 2", [700, 300, 0], [(["a1a7", "e7e6"], [700, 300, 0])], played="a1a2"),
+        pos("8/4k3/8/3r4/8/8/R7/4K3 b - - 2 2", [300, 600, 100]),
+    )
+    result = summarise(positions, "white")
+    bot_move, my_move = result["moves"]
+    assert bot_move["cls"] == "blunder"
+    assert my_move["cls"] == "miss"
+    assert result["keyMoments"] == [{"ply": 1, "kind": "missed", "cls": "miss"}]
+
+
+def test_opening_theory_forced_moves_and_accuracy():
+    start = chess.STARTING_FEN
+    after_e4 = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"
+    after_e5 = "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2"
+    book = summarise(chain(pos(start, DRAW, [(["e2e4"], DRAW)], played="e2e4"),
+                           pos(after_e4, DRAW, [(["e7e5"], DRAW)], played="e7e5", by="bot"),
+                           pos(after_e5, DRAW)), "white")
+    assert [m["cls"] for m in book["moves"]] == ["book", "book"]
+    assert book["opening"]["eco"].startswith("C")
+
+    forced_fen = "7k/5Q2/8/8/8/p7/8/K7 b - - 0 1"
+    assert chess.Board(forced_fen).legal_moves.count() == 1
+    forced = summarise(chain(pos(forced_fen, [1000, 0, 0], [(["a3a2"], [1000, 0, 0])], played="a3a2"),
+                             pos("7k/5Q2/8/8/8/8/p7/K7 w - - 0 2", [1000, 0, 0])), "black")["moves"][0]
+    assert forced["forced"] and forced["cls"] == "best" and forced["accuracy"] == 100.0
+
+    assert move_accuracy(0.5, 0.5) == 100.0
+    assert move_accuracy(0.6, 0.4) == pytest.approx(40.0, abs=0.2)
+
+
+def test_czech_and_english_notation_are_both_understood():
+    board = chess.Board()
+    assert notation.find_move(board, "Proč ne Jf3?")[0] == chess.Move.from_uci("g1f3")
+    assert notation.find_move(board, "a co Nc3")[0] == chess.Move.from_uci("b1c3")
+    assert notation.find_move(board, "tah g1h3?")[0] == chess.Move.from_uci("g1h3")
+    assert notation.find_move(board, "♘a3")[0] == chess.Move.from_uci("b1a3")
+    assert notation.find_move(board, "Proč ne Sxf7?") == (None, "Sxf7")
+    castle = chess.Board("r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1")
+    assert notation.find_move(castle, "co 0-0-0?")[0] == chess.Move.from_uci("e1c1")
+    promo = chess.Board("8/4P1k1/8/8/8/8/8/4K3 w - - 0 1")
+    assert notation.find_move(promo, "e8D")[0] == chess.Move.from_uci("e7e8q")
+    assert notation.to_czech("Nxf7+") == "Jxf7+" and notation.to_czech("e8=Q#") == "e8=D#"
+
+
+def test_validator_drops_unverified_moves_and_claims():
+    facts = Facts(moves={"Jf3", "Sc4", "e5", "Jxe5"}, material=3, mate=False, numbers={"62%"})
+    text = ("Zahrál jsi Jf3. Lepší bylo Nc3. Po Sc4 dáš mat. Získáš dámu. Ztratíš jezdce. "
+            "Šance klesla na 62 %. Šance je 40 %. Pole f7 je slabé. Hraj d4. Příště zahraj Nf3.")
+    assert check(text, facts).text == ("Zahrál jsi Jf3. Ztratíš jezdce. Šance klesla na 62 %. "
+                                       "Pole f7 je slabé. Příště zahraj Jf3.")
+    assert check(text, facts).dropped == 5
+    numbered = check("Tahem **4. Jxe5** jsi vzal pěšce. Po 4… e5 hraj Sc4.\n\nPravidlo: kryj figury.", facts)
+    assert numbered.text == "Tahem 4.\u00a0Jxe5 jsi vzal pěšce. Po 4…\u00a0e5 hraj Sc4.\n\nPravidlo: kryj figury."
+    tight = check("Tah 3.Sc4 je nepřesný. Lepší bylo 3…e5.", facts)
+    assert tight.text == "Tah 3.\u00a0Sc4 je nepřesný. Lepší bylo 3…\u00a0e5."
+    assert MOVE_NUMBER_TIGHT.sub("#", "ztráta 2.5 bodu") == "ztráta 2.5 bodu"
+
+
+class FakeLLM:
+    enabled = True
+
+    def __init__(self):
+        self.replies: list = []
+        self.calls: list[dict] = []
+        self.down = False
+
+    async def complete(self, instructions, prompt, tier="main", max_output_tokens=1500, effort="low"):
+        self.calls.append({"tier": tier, "prompt": prompt})
+        if self.down:
+            raise RuntimeError("model down")
+        if prompt.startswith("Napiš krátké shrnutí"):
+            return '```json\n{"summary": "Krátká partie, ve které ses vzdal.", "moments": {}}\n```'
+        return self.replies.pop(0) if self.replies else "Dobrý tah."
+
+    async def close(self):
+        return None
+
+
+@pytest.fixture
+def coached():
+    llm = FakeLLM()
+    h = Harness(settings=make_settings(llm_daily_limit=3), llm=llm)
+    h.llm = llm
+    h.login()
+    yield h
+    h.close()
+
+
+def finished_game(h):
+    game = h.new_game()
+    state = h.wait_bot(h.move(game, "e2e4").json())
+    state = h.wait_bot(h.move(state, "d2d4").json())
+    resigned = h.post(f"/api/games/{game['id']}/resign", {"requestId": "resign-0001"})
+    assert resigned.status_code == 200
+    deadline = time.time() + 10
+    while time.time() < deadline:
+        body = h.client.get(f"/api/games/{game['id']}/analysis").json()
+        if body["analysis"] and body["analysis"]["coach"]["status"] != "pending":
+            return body
+        time.sleep(0.05)
+    raise AssertionError("analysis did not finish")
+
+
+def test_finished_game_gets_full_review_automatically(coached):
+    body = finished_game(coached)
+    analysis = body["analysis"]
+    assert body["status"] == "done"
+    assert len(analysis["positions"]) == 5 and len(analysis["moves"]) == 4
+    assert all(m["cls"] in CLASSES for m in analysis["moves"])
+    assert analysis["moves"][0]["mine"]["moves"][:2] == [body["game"]["moves"][0]["uci"], body["game"]["moves"][1]["uci"]]
+    assert "human" in analysis["positions"][0] and "human" not in analysis["positions"][1]
+    assert analysis["accuracy"]["white"] is not None
+    assert analysis["coach"] == {"status": "done", "summary": {"text": "Krátká partie, ve které ses vzdal.",
+                                                                "variants": []}, "moments": {}, "at": analysis["coach"]["at"]}
+    assert "userId" not in analysis
+    heartbeat = coached.post("/api/heartbeat", {"kind": "analysis", "id": body["game"]["id"]}).json()
+    assert heartbeat["continue"] is True
+
+
+def test_explanations_are_validated_cached_and_use_the_deep_model_for_more(coached):
+    gid = finished_game(coached)["game"]["id"]
+    coached.llm.replies = ["Tah e4 obsazuje střed. Lepší bylo Dh5.", "Podrobněji: e4 uvolní střelce i dámu."]
+    first = coached.post(f"/api/games/{gid}/coach/explain", {"ply": 0, "more": False})
+    assert first.status_code == 200
+    assert first.json()["text"] == "Tah e4 obsazuje střed."
+    calls = len(coached.llm.calls)
+    again = coached.post(f"/api/games/{gid}/coach/explain", {"ply": 0, "more": False})
+    assert again.json() == first.json() and len(coached.llm.calls) == calls
+    more = coached.post(f"/api/games/{gid}/coach/explain", {"ply": 0, "more": True})
+    assert more.status_code == 200 and more.json()["tier"] == "deep"
+    assert coached.llm.calls[-1]["tier"] == "deep"
+
+
+def test_questions_are_answered_from_engine_calculation(coached):
+    gid = finished_game(coached)["game"]["id"]
+    coached.llm.replies = ["Po Jf3 je pozice v pořádku. Dh5 by nefungovalo."]
+    answer = coached.post(f"/api/games/{gid}/coach/ask", {"ply": 0, "moves": [], "question": "Proč ne Jf3?"})
+    assert answer.status_code == 200, answer.text
+    body = answer.json()
+    assert body["checked"] == {"san": "Nf3", "uci": "g1f3", "legal": True}
+    assert body["answer"]["text"] == "Po Jf3 je pozice v pořádku."
+    assert "dotazovanýTah" in coached.llm.calls[-1]["prompt"]
+    assert body["answer"]["variants"][0]["moves"][0] == "g1f3"
+
+    coached.llm.replies = ["Tah a3 je tu nejlepší."]
+    best = coached.post(f"/api/games/{gid}/coach/ask", {"ply": 0, "moves": [], "question": "A co a3?"}).json()
+    prompt = coached.llm.calls[-1]["prompt"]
+    assert "nejlepší tah podle enginu" in prompt and prompt.count("vyhlídkyTáhnoucího%") == 2
+    assert [v["id"] for v in best["answer"]["variants"]] == ["ask-best"]
+
+    calls = len(coached.llm.calls)
+    illegal = coached.post(f"/api/games/{gid}/coach/ask", {"ply": 0, "moves": [], "question": "Proč ne Sxf7?"})
+    assert illegal.json()["checked"] == {"text": "Sxf7", "legal": False}
+    assert len(coached.llm.calls) == calls
+
+    branch = coached.post(f"/api/games/{gid}/coach/ask", {"ply": 0, "moves": ["e2e5"], "question": "A teď?"})
+    assert branch.status_code == 422
+
+
+def test_analysis_board_try_again_and_play_on_keep_the_original(coached):
+    body = finished_game(coached)
+    gid = body["game"]["id"]
+    evaluated = coached.post(f"/api/games/{gid}/evaluate", {"ply": 0, "moves": ["e2e4", "e7e5"]})
+    assert evaluated.status_code == 200
+    assert evaluated.json()["fen"].startswith("rnbqkbnr/pppp1ppp/8/4p3/4P3/")
+    assert evaluated.json()["lines"]
+    assert coached.post(f"/api/games/{gid}/evaluate", {"ply": 0, "moves": ["e2e5"]}).status_code == 422
+
+    tried = coached.post(f"/api/games/{gid}/try", {"ply": 0, "uci": "g1f3"})
+    assert tried.status_code == 200
+    assert set(tried.json()) >= {"accepted", "cls", "best", "line"}
+
+    played = coached.post(f"/api/games/{gid}/continue", {"ply": 1, "moves": ["e7e5"]})
+    assert played.status_code == 201, played.text
+    branch = played.json()
+    assert branch["mode"] == "training" and branch["humanColor"] == "white" and branch["moves"] == []
+    assert branch["startFen"] == evaluated.json()["fen"]
+    assert branch["source"] == {"kind": "continue", "gameId": gid, "ply": 1, "moves": ["e7e5"]}
+    original = coached.client.get(f"/api/games/{gid}").json()
+    assert original["moves"] == body["game"]["moves"] and original["status"] == "finished"
+
+
+def test_no_evaluation_or_advice_during_a_rated_game_and_limits(coached):
+    gid = finished_game(coached)["game"]["id"]
+    live = coached.new_game()
+    for path, payload in (("evaluate", {"ply": 0, "moves": []}), ("try", {"ply": 0, "uci": "e2e4"}),
+                          ("coach/explain", {"ply": 0}), ("coach/ask", {"ply": 0, "question": "Proč ne Jf3?"})):
+        refused = coached.post(f"/api/games/{gid}/{path}", payload)
+        assert refused.status_code == 409 and refused.json()["error"] == "rated_game_in_progress", path
+    assert coached.post(f"/api/games/{live['id']}/abort").status_code == 200
+
+    coached.llm.down = True
+    down = coached.post(f"/api/games/{gid}/coach/explain", {"ply": 1})
+    assert down.status_code == 503 and down.json()["error"] == "coach_unavailable"
+    assert coached.client.get(f"/api/games/{gid}/analysis").json()["analysis"]["moves"]
+    coached.llm.down = False
+    codes = [coached.post(f"/api/games/{gid}/coach/explain", {"ply": p}).status_code for p in (1, 2, 3, 0)]
+    assert codes[-1] == 429 and codes.count(200) >= 1
+
+
+def test_grading_uses_the_lichess_win_curve_not_steep_engine_wdl():
+    # 1. e4 d6 2. Jf3 Sg4: Stockfish +0.95 for d4, +0.24 after 3. a3. Engine WDL would call a3 a blunder.
+    best = {"cp": 95, "mate": None, "wdl": [445, 545, 10]}
+    a3 = {"cp": 24, "mate": None, "wdl": [40, 950, 10]}
+    loss = ep(best, "white") - ep(a3, "white")
+    assert 0.05 <= loss < 0.10
+    assert ep({"cp": None, "mate": 3, "wdl": [1000, 0, 0]}, "black") == 0.0
+    assert ep({"cp": None, "mate": 0, "wdl": [0, 0, 1000]}, "white") == 0.0
+
+
+def test_material_change_waits_for_the_recapture():
+    from tomchess.analysis.motifs import settled_change
+    board = chess.Board()
+    for uci in ("e2e4", "d7d6", "g1f3", "c8g4"):
+        board.push_uci(uci)
+    # 3. a3 c5 4. h3 Sxf3 5. Dxf3: bishop for knight is an even trade.
+    assert settled_change(board, ["a2a3", "c7c5", "h2h3", "g4f3", "d1f3", "a7a6"], chess.WHITE) == 0
+    rook = chess.Board("4k3/8/8/3r4/8/8/8/3RK3 w - - 0 1")
+    assert settled_change(rook, ["d1d5", "e8e7"], chess.WHITE) == 5
+    assert settled_change(rook, ["e1e2", "d5d1"], chess.WHITE) == 0
+

@@ -87,7 +87,8 @@ Navržené rozdělení odpovědností ve společném kódu API a úlohy rozboru:
 **Proč Maia.** Rodina Maia z University of Toronto se netrénuje na nejsilnější tah, ale na předpověď tahu, který by zahrál člověk určité úrovně. Maia-1 tvoří sítě Lc0 pro rating 1100–1900 na Lichess, Maia-2 je jednotný model pro všechny úrovně (MIT). Volíme [Maia-3](https://github.com/CSSLab/maia3) (AGPL-3.0): podle [karty modelu](https://huggingface.co/UofTCSSLab/Maia3-5M) dosahuje 57,1% shody s lidskými tahy a nabízí modely 5M, 23M a 79M s rozhraním UCI. Její hlava WDL předpovídá výsledek lidské partie, ne objektivní hodnocení, proto je podkladem pro praktickou šanci (ROZ-7). Modely obvykle hrají o něco silněji než rating, na kterém byly trénovány. Proto se síla stupňů musí změřit, ne odvodit z nastavení.
 
 - **Maia-3** běží v procesu API jako model PyTorch (port architektury z [CSSLab/maia3](https://github.com/CSSLab/maia3); váhy 5M z Hugging Face v pevné revizi se načítají striktně a jsou součástí obrazu, aby se při studeném startu nestahovaly). Soupeř používá `SelfElo`, `OppoElo`, `Temperature` a `TopP` a dostává historii pozic. Model 23M nasadíme jen tehdy, pokud to dovolí naměřená odezva.
-- **Stockfish 19:** oficiální binární soubor (Linux x86-64 universal, ověřený kontrolním součtem) se zapnutým `UCI_ShowWDL` a `MultiPV` pro rozbor. Případné oslabení pro roli soupeře určí kalibrace.
+- **Stupně obtížnosti** (`backend/tomchess/engines/opponents.json`, jediné místo pro předvolby) podle kalibrace: Maia-3 5M s `Temperature` 1, `TopP` 1, skutečnou historií partie a `OppoElo` 800, stupně `SelfElo` 400 / 500 / 600 / 700 / 800 / 1000 / 1500 / 1800, výchozí 800. Mezistupně 500 a 700 zjemňují velké skoky mezi 400, 600 a 800. Vyřazená ID starších verzí (`maia-0`, `maia-200`, `maia-1200`) se při nové partii nebo pokračování převedou na nejbližší stupeň (`replacedBy`); rozehrané partie hrají dál s nastavením uloženým v partii.
+- **Stockfish 19:** oficiální binární soubor (Linux x86-64 universal, ověřený kontrolním součtem) se zapnutým `UCI_ShowWDL` a `MultiPV` pro rozbor. Kalibrace ukázala, že ani nejslabší nastavení (`Skill Level` 0, tedy `UCI_Elo` 1320) nejde na úroveň začátečníků a je silnější než Maia 1500. Stockfish proto slouží hlavně k rozboru; „nelidský sparing“ (`Skill Level` 0, 2 000 uzlů) je v žebříčku připravený, ale vypnutý (BOT-2).
 - **Oddělené výpočty:** API obsluhuje tahy soupeře, živé hodnocení odboček a dotazy k pozici. Automatický rozbor celé partie má vlastní procesy enginů v ACA Job. Nesdílí jejich stav ani časové limity s rozehranou partií. Každý výpočet má časový limit; po selhání lze proces obnovit.
 - **Zdroje:** návrh pro repliku API je 2 vCPU a 4 GiB. Velikost a souběh úloh rozboru se posuzují zvlášť podle měření.
 
@@ -109,8 +110,8 @@ API odvodí `userId` z relace, nikoli z těla požadavku. Zápisy partie použí
 
 ### 3.5 Výukový obsah
 
-- **Úlohy:** předzpracovaná podmnožina [databáze úloh Lichess](https://database.lichess.org/) (CC0) podle ratingu a témat. Názvy témat z této databáze slouží i jako jednotné označení motivů v profilu hráče.
-- **Zahájení:** [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings) (CC0) jako součást obrazu.
+- **Úlohy:** předzpracovaná podmnožina [databáze úloh Lichess](https://database.lichess.org/) (CC0) jako součást obrazu (`backend/tomchess/data/puzzles.tsv.gz`, asi 7 900 úloh s ratingem 400–1999, zdroj a datum v hlavičce). Výběr vytváří `backend/scripts/build_puzzles.py`: jen oblíbené a často hrané úlohy s nízkou nejistotou ratingu, vyvážené podle hlavního tématu a stobodových pásem ratingu, aby začátečník měl dost matů, vidliček a visících figur.
+- **Zahájení:** [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings) (CC0) jako součást obrazu (`backend/tomchess/data/openings.tsv`, zdroj a commit v hlavičce souboru). Slouží k označení tahů „teorie“ a názvu zahájení v rozboru.
 - **Koncovky:** tabulky Syzygy pro 3–5 kamenů (zhruba 1 GB) na připojeném úložišti, nebo veřejná služba. Rozhodne se ve fázi F3.
 
 ### 3.6 Jazykový model
@@ -119,7 +120,9 @@ API odvodí `userId` z relace, nikoli z těla požadavku. Zápisy partie použí
 - Volitelně `AZURE_OPENAI_FAST_DEPLOYMENT` (např. `gpt-6-luna`) pro krátké vypínatelné komentáře v tréninku a `AZURE_OPENAI_DEEP_DEPLOYMENT` (např. `gpt-6.3-astra`) jen pro vyžádané „Vysvětli víc“. Bez nich se použije hlavní nasazení. Pro všechny platí stejné ověřování šachových faktů a zákaz rad v ostré partii.
 - Volání jde přes rozhraní Responses (`/openai/v1`) s tokenem Entra ID ze spravované identity.
 - Spravovaná identita pro API a worker potřebuje na prostředku Foundry oprávnění pro [volání modelu bez klíčů](https://learn.microsoft.com/azure/foundry/foundry-models/how-to/configure-entra-id), například roli **Cognitive Services OpenAI User**.
-- Vstupem je JSON s ověřenými fakty, výstupem JSON podle schématu: odstavce s odkazy na `positionId` a `variantId` a typovaná tvrzení (šach, mat, materiál, hrozba) pro validaci.
+- Vstupem jsou ověřená fakta z enginu (klasifikace, důvody, hodnocení, WDL a varianty v české notaci). Výstupem je krátký český text, u souhrnu partie JSON se souhrnem a texty klíčových momentů.
+- Validátor (`tomchess.coach.validate`) prochází výstup po větách. Vypustí větu, která zmiňuje tah mimo ověřené varianty, tvrdí mat bez matu ve faktech, uvádí větší materiální zisk či ztrátu než fakta nebo cituje procento či desetinné číslo, které ve faktech není. Anglickou notaci přepíše na českou, Markdown odstraní. Uložené a zobrazené varianty jsou vždy ty spočítané enginem, ne text modelu.
+- Výklad, dotazy, „Vysvětli víc“ a živé komentáře počítá denní limit `LLM_DAILY_LIMIT` na hráče (výchozí 200, včetně neúspěšných volání). Automatický souhrn po partii do limitu nespadá. Výpadek modelu vrátí `503 coach_unavailable`, hodnocení enginem zůstává dostupné.
 
 ## 4. Toky dat
 
@@ -209,6 +212,34 @@ flowchart TD
 4. Taktické motivy (nekrytá figura, vidlička, vazba, mat na poslední řadě a další) rozpozná kód nad pozicemi a variantami. Model dostane fakta s identifikátory a nezbytný anonymní souhrn dovedností. Validátor přehraje každou variantu a ověří typovaná tvrzení. Co nelze doložit, vypustí. Výpadek modelu neznepřístupní výsledky enginů.
 5. Výsledky se ukládají do Cosmos DB. Zprávu worker odstraní až po trvalém zápisu výsledku. Klient načítá průběh a výsledek přes API. Pokud byl mezitím zavřený, dostane při návratu poslední uložený stav.
 
+**Implementace (fáze 2).** Worker ukládá rozbor jako položku `analysis:{gameId}` s `version` (`ANALYSIS_VERSION`) a `gameRevision`. Po změně verze API při dalším čtení rozbor znovu zařadí. Stockfish počítá každou pozici s MultiPV 3 do hloubky `ANALYSIS_DEPTH` se stropem `ANALYSIS_MAX_TIME_S`; zahraný tah mimo hlavní varianty propočítá zvlášť (`root_moves`). Maia-3 na úrovni soupeře dodá tři nejčastější lidské tahy a pro nejčastější, pokud se liší od zahraného, i jeho variantu. Graf a klasifikace jsou hotové (`status: done`) dřív než výklad trenéra (`coach.status: pending` → `done`, `error` nebo `disabled`).
+
+Klasifikace vychází ze ztráty očekávaných bodů z pohledu táhnoucího. EP se od verze rozboru 4 počítá z hodnocení Stockfishe křivkou Lichess `1 / (1 + exp(−0,00368208 · cp))`, stejně v klientovi pro graf a ukazatel. WDL Stockfishe se dál zobrazuje, ale pro známky začátečníků je kolem vyrovnané pozice příliš strmé:
+
+| Třída | Podmínka |
+|---|---|
+| Vynucený | Jediný legální tah |
+| Teorie | Pozice z databáze zahájení, nejdéle do 40. půltahu |
+| Hrubá chyba / chyba / nepřesnost | Ztráta ≥ 0,15 / 0,10 / 0,05 |
+| Promarněná šance | Ztráta ≥ 0,10, po tahu stále EP ≥ 0,35 a soupeř předtím chyboval (EP ≥ 0,6) nebo šlo o mat |
+| Brilantní | Ztráta ≤ 0,02 a oběť aspoň 2 pěšců hodnoty, která se do 4 půltahů nevrátí; po tahu EP ≥ 0,45 |
+| Skvělý | Jediný dobrý tah: druhá varianta horší aspoň o 0,15, nejde o prosté dobrání |
+| Nejlepší / výborný / dobrý | Ztráta ≤ 0,005 / ≤ 0,02 / jinak |
+
+Důvody (`reasons`) jsou kódy pro rozhraní a trenéra, např. `hanging_piece`, `allowed_fork`, `missed_mate`, `missed_material`. Přesnost tahu i partie počítá vzorec Lichess. Klíčové momenty jsou nejhorší chyby, promarněné šance a nejlepší tahy hráče.
+
+**Rozhraní rozboru (fáze 2).** Všechna volání vyžadují dokončenou partii a odmítnou se (`409 rated_game_in_progress`), dokud hráč hraje jinou ostrou partii.
+
+| Endpoint | Účel |
+|---|---|
+| `GET /api/games/{id}/analysis` | Stav a výsledek rozboru |
+| `POST /api/games/{id}/evaluate` | Živé hodnocení odbočky `{ply, moves}` |
+| `POST /api/games/{id}/try` | „Zkusit znovu“: posouzení náhradního tahu `{ply, uci}` |
+| `POST /api/games/{id}/continue` | „Dohrát odsud“: nová tréninková partie `{ply, moves, color?}`, originál se nemění |
+| `POST /api/games/{id}/coach/explain` | Výklad tahu `{ply, more}`; `more` použije hlubší nasazení |
+| `POST /api/games/{id}/coach/ask` | Volný dotaz `{ply, moves, question}`; zmíněný tah server nejprve ověří a propočítá |
+| `POST /api/games/{id}/coach/review` | Opakování souhrnu trenéra po chybě |
+
 **Návrh obnovy:** zápis do Cosmos DB a odeslání zprávy nejsou jedna transakce. Konečný výsledek proto uložit se stavem čekajícího rozboru a při selhání odeslání umožnit jeho opětovné zařazení. Pro opakované doručení použít klíč odvozený z partie, konečné revize, verzí enginů, modelu a zadání. Po pádu pokračovat od uloženého kroku. Opakování nesmí zdvojit položky profilu ani odměny.
 
 ### 4.4 Práce s konkrétní pozicí
@@ -219,12 +250,76 @@ Tyto interakce vyřizuje API na vyžádání, ne automatická fronta celé parti
 - **Dohrát odsud:** API vytvoří novou tréninkovou partii proti botovi s vlastním identifikátorem. Zachová stranu na tahu a historii potřebnou pro pravidla i Maiu. Originální zápis, výsledek, hodiny, rating a rozbor se nemění.
 - **Trenér:** *Vysvětli víc*, volný dotaz i volitelný komentář po tahu v tréninku se vztahují k přesné pozici. U dotazu na jiný tah API nejprve ověří legalitu a získá propočet enginu. Pro odpověď platí stejná validace jako u celého rozboru. Vypnutí živých komentářů zastaví další automatická volání trenéra během hry.
 
+**Implementace živých komentářů (fáze 3a).** Klient po přijetí hráčova tahu v tréninkové partii zavolá `POST /api/games/{id}/coach/comment {ply}`. Tah ani hodiny na komentář nečekají; klient zahodí odpověď, která patří ke starší pozici. Server komentář odmítne mimo tréninkovou partii (`409 not_training`), u skončené partie (`409 game_not_active`), při vypnutých komentářích (`409 coach_comments_off`) a u tahu bota (`422 invalid_ply`). Stockfish pozici rychle propočítá (MultiPV 2, zhruba 0,3 s); zahraný tah mimo varianty propočítá zvlášť. Kód z toho určí známku tahu, lepší pokračování, pravděpodobnou odpověď soupeře a nekryté figury. Rychlé nasazení (`AZURE_OPENAI_FAST_DEPLOYMENT`, jinak hlavní) napíše jednu až dvě věty, které projdou stejným validátorem. Komentář se počítá do `LLM_DAILY_LIMIT` a ukládá se do položky `comments:{gameId}` (TTL 14 dní) podle půltahu a tahu, takže opakovaný dotaz model nevolá.
+
 ### 4.5 Import partií
 
 1. Hráč v aplikaci zadá své uživatelské jméno. Uloží se jen k jeho profilu.
 2. API stáhne veřejné partie. Chess.com [Published-Data API](https://www.chess.com/news/view/published-data-api) je jen pro čtení a člení partie po měsících. Pro Lichess se použije [export partií uživatele](https://lichess.org/api).
 3. Partie se deduplikují podle identifikátoru ve zdroji, zkontroluje se varianta, barva, tempo a dostupnost času. Importy se do `analysis` mají přidávat po omezených dávkách, aby nezahltily frontu čerstvě dohraných partií.
 4. Pokud se API uspí během importu, po probuzení jej obnoví z uloženého průběhu. Již zařazené rozbory zpracuje ACA Job nezávisle na API.
+
+**Implementace (fáze 3a).** Zatím jen chess.com, synchronně v jednom požadavku (nejvýš 300 nových partií, jinak `422 import_too_large`). Jméno se bere z požadavku nebo z nastavení `chesscomUsername`. Klient posílá `User-Agent` s odkazem na repozitář, žádá měsíční archivy postupně a odpovědi drží 10 minut v paměti.
+
+| Endpoint | Účel |
+|---|---|
+| `POST /api/imports/preview` | `{source, username?, months}`: počet partií, nových partií, tempa a přeskočené (varianty, denní partie) |
+| `POST /api/imports` | `{source, username?, months, timeClasses, analyse}`: uloží nové partie a nejnovějších `analyse` (0–50, výchozí 20) zařadí do rozboru |
+| `GET /api/imports` | Stav posledního importu |
+| `POST /api/games/{id}/analyse` | Dodatečně zařadí rozbor importované partie nebo rozboru, který selhal |
+
+Partie se ukládá jako `game:cc-{uuid}` s `mode: imported`, odkazem na zdroj a časy z `%clk`. Deduplikaci zajišťuje identifikátor ze zdroje a seznam `ids` v položce `import:chesscom`, která drží i poslední rating hráče na chess.com podle tempa. Při rozboru importované partie Maia předpovídá lidské tahy na úrovni hráčova chess.com ratingu (400–1800). Importované partie nemění rating TomChess.
+
+### 4.6 Profil a rating
+
+**Rating TomChess (PROF-5).** Glicko-2 zvlášť pro každé tempo (bullet, blitz, rapid, classical podle odhadu délky `základ + 40 × přídavek`, bez času `untimed`). Start 600 ± 300, τ = 0,5, každá partie je samostatné období. Síla soupeře je `provisionalRating` stupně z `opponents.json` s RD 80. Je to vlastní škála TomChess: Maia 800 = 600 (výchozí soupeř odpovídá startovnímu ratingu) a ostatní stupně se od ní liší o rozdíl Elo z turnaje botů v kalibraci (1 820 partií; 500 a 700 v turnaji nebyly, jsou interpolované). Nejde o převod na rating chess.com. Počítají se jen dohrané ostré partie ze základní pozice, ne trénink, pokračování odjinud, zrušené ani importované partie. Zápis je idempotentní (seznam započtených partií v položce `rating`). Odhad je předběžný, dokud RD > 110 nebo hráč nemá aspoň 5 partií.
+
+**Slabiny (PROF-4, PROF-6).** Worker po rozboru uloží položku `gamestat:{gameId}`: pro každý hráčův tah fázi partie, třídu, ztrátu, důvody, reálné šance a časovou tíseň (méně než max(20 s, 10 % základu) před tahem). Šance jsou to, co přinášel nejlepší tah: mat nejvýš na 3, zisk aspoň 2 pěšců materiálu (ne prosté dobrání) a případně vidlička. `GET /api/profile` z nich počítá podíly chyb vždy mezi skutečnými příležitostmi: přehlédnutý zisk či mat jako chyby mezi šancemi, dovolené motivy mezi tahy. Pod minimem vzorku (30 tahů, 5 šancí, 15 tahů v tísni) vrací `enough: false` a rozhraní ukáže „zatím málo příkladů“. Teorie a vynucené tahy se nepočítají. Chybějící statistiky z dřívějších rozborů API doplní při čtení profilu (nejvýš 30 najednou).
+
+| Položka | Obsah |
+|---|---|
+| `rating` | Stav Glicko-2 po tempech, historie (100 bodů) a započtené partie |
+| `gamestat:{gameId}` | Souhrn tahů jedné rozebrané partie pro profil |
+| `import:chesscom` | Jméno, čas posledního importu, deduplikace, poslední chess.com rating |
+| `comments:{gameId}` | Živé komentáře tréninkové partie (TTL 14 dní) |
+
+### 4.7 Trénink a gamifikace
+
+**Opakování vlastních chyb (VYU-1).** Worker po rozboru vytvoří položku `drill:{gameId}:{ply}` pro nejvýš tři nejhorší hráčovy chyby, hrubé chyby nebo promarněné šance v partii (bez vynucených tahů). Karta nese pozici, zahraný tah, motivy a hodnocení s variantami enginu z rozboru. Poprvé je na řadě den po partii, po úspěchu za 3, 7 a 14 dní, potom je zvládnutá. Neúspěch vrátí kartu na začátek (znovu za den). Pokus se hodnotí stejně jako „Zkusit znovu“ v rozboru (`analysis/grade.py`): úspěch je tah se ztrátou menší než nepřesnost; tah mimo uložené varianty Stockfish dopočítá. Pokus o kartu, která ještě není na řadě, je jen procvičení a nemění plán ani body. Karty ze starších rozborů API doplní při otevření tréninku (nejvýš 20 partií najednou).
+
+**Úlohy (VYU-2, PROF-3).** První tah úlohy hraje soupeř, hráč pak hledá pokračování. Server ověří každý tah proti řešení; jiný tah uzná, jen když hned matuje. První chyba úlohu ukončí a ukáže řešení. Rating a téma se ukážou až po konci. Rating úloh je samostatný Glicko-2 (start 800 ± 350, soupeřem je rating a RD úlohy). Mění ho a body dává jen první pokus o dosud neviděnou úlohu, takže opakování stejné odpovědi nic nepřinese (GAM-6). Neviděné úlohy se vybírají kolem ratingu hráče s rozšiřováním okna.
+
+**Denní trénink (VYU-6, GAM-2, GAM-4).** Při prvním otevření dne (podle času Europe/Prague) vznikne plán: nejdřív až 5 karet na řadě, potom 5 neviděných úloh na nejčastější chybový motiv z profilu, a navíc denní úloha. Položka je hotová po pokusu bez ohledu na výsledek. Dokončení plánu přidá XP a prodlouží sérii; vynechaný den vynuluje jen aktuální sérii, ne nejlepší sérii ani další pokrok. Důkazem zlepšení motivu je úspěšnost prvního pokusu u neviděných úloh: posledních 20 proti 20 předchozím, od 5 pokusů.
+
+**Závod (GAM-4).** `rush:{id}` (TTL 2 dny) na 3 nebo 5 minut. Konec určují serverové `endsAt` (+2 s tolerance) a tři chyby; úlohy začínají kolem 500 a s každým vyřešením přitvrdí o 50. Závod nemění rating úloh, ale jeho úlohy si označí jako viděné, takže pozdější pokus o ně už rating ani body za první pokus nepřinese. Body: 2 XP za vyřešenou úlohu, nejvýš 30.
+
+**XP, úrovně a odznaky (GAM-1, GAM-3, GAM-6).** Každé ocenění má identifikátor události (`game:{id}`, `review:{id}`, `fix:{id}:{ply}`, `drill:{id}:{termín}`, `puzzle:{id}`, `daily:{den}`, `dailyPuzzle:{den}`, `rush:{id}`) a započítá se jen jednou. Úroveň L vyžaduje 50 · L · (L − 1) XP.
+
+| Událost | XP |
+|---|---|
+| Dohraná ostrá / tréninková partie | 10 / 5, výhra +5 |
+| Otevřený rozbor (i prohrané partie) | 15 |
+| Samostatná oprava vlastní chyby v rozboru | 10 |
+| Karta vlastní chyby vyřešená v termínu | 10 |
+| Úloha vyřešená / nevyřešená na první pokus | 8 / 2 |
+| Dokončený denní trénink / denní úloha | 25 / 10 |
+
+Odznaky: první rozbor, první úloha, první mat, 10 opravených karet, 50 úloh, sedmidenní série, 10 denních tréninků, 10 úloh v závodě. Veřejný žebříček neexistuje.
+
+| Endpoint | Účel |
+|---|---|
+| `GET /api/training` | Denní plán, karty na řadě, rating úloh, motivy, XP, série a rekordy závodu |
+| `GET /api/progress` | XP, úroveň, série a odznaky |
+| `GET /api/drills/{id}`, `POST /api/drills/{id}/attempt` | Karta vlastní chyby a pokus `{uci}` |
+| `GET /api/puzzles/next?motif=`, `GET /api/puzzles/{id}?mode=` | Další neviděná úloha (volitelně na motiv) a úloha podle id |
+| `POST /api/puzzles/{id}/move` | Tah `{moves, uci, mode, rushId?}`; `moves` jsou dosud zahrané tahy řešení po úvodním tahu soupeře |
+| `POST /api/rush`, `GET /api/rush/{id}` | Start závodu `{minutes}` a jeho stav |
+
+| Položka | Obsah |
+|---|---|
+| `progress` | XP, započtené události, počítadla, odznaky, série, rating úloh, viděné úlohy, pokusy po motivech, denní plán, rekordy závodu |
+| `drill:{gameId}:{ply}` | Karta vlastní chyby a její termín |
+| `rush:{id}` | Průběh závodu (TTL 2 dny) |
 
 ## 5. Nasazení
 
@@ -273,6 +368,7 @@ Veřejný kontrakt určuje názvy proměnných a účel. Skutečné adresy prost
 | `PUBLIC_API_URL` | API | Veřejná adresa API pro návrat z Google za TLS terminací |
 | `CHESSCOM_LINKS` | Tajemství API (volitelné) | `email=uživatel;…` předvyplní propojení profilu chess.com při prvním přihlášení |
 | `ANALYSIS_DEPTH`, `ANALYSIS_MAX_TIME_S`, `ANALYSIS_THREADS`, `WORKER_MAX_RUNTIME_S` | Worker (volitelné) | Hloubka a časový strop rozboru na pozici, vlákna Stockfishe (0 = všechna jádra) a strop běhu úlohy |
+| `LLM_DAILY_LIMIT` | API (volitelné) | Denní počet volání trenéra na hráče (výchozí 200) |
 
 **Ověření nasazení:** stejný obraz obsahuje `python -m tomchess.selftest [engines] [cosmos] [queue] [llm]`. Kontrola načte Maia-3 a Stockfish a zahraje tah, zapíše a smaže zkušební položku v Cosmos DB, přečte vlastnosti fronty a od každého nastaveného nasazení modelu vyžaduje neprázdnou českou odpověď. Vypisuje jeden řádek JSON na kontrolu a při chybě skončí nenulovým kódem.
 
@@ -300,7 +396,7 @@ stateDiagram-v2
 
 ### Heartbeat a vnitřní kontrola
 
-Při aktivní hře, rozboru nebo lekci posílá klient přibližně každých 60 s přes vstup ACA autentizovaný `POST /api/heartbeat`. Server ověří oprávnění hráče a stav příslušné partie, rozboru nebo lekce. Heartbeat sám není interakcí hráče, nenahrazuje tah a nepřidává čas.
+Při aktivní hře, rozboru, lekci nebo tréninku (`kind: training`) posílá klient přibližně každých 60 s přes vstup ACA autentizovaný `POST /api/heartbeat`. Server ověří oprávnění hráče a stav příslušné partie, rozboru nebo lekce. Heartbeat sám není interakcí hráče, nenahrazuje tah a nepřidává čas.
 
 | Situace | Klient | Server |
 |---|---|---|

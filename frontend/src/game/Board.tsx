@@ -2,15 +2,32 @@ import { useEffect, useRef } from "react";
 import { Chessground } from "chessground";
 import type { Api } from "chessground/api";
 import type { Config } from "chessground/config";
+import type { DrawBrush, DrawBrushes, DrawShape } from "chessground/draw";
 import type { Key } from "chessground/types";
 import type { Color } from "../api/types";
+
+/** Arrow inks for review shapes: tuned to read on the slate squares in both themes. */
+export const BOARD_BRUSHES: Record<string, DrawBrush> = {
+  best: { key: "tb", color: "#1f9d55", opacity: 0.85, lineWidth: 11 },
+  line: { key: "tl", color: "#2f6fbf", opacity: 0.8, lineWidth: 11 },
+  human: { key: "th", color: "#7b4fc2", opacity: 0.8, lineWidth: 11 },
+  played: { key: "tp", color: "#3a4655", opacity: 0.7, lineWidth: 10 },
+  brilliant: { key: "c1", color: "#0e8f9e", opacity: 0.9, lineWidth: 11 },
+  great: { key: "c2", color: "#2f6fbf", opacity: 0.9, lineWidth: 11 },
+  inaccuracy: { key: "c3", color: "#d79a00", opacity: 0.9, lineWidth: 11 },
+  mistake: { key: "c4", color: "#e0661b", opacity: 0.9, lineWidth: 11 },
+  blunder: { key: "c5", color: "#d33a2c", opacity: 0.92, lineWidth: 11 },
+  miss: { key: "c6", color: "#b23c7e", opacity: 0.9, lineWidth: 11 },
+};
+
+const reducedMotion = () => typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
 export interface BoardProps {
   fen: string;
   orientation: Color;
   turnColor: Color;
-  /** Side the player may move; undefined for a view-only board. */
-  movableColor?: Color;
+  /** Side the player may move ("both" on an analysis board); undefined for a view-only board. */
+  movableColor?: Color | "both";
   dests?: Map<Key, Key[]>;
   lastMove?: [Key, Key];
   check?: boolean;
@@ -20,6 +37,8 @@ export interface BoardProps {
   syncKey?: number;
   mini?: boolean;
   label?: string;
+  /** Engine arrows and marks drawn over the board (brush names from BOARD_BRUSHES). */
+  shapes?: DrawShape[];
 }
 
 export function Board(props: BoardProps) {
@@ -27,6 +46,14 @@ export function Board(props: BoardProps) {
   const api = useRef<Api | null>(null);
   const onMove = useRef(props.onMove);
   onMove.current = props.onMove;
+  /**
+   * Chessground binds pointer listeners only while interactive: document listeners when the instance
+   * is created, board listeners on every full redraw. A board that starts view-only is therefore
+   * rebuilt when it first becomes movable, and redrawn if it was redrawn while view-only.
+   */
+  const wasInteractive = useRef(false);
+  const documentBound = useRef(false);
+  const boardBound = useRef(false);
 
   const config = (): Config => {
     const interactive = Boolean(props.movableColor) && !props.mini;
@@ -38,46 +65,75 @@ export function Board(props: BoardProps) {
       check: props.check ? props.turnColor : false,
       viewOnly: !interactive,
       coordinates: !props.mini,
-      animation: { enabled: !props.mini, duration: 180 },
+      animation: { enabled: !props.mini && !reducedMotion(), duration: 180 },
       highlight: { lastMove: true, check: true },
       movable: {
         free: false,
         color: interactive ? props.movableColor : undefined,
-        dests: props.turnColor === props.movableColor ? props.dests ?? new Map() : new Map(),
+        dests: props.turnColor === props.movableColor || props.movableColor === "both" ? props.dests ?? new Map() : new Map(),
         showDests: true,
         events: { after: (orig, dest) => onMove.current?.(orig, dest) },
       },
       premovable: { enabled: interactive && Boolean(props.premove), showDests: true, castle: true },
       draggable: { enabled: interactive, showGhost: true, distance: 3 },
       selectable: { enabled: interactive },
-      drawable: { enabled: !props.mini, visible: true },
+      drawable: { enabled: !props.mini, visible: true, brushes: BOARD_BRUSHES as DrawBrushes, autoShapes: props.shapes ?? [] },
       blockTouchScroll: interactive,
     };
   };
 
+  const create = (initial: Config) => {
+    if (!element.current) return;
+    api.current?.destroy();
+    wasInteractive.current = documentBound.current = boardBound.current = !initial.viewOnly;
+    api.current = Chessground(element.current, initial);
+  };
+
   useEffect(() => {
     if (!element.current) return;
-    api.current = Chessground(element.current, config());
-    const observer = new ResizeObserver(() => api.current?.redrawAll());
+    create(config());
+    // Redraw on the next frame: redrawing inside the observer callback can resize the board again.
+    let frame = 0;
+    const observer = new ResizeObserver(() => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        api.current?.redrawAll();
+        boardBound.current = wasInteractive.current;
+      });
+    });
     observer.observe(element.current);
     return () => {
+      cancelAnimationFrame(frame);
       observer.disconnect();
       api.current?.destroy();
       api.current = null;
     };
-    // Created once; later prop changes go through set().
+    // Created on mount; later prop changes go through set() or the rebuild above.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const shapesKey = JSON.stringify(props.shapes ?? []);
+
   useEffect(() => {
+    if (!api.current) return;
+    const next = config();
+    const interactive = !next.viewOnly;
+    if (interactive && !documentBound.current) {
+      create(next);
+    } else {
+      api.current.set(next);
+      wasInteractive.current = interactive;
+      if (interactive && !boardBound.current) {
+        api.current.redrawAll();
+        boardBound.current = true;
+      }
+    }
     const cg = api.current;
-    if (!cg) return;
-    cg.set(config());
-    if (props.premove && props.movableColor && props.turnColor === props.movableColor) {
+    if (cg && props.premove && props.movableColor && props.turnColor === props.movableColor) {
       cg.playPremove();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [props.fen, props.orientation, props.turnColor, props.movableColor, props.dests, props.lastMove?.[0], props.lastMove?.[1], props.check, props.premove, props.syncKey]);
+  }, [props.fen, props.orientation, props.turnColor, props.movableColor, props.dests, props.lastMove?.[0], props.lastMove?.[1], props.check, props.premove, props.syncKey, shapesKey]);
 
   useEffect(() => {
     if (!props.movableColor) api.current?.cancelPremove();

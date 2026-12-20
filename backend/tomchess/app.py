@@ -30,13 +30,21 @@ from .auth import (
     safe_next,
     verify_id_token,
 )
+from .coach.llm import LLM
+from .coach.service import Coach
 from .config import Settings
 from .engines import opponents
 from .engines.core import EngineManager
 from .games.service import TIME_CONTROLS, GameError, GameService
 from .jobqueue import LocalQueue
+from .learning import rating as ratings
+from .learning.api import register_learning
+from .learning.imports import ChessCom, Importer
 from .platform import Platform
+from .review import register_review
 from .storage import Conflict
+from .training.api import register_training
+from .training.progress import ProgressStore
 from .worker import AnalysisWorker
 
 log = logging.getLogger("tomchess")
@@ -72,7 +80,7 @@ class NewGameIn(BaseModel):
 
 
 class HeartbeatIn(BaseModel):
-    kind: str = Field(pattern="^(game|analysis|lesson)$")
+    kind: str = Field(pattern="^(game|analysis|lesson|training)$")
     id: str = Field(min_length=1, max_length=64)
 
 
@@ -101,7 +109,9 @@ def create_app(
     repo=None,
     engines: EngineManager | None = None,
     queue=None,
+    llm=None,
     google_keys: GoogleKeys | None = None,
+    chesscom: ChessCom | None = None,
     now=None,
     sleep=None,
 ) -> FastAPI:
@@ -117,11 +127,39 @@ def create_app(
     async def enqueue_analysis(user_id: str, doc: dict) -> None:
         await queue.send({"kind": "analysis", "userId": user_id, "gameId": doc["gameId"], "revision": doc["revision"]})
 
+    async def game_finished(user_id: str, doc: dict) -> None:
+        await enqueue_analysis(user_id, doc)
+        try:
+            await ratings.record_game(repo, user_id, doc)
+        except Exception:  # noqa: BLE001 - the rating can be recomputed; never fail the game
+            log.exception("rating update failed")
+        try:
+            await award_game(user_id, doc)
+        except Exception:  # noqa: BLE001 - XP must never fail the game
+            log.exception("game XP failed")
+
+    async def award_game(user_id: str, doc: dict) -> None:
+        result = ratings.outcome(doc)
+        if result is None or doc.get("mode") not in ("rated", "training"):
+            return
+        won = result == "win"
+        amount = (10 if doc["mode"] == "rated" else 5) + (5 if won else 0)
+        counters = {"games": 1}
+        if won and (doc.get("result") or {}).get("reason") == "checkmate":
+            counters["mates"] = 1
+        await progress_store.award(user_id, f"game:{doc['gameId']}", "game", amount=amount, counters=counters)
+
     service_kwargs = {"now": now} if now else {}
     if sleep:
         service_kwargs["sleep"] = sleep
-    games = GameService(repo, engines, settings, on_finished=enqueue_analysis, **service_kwargs)
-    local_worker = AnalysisWorker(repo, engines, settings) if isinstance(queue, LocalQueue) else None
+    games = GameService(repo, engines, settings, on_finished=game_finished, **service_kwargs)
+    progress_store = ProgressStore(repo, games.now)
+    if llm is None and settings.llm_enabled:
+        llm = LLM(settings, credential=platform.credential())
+    coach = Coach(repo, llm, engines, settings, **({"now": now} if now else {}))
+    chesscom = chesscom or ChessCom()
+    importer = Importer(repo, chesscom, enqueue_analysis, games.now)
+    local_worker = AnalysisWorker(repo, engines, settings, coach=coach) if isinstance(queue, LocalQueue) else None
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -131,6 +169,11 @@ def create_app(
         if drain is not None:
             drain.cancel()
         await engines.close()
+        await chesscom.close()
+        if llm is not None and getattr(llm, "_credential", None) is platform._credential:
+            llm._credential = None  # owned by the platform
+        if llm is not None:
+            await llm.close()
         await queue.close()
         await repo.close()
         await platform.close()
@@ -144,6 +187,7 @@ def create_app(
     app.state.queue = queue
     app.state.engines = engines
     app.state.games = games
+    app.state.coach = coach
 
     app.add_middleware(
         CORSMiddleware,
@@ -387,8 +431,17 @@ def create_app(
     async def heartbeat(body: HeartbeatIn, user: SessionUser = Depends(require_user)):
         if body.kind == "game":
             return {"continue": await games.heartbeat_game(user.user_id, body.id)}
+        if body.kind == "analysis":
+            found = await repo.get(user.user_id, f"game:{body.id}")
+            return {"continue": found is not None and found[0].get("status") != "active"}
+        if body.kind == "training":
+            return {"continue": True}
         found = await repo.get(user.user_id, f"{body.kind}:{body.id}")
         return {"continue": found is not None}
+
+    register_review(app, repo, engines, games, coach, enqueue_analysis, progress_store)
+    register_training(app, repo, engines, progress_store, games.now)
+    register_learning(app, repo, games, coach, importer, enqueue_analysis, load_profile)
 
     @app.get("/")
     async def root():

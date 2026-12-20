@@ -256,3 +256,19 @@ def test_pgn_contains_clock_after_each_move(player):
     pgn = player.client.get(f"/api/games/{state['id']}/pgn").text
     assert '[TimeControl "600+5"]' in pgn
     assert "[%clk 0:09:53]" in pgn
+
+
+def test_calibrated_ladder_is_ordered_and_retired_levels_still_resolve(player):
+    from tomchess.engines import opponents
+
+    config = player.client.get("/api/config").json()
+    ids = [level["id"] for level in config["levels"]]
+    assert ids == ["maia-400", "maia-500", "maia-600", "maia-700", "maia-800", "maia-1000", "maia-1500", "maia-1800"]
+    assert config["defaultLevel"] == "maia-800"
+    ratings = [opponents.get_level(i)["provisionalRating"] for i in ids]
+    assert ratings == sorted(ratings) and opponents.get_level("maia-800")["provisionalRating"] == 600
+    assert opponents.get_level("maia-200")["id"] == "maia-400"
+    assert opponents.get_level("maia-1200")["id"] == "maia-1000"
+    assert opponents.get_level("stockfish-sparring") is None and opponents.get_level("nope") is None
+    game = player.new_game(levelId="maia-0")
+    assert game["opponent"]["id"] == "maia-400"

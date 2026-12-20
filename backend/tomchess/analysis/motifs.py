@@ -1,0 +1,79 @@
+"""Small, verifiable tactical facts computed by code (never by the language model)."""
+
+from __future__ import annotations
+
+import chess
+
+VALUES = {chess.PAWN: 1, chess.KNIGHT: 3, chess.BISHOP: 3, chess.ROOK: 5, chess.QUEEN: 9, chess.KING: 0}
+
+
+def material(board: chess.Board, color: chess.Color) -> int:
+    """Material of ``color`` in pawn units."""
+    return sum(VALUES[p.piece_type] for p in board.piece_map().values() if p.color == color)
+
+
+def balance(board: chess.Board, color: chess.Color) -> int:
+    return material(board, color) - material(board, not color)
+
+
+def settled_change(board: chess.Board, pv: list[str], color: chess.Color, plies: int = 4, extend: int = 4) -> int:
+    """Material change for ``color`` after about ``plies`` moves of a line, once the exchanges settle.
+
+    A running exchange is followed to its end (up to ``extend`` more plies), so ``…Sxf3 Dxf3`` counts as an
+    even trade, not as a lost knight. A line cut off right after a capture is read before that capture.
+    """
+    start = balance(board, color)
+    b = board.copy(stack=False)
+    seq: list[int] = []
+    captures: list[bool] = []
+    for uci in pv[:plies + extend]:
+        move = chess.Move.from_uci(uci)
+        if move not in b.legal_moves:
+            break
+        captures.append(b.is_capture(move))
+        b.push(move)
+        seq.append(balance(b, color))
+    if not seq:
+        return 0
+    idx = min(plies, len(seq)) - 1
+    while idx + 1 < len(seq) and captures[idx + 1]:
+        idx += 1
+    if captures[idx] and idx + 1 == len(seq) and idx > 0:
+        idx -= 1
+    return seq[idx] - start
+
+
+def hanging(board: chess.Board, color: chess.Color) -> list[chess.Square]:
+    """Pieces of ``color`` (not pawns or king) attacked and either undefended or attacked by a cheaper piece."""
+    out = []
+    for square, piece in board.piece_map().items():
+        if piece.color != color or piece.piece_type in (chess.PAWN, chess.KING):
+            continue
+        attackers = board.attackers(not color, square)
+        if not attackers:
+            continue
+        cheapest = min(VALUES[board.piece_type_at(a)] for a in attackers)
+        if not board.attackers(color, square) or cheapest < VALUES[piece.piece_type]:
+            out.append(square)
+    return out
+
+
+def forks(board: chess.Board, move: chess.Move) -> list[chess.Square]:
+    """Valuable enemy pieces the moved piece attacks after ``move`` when it attacks two or more."""
+    b = board.copy(stack=False)
+    mover = b.turn
+    piece = b.piece_at(move.from_square)
+    if piece is None:
+        return []
+    b.push(move)
+    own = VALUES[piece.piece_type] if piece.piece_type != chess.KING else 100
+    targets = []
+    for sq in b.attacks(move.to_square):
+        target = b.piece_at(sq)
+        if target is None or target.color == mover:
+            continue
+        if target.piece_type == chess.KING or (
+            VALUES[target.piece_type] >= 3 and (VALUES[target.piece_type] > own or not b.attackers(not mover, sq))
+        ):
+            targets.append(sq)
+    return targets if len(targets) >= 2 else []

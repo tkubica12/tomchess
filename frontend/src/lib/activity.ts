@@ -31,7 +31,7 @@ export function shouldBeat(now: number, visible: boolean, last = lastInteraction
  * lesson: one beat per minute, only while the page is visible and there was an interaction
  * in the last five minutes. Returns a stop function.
  */
-export function startHeartbeat(kind: "game" | "analysis" | "lesson", id: string, isActive: () => boolean): () => void {
+export function startHeartbeat(kind: "game" | "analysis" | "lesson" | "training", id: string, isActive: () => boolean): () => void {
   let stopped = false;
   const beat = async () => {
     if (stopped || !isActive()) return;

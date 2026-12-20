@@ -3,18 +3,28 @@ import { useRegisterSW } from "virtual:pwa-register/react";
 import { ApiError, api, isTransient, onUnauthorized, setCsrfToken } from "../api/client";
 import type { AppConfig, Me, Settings } from "../api/types";
 import { GameScreen } from "../game/GameScreen";
+import { ReviewScreen } from "../review/ReviewScreen";
 import { installActivityTracking } from "../lib/activity";
 import { linkProps, paths, useRoute, type Route } from "../lib/router";
 import { AboutScreen } from "../screens/AboutScreen";
 import { GamesScreen } from "../screens/GamesScreen";
 import { HomeScreen } from "../screens/HomeScreen";
 import { LoginScreen } from "../screens/LoginScreen";
+import { ProfileScreen } from "../screens/ProfileScreen";
 import { SettingsScreen } from "../screens/SettingsScreen";
 import { SetupScreen } from "../screens/SetupScreen";
 import { WakeCard } from "../screens/WakeCard";
 import { t } from "../i18n";
+import { DrillScreen } from "../training/DrillScreen";
+import { PuzzleScreen } from "../training/PuzzleScreen";
+import { RushScreen } from "../training/RushScreen";
+import { TrainingScreen } from "../training/TrainingScreen";
+import { XpToast } from "../training/XpToast";
 import { AppContext, type AppContextValue } from "./context";
 import { IconCog, Logo } from "./icons";
+
+/** Screens that own the whole viewport: board first, no tab rail. */
+const FULLSCREEN = new Set<Route["name"]>(["game", "review", "drill", "puzzle", "practice", "rush"]);
 
 type Boot = { phase: "loading" } | { phase: "login"; forbidden?: boolean } | { phase: "ready"; me: Me } | { phase: "failed" };
 
@@ -170,9 +180,10 @@ export function App() {
       {context && (
         <AppContext.Provider value={context}>
           <div className="shell">
-            {route.name !== "game" && <Rail route={route} />}
+            {!FULLSCREEN.has(route.name) && <Rail route={route} />}
             <Screen route={route} />
           </div>
+          <XpToast />
         </AppContext.Provider>
       )}
       {wake && <WakeCard startedAt={wake.startedAt} failed={wake.failed} onRetry={() => retryWake.current()} />}
@@ -217,6 +228,16 @@ function Rail({ route }: { route: Route }) {
             {t("nav.games")}
           </a>
         </li>
+        <li>
+          <a className="tab tab--train" aria-current={current(["training"])} {...linkProps(paths.training())}>
+            {t("nav.training")}
+          </a>
+        </li>
+        <li>
+          <a className="tab tab--profile" aria-current={current(["profile"])} {...linkProps(paths.profile())}>
+            {t("nav.profile")}
+          </a>
+        </li>
       </ul>
       <span className="rail__spacer" />
       <a className="tab tab--settings" aria-current={current(["settings", "about"])} aria-label={t("nav.settings")} {...linkProps(paths.settings())}>
@@ -236,6 +257,20 @@ function Screen({ route }: { route: Route }) {
       return <GamesScreen />;
     case "game":
       return <GameScreen key={route.id} gameId={route.id} />;
+    case "review":
+      return <ReviewScreen key={route.id} gameId={route.id} initialPly={route.ply} />;
+    case "profile":
+      return <ProfileScreen />;
+    case "training":
+      return <TrainingScreen />;
+    case "drill":
+      return <DrillScreen key={route.id} id={route.id} />;
+    case "puzzle":
+      return <PuzzleScreen key={`${route.id}:${route.mode}`} source={{ kind: "id", id: route.id, mode: route.mode }} />;
+    case "practice":
+      return <PuzzleScreen key={`free:${route.motif ?? ""}`} source={{ kind: "free", motif: route.motif }} />;
+    case "rush":
+      return <RushScreen key={route.minutes ?? 0} autostart={route.minutes} />;
     case "settings":
       return <SettingsScreen />;
     case "about":

@@ -1,0 +1,56 @@
+import { describe, expect, it } from "vitest";
+import { expectedPoints, formatAccuracy, formatEval, percent, wdlPercents } from "./evalFormat";
+
+const ev = (cp: number | null, mate: number | null, wdl: [number, number, number] = [333, 334, 333]) => ({ cp, mate, wdl });
+
+describe("formatEval", () => {
+  it("writes pawns with a Czech decimal comma and a real minus", () => {
+    expect(formatEval(ev(120, null))).toBe("+1,2");
+    expect(formatEval(ev(-34, null))).toBe("\u22120,3");
+    expect(formatEval(ev(1525, null))).toBe("+15,3");
+  });
+
+  it("drops the sign when the score rounds to zero", () => {
+    expect(formatEval(ev(4, null))).toBe("0,0");
+    expect(formatEval(ev(-4, null))).toBe("0,0");
+    expect(formatEval(ev(null, null))).toBe("0,0");
+  });
+
+  it("writes mates from White's view", () => {
+    expect(formatEval(ev(null, 3))).toBe("M3");
+    expect(formatEval(ev(null, -2))).toBe("\u2212M2");
+    expect(formatEval(ev(null, 0, [1000, 0, 0]))).toBe("1–0");
+    expect(formatEval(ev(null, 0, [0, 0, 1000]))).toBe("0–1");
+  });
+});
+
+describe("expectedPoints", () => {
+  it("follows the Lichess win curve from centipawns, not the steeper engine WDL", () => {
+    expect(expectedPoints(ev(0, null, [600, 300, 100]))).toBeCloseTo(0.5);
+    expect(expectedPoints(ev(100, null, [400, 590, 10]))).toBeCloseTo(0.591, 3);
+    expect(expectedPoints(ev(-5000, null, [0, 0, 1000]))).toBeCloseTo(0.0246, 3);
+  });
+
+  it("clamps mates to a decided result", () => {
+    expect(expectedPoints(ev(null, 4, [900, 100, 0]))).toBe(1);
+    expect(expectedPoints(ev(null, -1, [0, 0, 1000]))).toBe(0);
+    expect(expectedPoints(ev(null, 0, [0, 0, 1000]))).toBe(0);
+  });
+});
+
+describe("wdlPercents", () => {
+  it("always sums to one hundred", () => {
+    expect(wdlPercents([333, 334, 333])).toEqual([33, 34, 33]);
+    expect(wdlPercents([615, 296, 89])).toEqual([61, 30, 9]);
+    const p = wdlPercents([1, 1, 1]);
+    expect(p[0] + p[1] + p[2]).toBe(100);
+  });
+});
+
+describe("percent and accuracy", () => {
+  it("uses Czech typography", () => {
+    expect(percent(0.618)).toBe("62\u00a0%");
+    expect(formatAccuracy(87.44)).toBe("87,4");
+    expect(formatAccuracy(null)).toBe("–");
+  });
+});

@@ -184,10 +184,10 @@ TomChess je osobní šachová aplikace pro hru a výuku na webu a na Androidu. I
 |---|---|
 | Hodnocení | Výstup Stockfishe v setinách pěšce, vždy z pohledu bílého bez ohledu na otočení desky. Kladná hodnota zvýhodňuje bílého. |
 | WDL | Pravděpodobnosti výhry, remízy a prohry z [modelu WDL Stockfishe](https://github.com/official-stockfish/WDL_model). Popisují výsledky her enginů za podmínek kalibrace, ne šanci konkrétního člověka. |
-| Očekávaný bod | Z pohledu hráče na tahu `E = W + D / 2`: výhra má hodnotu 1, remíza 0,5 a prohra 0. |
+| Očekávaný bod | Z pohledu hráče na tahu, výhra má hodnotu 1, remíza 0,5 a prohra 0. Pro známky, přesnost, graf a „vyhlídky“ se počítá z hodnocení křivkou Lichess `E = 1 / (1 + exp(−0,00368208 · cp))` (cp omezené na ±1000, mat 1 nebo 0). WDL Stockfishe je kolem vyrovnané pozice příliš strmé: pokles z +0,95 na +0,24 by stál 0,20 bodu (hrubá chyba), na křivce Lichess 0,065 (nepřesnost). |
 | Ztráta tahu | `ΔE = E(nejlepší tah) − E(zahraný tah)` ze stejné pozice, pro stejného hráče a při stejném výpočetním rozpočtu. |
-| Klasifikace | Výchozí prahy: nepřesnost od 0,05, chyba od 0,10 a hrubá chyba od 0,15 bodu. Odpovídají [prahům Lichess](https://github.com/lichess-org/lila/blob/master/modules/tree/src/main/Advice.scala) 0,1, 0,2 a 0,3 na škále šancí −1 až 1. Lichess je počítá z hodnocení v pěšcích, TomChess z WDL, proto se prahy budou ladit. |
-| Přesnost tahu | Podle [vzorce Lichess](https://lichess.org/page/accuracy): `103,1668 · exp(−0,04354 · (W_před − W_po)) − 3,1669`, kde `W = 100 · E`. Čísla nejsou srovnatelná s chess.com ani Lichess. |
+| Klasifikace | Výchozí prahy: nepřesnost od 0,05, chyba od 0,10 a hrubá chyba od 0,15 bodu. Odpovídají [prahům Lichess](https://github.com/lichess-org/lila/blob/master/modules/tree/src/main/Advice.scala) 0,1, 0,2 a 0,3 na škále šancí −1 až 1. TomChess je stejně jako Lichess počítá z hodnocení v pěšcích. |
+| Přesnost tahu | Podle [vzorce Lichess](https://lichess.org/page/accuracy): `103,1668 · exp(−0,04354 · (W_před − W_po)) − 3,1669`, kde `W = 100 · E`. Čísla se blíží Lichess, se chess.com nejsou srovnatelná. |
 
 **Jak číst známky:** samotná ztráta bodu nerozliší všech deset kategorií. Nejlepší tah určí výpočet, výborný a dobrý se liší odchylkou od něj. Pro známky *skvělý* a *brilantní* musí být doložený zvláštní důvod, například jediná záchrana nebo korektní oběť. *Teorie* vyžaduje shodu se známou variantou zahájení a *promarněná šance* doloženou nevyužitou příležitost. Přesná pravidla a přednost překrývajících se kategorií ověříme na vzorových pozicích. Známky nepřiděluje jazykový model.
 

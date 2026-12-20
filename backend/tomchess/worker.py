@@ -12,11 +12,17 @@ import os
 import sys
 import time
 
+from .analysis.classify import summarise
 from .analysis.evaluate import ANALYSIS_VERSION, analysis_item_id, evaluate_positions
+from .coach.llm import LLM
+from .coach.service import Coach
 from .config import Settings
 from .engines.core import EngineManager
 from .games.service import game_item_id
+from .learning.stats import game_stat
 from .storage import Conflict, NotFound
+from .training import drills
+from .training.progress import ProgressStore
 
 log = logging.getLogger("tomchess.worker")
 
@@ -29,10 +35,11 @@ def _now_ms() -> int:
 
 
 class AnalysisWorker:
-    def __init__(self, repo, engines, settings, now=_now_ms):
+    def __init__(self, repo, engines, settings, coach: Coach | None = None, now=_now_ms):
         self.repo = repo
         self.engines = engines
         self.settings = settings
+        self.coach = coach
         self.now = now
 
     async def _set_game_analysis(self, user_id: str, game_id: str, analysis: dict) -> None:
@@ -71,11 +78,19 @@ class AnalysisWorker:
         await self._set_game_analysis(user_id, game_id, {"status": "running", "startedAt": started})
         if not await self.engines.ensure_ready(timeout=180):
             raise RuntimeError("engines not ready")
+        if game.get("mode") == "imported":
+            # The player's own chess.com rating picks the Maia level for "common human move" hints.
+            own = (game.get("external") or {}).get("rating") or 800
+            human_elo = int(min(1800, max(400, round(own / 100) * 100)))
+        else:
+            human_elo = int(game.get("opponent", {}).get("oppoElo", 800))
         positions = await evaluate_positions(
-            self.engines, game, depth=self.settings.analysis_depth, max_time_s=self.settings.analysis_max_time_s)
+            self.engines, game, depth=self.settings.analysis_depth, max_time_s=self.settings.analysis_max_time_s,
+            human_elo=human_elo)
         completed = self.now()
         details = self.engines.status.details
-        await self.repo.upsert({
+        coach_ready = self.coach is not None and self.coach.enabled
+        analysis = {
             "id": analysis_item_id(game_id),
             "type": "analysis",
             "userId": user_id,
@@ -83,14 +98,28 @@ class AnalysisWorker:
             "gameRevision": game["revision"],
             "version": ANALYSIS_VERSION,
             "status": "done",
-            "engine": {"stockfish": details.get("stockfish", ""), "depth": self.settings.analysis_depth},
+            "engine": {"stockfish": details.get("stockfish", ""), "depth": self.settings.analysis_depth,
+                       "maia": details.get("maia", ""), "humanElo": human_elo},
             "positions": positions,
+            **summarise(positions, game["humanColor"]),
+            "coach": {"status": "pending" if coach_ready else "disabled"},
             "createdAt": started,
             "completedAt": completed,
-        })
+        }
+        await self.repo.upsert(analysis)
+        await self.repo.upsert(game_stat(game, analysis))
+        try:
+            await drills.create_for_game(self.repo, game, analysis, completed)
+            await drills.mark_games(ProgressStore(self.repo, self.now), user_id, [game_id])
+        except Exception:  # noqa: BLE001 - drills are backfilled later; never fail the analysis
+            log.exception("drill cards failed")
         await self._set_game_analysis(user_id, game_id, {
             "status": "done", "version": ANALYSIS_VERSION, "completedAt": completed})
         log.info("analysed game with %d plies in %.1f s", len(positions) - 1, (completed - started) / 1000)
+        if coach_ready:
+            analysis["coach"] = await self.coach.review(game, analysis)
+            await self.repo.upsert(analysis)
+            log.info("coach review %s in %.1f s", analysis["coach"]["status"], (self.now() - completed) / 1000)
         return "done"
 
     async def give_up(self, body: dict) -> None:
@@ -119,7 +148,8 @@ async def run_until_empty(settings: Settings) -> int:
     queue = platform.queue()
     threads = settings.analysis_threads or max(1, os.cpu_count() or 1)
     engines = EngineManager(settings, stockfish_threads=threads, stockfish_hash_mb=settings.analysis_hash_mb)
-    worker = AnalysisWorker(repo, engines, settings)
+    llm = LLM(settings, credential=platform.credential()) if settings.llm_enabled else None
+    worker = AnalysisWorker(repo, engines, settings, coach=Coach(repo, llm, engines, settings))
     deadline = time.monotonic() + settings.worker_max_runtime_s
     processed = failed = 0
     try:
@@ -141,6 +171,9 @@ async def run_until_empty(settings: Settings) -> int:
                     await queue.delete(message)
     finally:
         await engines.close()
+        if llm is not None:
+            llm._credential = None  # owned by the platform
+            await llm.close()
         await queue.close()
         await repo.close()
         await platform.close()

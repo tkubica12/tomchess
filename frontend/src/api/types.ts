@@ -30,7 +30,8 @@ export interface MoveRecord {
 }
 
 export interface AnalysisStatus {
-  status: "queued" | "running" | "done" | "error" | "skipped";
+  /** ``none``: an imported game that was not queued yet (POST /api/games/{id}/analyse). */
+  status: "queued" | "running" | "done" | "error" | "skipped" | "none";
   requestedAt?: number;
   completedAt?: number;
 }
@@ -39,7 +40,8 @@ export interface GameState {
   id: string;
   revision: number;
   status: "active" | "finished" | "aborted";
-  mode: "rated" | "training";
+  /** ``imported``: a finished game imported from chess.com (never active, never rated by TomChess). */
+  mode: "rated" | "training" | "imported";
   humanColor: Color;
   opponent: Level;
   timeControl: { initialMs: number; incrementMs: number; label: string } | null;
@@ -58,7 +60,7 @@ export interface GameState {
   coachComments: boolean;
   createdAt: number;
   endedAt: number | null;
-  source: Record<string, unknown> | null;
+  source: GameSource | null;
   analysis: AnalysisStatus | null;
 }
 
@@ -74,7 +76,13 @@ export interface GameSummary {
   createdAt: number;
   endedAt: number | null;
   analysis: AnalysisStatus | null;
+  /** ``{kind: "continue", gameId, ply, moves}`` or ``{kind: "chesscom", url}`` for imported games. */
+  source: GameSource | null;
 }
+
+export type GameSource =
+  | { kind: "continue"; gameId: string; ply: number; moves: string[] }
+  | { kind: "chesscom"; url: string };
 
 export interface Settings {
   lastSetup: SetupChoice | null;
@@ -84,7 +92,7 @@ export interface Settings {
 }
 
 export interface SetupChoice {
-  mode: GameState["mode"];
+  mode: "rated" | "training";
   color: Color | "random";
   levelId: string;
   timeControl: string;
@@ -104,9 +112,432 @@ export interface AppConfig {
   defaultTimeControl: string;
 }
 
+// ------------------------------------------------------------------ review
+
+/** Engine evaluation, always from White's point of view; wdl in permille (win, draw, loss). */
+export interface Eval {
+  cp: number | null;
+  mate: number | null;
+  wdl: [number, number, number];
+}
+
+export interface EngineLine extends Eval {
+  uci: string;
+  san: string;
+  pv: string[];
+  pvSan: string[];
+  depth?: number;
+}
+
+export type MoveClass =
+  | "brilliant"
+  | "great"
+  | "best"
+  | "excellent"
+  | "good"
+  | "book"
+  | "inaccuracy"
+  | "mistake"
+  | "blunder"
+  | "miss";
+
+export interface AnalysedPosition {
+  /** 0 = start position; position ``ply`` is the one before move ``ply``. */
+  ply: number;
+  fen: string;
+  turn: Color;
+  eval: Eval;
+  lines: EngineLine[];
+  played?: { uci: string; san: string; by: "human" | "bot" };
+  /** Most likely human moves at the player's level (Maia-3), only where the player is to move. */
+  human?: { uci: string; san: string; p: number }[];
+}
+
+/** A verified continuation the UI can step through: ``moves`` start at ``fen``. */
+export interface Variant {
+  id: string;
+  label: string;
+  fen: string;
+  moves: string[];
+  san: string[];
+}
+
+export interface MoveAssessment {
+  ply: number;
+  by: "human" | "bot";
+  color: Color;
+  uci: string;
+  san: string;
+  cls: MoveClass;
+  /** Only one legal move. */
+  forced: boolean;
+  /** The mover had a forced mate in N and did not keep it. */
+  missedMate: number | null;
+  /** Expected points lost by the move (0–1, mover's view). */
+  loss: number;
+  /** Lichess-style move accuracy 0–100. */
+  accuracy: number;
+  /** Expected points for the mover before and after the move (0–1). */
+  epBefore: number;
+  epAfter: number;
+  /** Engine best move when it differs from the played one. */
+  best: { uci: string; san: string } | null;
+  /** Machine reason code, translated by the UI (e.g. "only_move", "sacrifice", "hanging_piece"). */
+  reasons: string[];
+  /** "My game": the moves actually played from here (up to 8 plies). */
+  mine: Variant;
+  /** "Better line": engine best continuation from the same position, when the move was not best. */
+  better: Variant | null;
+  /** "Common human move": Maia's most likely move at the player's level and its continuation. */
+  human: Variant | null;
+  /** Opponent's best answer to the played move (why it fails), for inaccuracies and worse. */
+  refutation: Variant | null;
+}
+
+export interface KeyMoment {
+  ply: number;
+  kind: "good" | "missed" | "practice";
+  cls: MoveClass;
+}
+
+export interface CoachText {
+  text: string;
+  variants: Variant[];
+  tier?: "main" | "deep" | "fast";
+}
+
+export interface CoachReview {
+  status: "pending" | "done" | "error" | "disabled";
+  summary?: CoachText;
+  moments?: Record<string, CoachText>;
+}
+
+export interface Analysis {
+  version: number;
+  gameRevision: number;
+  engine: { stockfish: string; depth: number };
+  positions: AnalysedPosition[];
+  /** moves[i] assesses the move played from positions[i]. */
+  moves: MoveAssessment[];
+  accuracy: { white: number | null; black: number | null };
+  counts: Record<Color, Partial<Record<MoveClass, number>>>;
+  keyMoments: KeyMoment[];
+  opening: { eco: string; name: string; ply: number } | null;
+  coach: CoachReview;
+}
+
+export interface AnalysisResponse {
+  status: AnalysisStatus["status"] | null;
+  game: GameState;
+  analysis: Analysis | null;
+  /** XP for opening the finished review; only the first time (GAM-1). */
+  xp?: XpGain | null;
+}
+
+export interface EvaluateResult {
+  fen: string;
+  turn: Color;
+  eval: Eval;
+  lines: EngineLine[];
+  /** Set when the position is already decided (checkmate, stalemate…). */
+  gameOver: string | null;
+}
+
+export interface TryResult {
+  accepted: boolean;
+  cls: MoveClass;
+  loss: number;
+  san: string;
+  best: { uci: string; san: string };
+  /** Engine continuation after the tried move. */
+  line: Variant;
+  /** XP for fixing one's own mistake on your own; only the first time (GAM-1). */
+  xp?: XpGain | null;
+}
+
+export interface CoachAnswer {
+  question: string;
+  ply: number;
+  moves: string[];
+  /** The move the question was about, when one was recognised. */
+  checked: { san: string; uci: string; legal: true } | { text: string; legal: false } | null;
+  answer: CoachText;
+}
+
 export interface ReadyStatus {
   ready: boolean;
   state: "idle" | "loading" | "ready" | "error";
   elapsedS?: number;
   error?: string;
 }
+
+// ---------------------------------------------------------- profile (stage 3)
+
+/** chess.com style tempo buckets: estimated duration = initial + 40 × increment. */
+export type TimeClass = "bullet" | "blitz" | "rapid" | "classical" | "daily" | "untimed";
+
+/** A share of mistakes among real opportunities; ``enough`` is false for a small sample ("zatím málo příkladů"). */
+export interface Rate {
+  count: number;
+  of: number;
+  rate: number | null;
+  enough: boolean;
+}
+
+export interface RatingPoint {
+  at: number;
+  rating: number;
+  rd: number;
+  gameId: string;
+  result: "win" | "draw" | "loss";
+}
+
+/** TomChess Glicko-2 rating from rated games against the calibrated ladder (not FIDE, not chess.com). */
+export interface RatingState {
+  timeClass: TimeClass;
+  rating: number;
+  rd: number;
+  provisional: boolean;
+  games: number;
+  history: RatingPoint[];
+}
+
+export type MotifCode =
+  | "hanging_piece"
+  | "allowed_fork"
+  | "allowed_mate"
+  | "lost_material"
+  | "missed_mate"
+  | "missed_material"
+  | "missed_fork";
+
+export interface MotifStat {
+  code: MotifCode;
+  /** allowed: mistakes per own move; missed: misses per real chance (best move had that motif). */
+  kind: "allowed" | "missed";
+  rate: Rate;
+  /** Positions before the mistake, newest first (max 5): open /partie/{gameId}/rozbor?tah={ply}. */
+  examples: { gameId: string; ply: number; san: string | null }[];
+}
+
+export interface ProfileResponse {
+  ratings: RatingState[];
+  external: { source: "chesscom"; username: string; ratings: Partial<Record<TimeClass, number>>; at: number } | null;
+  sample: { games: number; analysed: number; tomchess: number; imported: number; since: number | null };
+  accuracy: {
+    recent: number | null;
+    previous: number | null;
+    trend: { at: number; value: number; gameId: string; source: "tomchess" | "chesscom" }[];
+  };
+  phases: { phase: "opening" | "middlegame" | "endgame"; mistakes: Rate; avgLoss: number | null }[];
+  motifs: MotifStat[];
+  timeTrouble: { inTrouble: Rate; normal: Rate } | null;
+  openings: { name: string; eco: string; color: Color; games: number; score: number; accuracy: number | null }[];
+  /** Mistakes (mistake/blunder/miss) by motif in the last 30 days vs the 30 days before. */
+  topMistakes: { code: MotifCode; recent: number; previous: number }[];
+}
+
+// ----------------------------------------------------------- import (stage 3)
+
+export interface ImportPreview {
+  source: "chesscom";
+  username: string;
+  months: number;
+  total: number;
+  newCount: number;
+  firstAt: number | null;
+  lastAt: number | null;
+  /** New standard games per time class. */
+  timeClasses: Partial<Record<TimeClass, number>>;
+  skipped: { variant: number; other: number };
+}
+
+export interface ImportStatus {
+  source: "chesscom";
+  username: string;
+  lastImportAt: number;
+  games: number;
+  queued: number;
+}
+
+export interface ImportResult {
+  imported: number;
+  duplicates: number;
+  queued: number;
+  status: ImportStatus;
+}
+
+// ------------------------------------------------------ live comments (stage 3)
+
+/** Short coach comment on the human move ``ply`` of an active training game. */
+export interface LiveComment {
+  ply: number;
+  uci: string;
+  san: string;
+  cls: MoveClass | null;
+  text: string;
+  tier: "fast" | "main";
+}
+
+// --------------------------------------------------- training (stage 3b)
+
+/** XP awarded for one event; repeated events never award again (GAM-6). */
+export interface XpGain {
+  amount: number;
+  /** "game" | "review" | "fix" | "drill" | "puzzle" | "daily" | "dailyPuzzle" | "rush" */
+  reason: string;
+  total: number;
+  level: number;
+  levelUp: boolean;
+  /** Badge codes earned by this event. */
+  badges: string[];
+}
+
+export type BadgeCode =
+  | "first_review"
+  | "first_puzzle"
+  | "first_mate"
+  | "drills_10"
+  | "puzzles_50"
+  | "streak_7"
+  | "daily_10"
+  | "rush_10";
+
+export interface Progress {
+  xp: number;
+  level: number;
+  /** XP needed for the current level and for the next one (for the bar). */
+  levelXp: number;
+  nextLevelXp: number;
+  /** Days with completed daily training; a missed day resets ``current`` but never other progress. */
+  streak: { current: number; best: number; today: boolean };
+  badges: { code: BadgeCode; at: number }[];
+}
+
+/** Puzzle rating (separate from the game rating, PROF-3). */
+export interface PuzzleRating {
+  rating: number;
+  rd: number;
+  provisional: boolean;
+  games: number;
+  history: { at: number; rating: number }[];
+}
+
+/** A position before one of the player's own mistakes, repeated at 1, 3, 7 and 14 days (VYU-1). */
+export interface DrillCard {
+  id: string;
+  gameId: string;
+  ply: number;
+  /** Position to solve; the player has ``color``. */
+  fen: string;
+  color: Color;
+  /** What the player played in the game (the mistake). */
+  played: { uci: string; san: string };
+  cls: MoveClass;
+  motifs: MotifCode[];
+  /** 0–3 = interval step (1, 3, 7, 14 days); ``mastered`` after the last step. */
+  step: number;
+  status: "learning" | "mastered";
+  due: number;
+  source: "tomchess" | "chesscom";
+  gameAt: number;
+}
+
+export interface DrillResult {
+  success: boolean;
+  cls: MoveClass;
+  loss: number;
+  san: string;
+  best: { uci: string; san: string };
+  /** Engine continuation after the tried move. */
+  line: Variant;
+  /** Engine best continuation from the drill position (shown after a miss). */
+  bestLine: Variant;
+  card: DrillCard;
+  /** False when the card was not due yet: practice only, the schedule and XP stay unchanged. */
+  counted: boolean;
+  xp: XpGain | null;
+}
+
+/** A Lichess puzzle (CC0). The client first plays ``setup`` (the opponent's move), then the player solves. */
+export interface PuzzleView {
+  id: string;
+  fen: string;
+  setup: string;
+  color: Color;
+  /** Player moves in the solution. */
+  plies: number;
+  mode: "training" | "daily" | "rush";
+  /** The weakness this puzzle trains, when chosen for one (label "Trénuješ: …"). */
+  motif: MotifCode | null;
+  /** Hidden until the puzzle ends (no hints). */
+  rating: number | null;
+  themes: string[] | null;
+  rushId?: string;
+}
+
+export interface PuzzleOutcome {
+  solved: boolean;
+  /** Only the first attempt at a puzzle changes the rating and earns XP. */
+  firstAttempt: boolean;
+  ratingChange: number | null;
+  puzzleRating: PuzzleRating | null;
+  xp: XpGain | null;
+  rating: number;
+  themes: string[];
+}
+
+export interface PuzzleMoveResult {
+  correct: boolean;
+  done: boolean;
+  /** Opponent reply to animate after a correct, unfinished move. */
+  reply: string | null;
+  /** On a miss: the correct line from the position before the wrong move (UCI). */
+  solution: string[] | null;
+  outcome: PuzzleOutcome | null;
+  rush?: RushState;
+  /** Rush only: the next puzzle when this one ended and the rush goes on. */
+  next?: PuzzleView | null;
+}
+
+export interface RushState {
+  id: string;
+  minutes: 3 | 5;
+  endsAt: number;
+  serverNow: number;
+  score: number;
+  /** Three misses end the rush. */
+  strikes: number;
+  finished: boolean;
+  best: number | null;
+  xp: XpGain | null;
+}
+
+export interface MotifTraining {
+  code: MotifCode;
+  /** First-try success on puzzles never seen before with this motif (VYU-6: proof of learning). */
+  recent: Rate;
+  previous: Rate;
+}
+
+export interface TrainingState {
+  day: string;
+  daily: {
+    /** First repetition, then a new motif (VYU-6). */
+    drills: string[];
+    puzzles: string[];
+    motif: MotifCode | null;
+    /** Finished items: drill ids and puzzle ids. */
+    done: string[];
+    complete: boolean;
+    dailyPuzzle: string | null;
+    dailyPuzzleDone: boolean;
+  };
+  dueDrills: DrillCard[];
+  drillCounts: { due: number; learning: number; mastered: number };
+  puzzleRating: PuzzleRating | null;
+  progress: Progress;
+  motifs: MotifTraining[];
+  rush: { best3: number | null; best5: number | null };
+}
+

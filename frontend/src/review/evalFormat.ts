@@ -1,0 +1,62 @@
+import type { Eval } from "../api/types";
+
+const MINUS = "\u2212";
+const NBSP = "\u00a0";
+
+/** Czech decimal comma with a fixed number of decimals. */
+export function decimal(value: number, digits = 1): string {
+  return value.toFixed(digits).replace(".", ",");
+}
+
+const WIN_K = 0.00368208;
+
+/**
+ * White's expected points (0–1) on the Lichess win% curve from centipawns, the same scale the server grades
+ * moves with. Mates count as 0 or 1; a finished game uses its result.
+ */
+export function expectedPoints(ev: Eval): number {
+  if (ev.mate !== null) {
+    if (ev.mate !== 0) return ev.mate > 0 ? 1 : 0;
+    const [w, d] = ev.wdl;
+    return Math.min(1, Math.max(0, (w + d / 2) / 1000));
+  }
+  const cp = Math.max(-1000, Math.min(1000, ev.cp ?? 0));
+  return 1 / (1 + Math.exp(-WIN_K * cp));
+}
+
+/** Engine score from White's view: "+1,2", "−0,3", "0,0", "M3", "−M2"; a finished mate shows the result. */
+export function formatEval(ev: Eval): string {
+  if (ev.mate !== null) {
+    if (ev.mate === 0) return ev.wdl[0] >= ev.wdl[2] ? "1–0" : "0–1";
+    return ev.mate > 0 ? `M${ev.mate}` : `${MINUS}M${-ev.mate}`;
+  }
+  const cp = ev.cp ?? 0;
+  const text = decimal(Math.abs(cp) / 100);
+  if (text === "0,0") return text;
+  return `${cp > 0 ? "+" : MINUS}${text}`;
+}
+
+/** Whole percentages that always add up to 100 (largest remainder). */
+export function wdlPercents(wdl: [number, number, number]): [number, number, number] {
+  const total = wdl[0] + wdl[1] + wdl[2] || 1;
+  const raw = wdl.map((x) => (x * 100) / total);
+  const floors = raw.map(Math.floor);
+  let rest = 100 - floors.reduce((a, b) => a + b, 0);
+  const order = raw.map((x, i) => [x - floors[i], i] as const).sort((a, b) => b[0] - a[0]);
+  for (const [, i] of order) {
+    if (rest <= 0) break;
+    floors[i] += 1;
+    rest -= 1;
+  }
+  return floors as [number, number, number];
+}
+
+/** "62 %" (Czech typography: non-breaking space before the percent sign). */
+export function percent(share: number): string {
+  return `${Math.round(Math.min(1, Math.max(0, share)) * 100)}${NBSP}%`;
+}
+
+/** Move accuracy 0–100 with one decimal: "87,4". */
+export function formatAccuracy(value: number | null | undefined): string {
+  return value === null || value === undefined ? "–" : decimal(value);
+}
