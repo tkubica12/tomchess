@@ -198,7 +198,8 @@ export function ReviewScreen({ gameId, initialPly }: { gameId: string; initialPl
 
   // ---- navigation -------------------------------------------------------------------------
   const revealStage = useCallback(() => {
-    const stage = stageRef.current;
+    // On phones the stage dissolves into one column, so the board itself is the scroll target.
+    const stage = stageRef.current?.querySelector<HTMLElement>(".review__boardwrap") ?? stageRef.current;
     if (!stage || !window.matchMedia("(max-width: 899.98px)").matches) return;
     const box = stage.getBoundingClientRect();
     if (box.top < -box.height / 3 || box.top > window.innerHeight * 0.5) {
@@ -615,6 +616,9 @@ export function ReviewScreen({ gameId, initialPly }: { gameId: string; initialPl
     );
   })();
 
+  // One way back to the game: the focus card offers it in analysis, practice and branch lines.
+  const toolsBack = mode.kind === "variant" && !branchTone;
+
   const statusCard = (() => {
     if (analysis) return null;
     if (working) {
@@ -744,7 +748,7 @@ export function ReviewScreen({ gameId, initialPly }: { gameId: string; initialPl
             />
           )}
 
-          {(analysis || mode.kind !== "game") && (
+          {(analysis || toolsBack) && (
             <div className="review__tools">
               {analysis && mode.kind !== "analysis" && (
                 <button type="button" className="btn btn--quiet" onClick={enterAnalysis}>
@@ -752,7 +756,7 @@ export function ReviewScreen({ gameId, initialPly }: { gameId: string; initialPl
                   {t("review.analyse")}
                 </button>
               )}
-              {mode.kind !== "game" && (
+              {toolsBack && (
                 <button type="button" className="btn btn--quiet" onClick={backToGame}>
                   <IconX />
                   {t("review.backToGame")}

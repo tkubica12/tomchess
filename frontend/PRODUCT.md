@@ -64,8 +64,10 @@ byl chyba, a jeho slabiny se v čase zmenšují.
 
 ## Evidence on Hand
 
-- Žádné logo, fotografie ani reference zatím neexistují; nevymýšlet hodnocení, uživatele ani
-  statistiky.
+- Logo: kartotéční karta se žlutou záložkou a červenou linkou hlavičky, na ní jezdec vlastní
+  kresby, na grafitové dlaždici #111418. Jediný zdroj je `public/favicon.svg` (PWA ikony z něj
+  generuje `npm run icons`); komponenta `Logo` je jeho dvojče v pevných barvách.
+- Fotografie ani reference zatím neexistují; nevymýšlet hodnocení, uživatele ani statistiky.
 - Figury: volně licencovaná sada cburnett (GPL-2.0+) dodávaná s chessground *(odvozeno)*.
 
 ## Product Principles

@@ -89,7 +89,7 @@ export function HomeScreen() {
         <div className="home__pull">
           {active ? (
             <a className="card pull pull--live" {...linkProps(paths.game(active.id))}>
-              <span className="card__tab">{t(`game.mode.${active.mode}`)}</span>
+              <span className="card__tab">{t("home.liveTab")}</span>
               <span className="pull__board">
                 <Board
                   mini
@@ -101,13 +101,15 @@ export function HomeScreen() {
                 />
               </span>
               <span className="pull__text">
-                <span className="pull__title">{t("home.continue")}</span>
+                <span className="pull__title">{active.opponent.label}</span>
                 <span className="pull__meta">
-                  {active.opponent.label} · {active.timeControl ? active.timeControl.label : t("game.untimed")}
+                  {active.mode === "rated" && active.timeControl ? `${t("game.mode.rated")} · ${active.timeControl.label}` : t("home.training")}
                 </span>
                 <span className={`pull__turn${active.turn === active.humanColor ? " pull__turn--you" : ""}`}>
                   {active.turn === active.humanColor ? t("home.yourMove") : t("home.botMove")}
                 </span>
+                {/* The page's one loud action; the whole card is the link, so this only looks like a button. */}
+                <span className="btn btn--primary pull__continue">{t("home.continue")}</span>
               </span>
             </a>
           ) : (

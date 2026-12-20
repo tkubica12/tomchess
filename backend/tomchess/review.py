@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 from .analysis.classify import BAD
 from .analysis.grade import grade_move
 from .analysis.evaluate import ANALYSIS_VERSION, analysis_item_id, line_dict
+from .analysis.opening_names import localized
 from .analysis.recovery import requeue_if_lost
 from .auth import SessionUser, require_user
 from .coach.notation import UCI_TOKEN
@@ -122,6 +123,8 @@ def register_review(app: FastAPI, repo, engines, games: GameService, coach: Coac
                 doc = await requeue_if_stale(user.user_id, doc)
                 doc = await requeue_if_lost(games, enqueue, user.user_id, doc)
         body = None if analysis is None else {k: v for k, v in analysis.items() if k not in INTERNAL_FIELDS}
+        if body is not None:
+            body["opening"] = localized(body.get("opening"))
         xp = None
         if analysis is not None and progress is not None:
             xp = await progress.award(user.user_id, f"review:{game_id}", "review", counters={"reviews": 1})

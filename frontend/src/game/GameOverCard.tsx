@@ -25,9 +25,9 @@ export function GameOverCard({ state, onRematch }: GameOverCardProps) {
         <span id="result-title" className={`stamp stamp--big ${STAMP_CLASS[outcome]}`}>
           {t(OUTCOME_KEY[outcome])}
         </span>
+        <p className="result__reason">{reasonText(state.result?.reason)}</p>
       </div>
       <div className="result__body">
-        <p className="result__reason">{reasonText(state.result?.reason)}</p>
         {analysisQueued && (
           <a className="result__analysis result__analysis--link" {...linkProps(paths.review(state.id))}>
             <span className="dots" aria-hidden="true">

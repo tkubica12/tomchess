@@ -289,15 +289,15 @@ function DrillsCard({ data }: { data: TrainingState }) {
         </h2>
       </div>
       <dl className="tr-counts">
-        <div className={drillCounts.due > 0 ? "is-due" : undefined}>
+        <div className={drillCounts.due > 0 ? "is-due" : "is-zero"}>
           <dt>{t("training.drills.due")}</dt>
           <dd>{drillCounts.due}</dd>
         </div>
-        <div>
+        <div className={drillCounts.learning > 0 ? undefined : "is-zero"}>
           <dt>{t("training.drills.learning")}</dt>
           <dd>{drillCounts.learning}</dd>
         </div>
-        <div>
+        <div className={drillCounts.mastered > 0 ? undefined : "is-zero"}>
           <dt>{t("training.drills.mastered")}</dt>
           <dd>{drillCounts.mastered}</dd>
         </div>

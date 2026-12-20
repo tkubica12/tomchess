@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field
 
 from ..analysis.evaluate import line_dict
 from ..analysis.grade import grade_move
+from ..analysis.opening_names import localized
 from ..auth import SessionUser, require_user
 from ..coach.notation import UCI_TOKEN
 from ..engines import opponents
@@ -94,7 +95,7 @@ def detail(lesson: Lesson, doc: dict) -> dict:
             "side": lesson.side,
             "roots": lesson.roots,
             "nodes": [{"id": n.id, "parent": n.parent, "san": n.san, "uci": n.uci, "fen": n.fen,
-                       "purpose": n.purpose, "mover": n.mover, "opening": n.opening, "children": n.children}
+                       "purpose": n.purpose, "mover": n.mover, "opening": localized(n.opening), "children": n.children}
                       for n in lesson.nodes.values()],
             "lines": [{"id": ln.id, "title": ln.title, "nodes": ln.nodes, "clean": clean.get(ln.id, 0)}
                       for ln in lesson.lines],

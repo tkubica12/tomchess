@@ -33,7 +33,7 @@ export function GamesScreen() {
       ) : games.length === 0 ? (
         <p className="empty">{t("games.empty")}</p>
       ) : (
-        <ul className="rows">
+        <ul className="rows rows--sheet">
           {games.map((game) => (
             <GameRow key={game.id} game={game} />
           ))}

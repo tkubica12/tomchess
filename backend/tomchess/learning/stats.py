@@ -11,6 +11,7 @@ import chess
 
 from ..analysis.classify import INACCURACY, phase_of
 from ..analysis.evaluate import analysis_item_id
+from ..analysis.opening_names import localize
 from . import rating as ratings
 
 STATS_VERSION = 2
@@ -157,7 +158,7 @@ def aggregate(stats: list[dict], finished_games: int, now: int) -> dict:
     openings = []
     for (name, color), rows in groups.items():
         score = sum({"win": 1.0, "draw": 0.5}.get(r["result"], 0.0) for r in rows) / len(rows)
-        openings.append({"name": name, "eco": rows[-1]["opening"].get("eco", ""), "color": color, "games": len(rows),
+        openings.append({"name": localize(name), "eco": rows[-1]["opening"].get("eco", ""), "color": color, "games": len(rows),
                          "score": round(score, 3), "accuracy": _mean([r["accuracy"] for r in rows
                                                                       if r.get("accuracy") is not None])})
     openings.sort(key=lambda o: (-o["games"], o["name"]))

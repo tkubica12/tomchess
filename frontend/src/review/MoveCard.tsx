@@ -52,7 +52,11 @@ export function MoveCard(props: MoveCardProps) {
     );
   }
 
-  const reasons = (a?.reasons ?? []).map(reasonKey).filter((k): k is NonNullable<typeof k> => k !== null);
+  // The stamp already says "best"; a chip or a line repeating it is noise.
+  const topGrade = a ? a.cls === "best" || a.cls === "great" || a.cls === "brilliant" : false;
+  const reasons = (a?.reasons ?? [])
+    .map(reasonKey)
+    .filter((k): k is NonNullable<typeof k> => k !== null && !(topGrade && k === "why.best_move"));
   const coachOn = analysis && analysis.coach.status !== "disabled";
   const moment: CoachText | undefined = analysis?.coach.moments?.[String(index)];
   const short = moment ?? props.coach?.short;
@@ -70,6 +74,33 @@ export function MoveCard(props: MoveCardProps) {
         </h2>
         {a && <span className={`stamp rv-stamp rv-stamp--${a.cls}`}>{capitalize(t(classLabelKey(a.cls)))}</span>}
       </div>
+
+      {coachOn && (short || more || loading || props.coach?.error) && (
+        <div className="rv-move__coach">
+          {(short || more) && <h3 className="rv-coach__title">{t("review.coach")}</h3>}
+          {short && (
+            <div className="rv-said">
+              <CoachProse text={short} onShow={props.onShowCoachLine} activeId={props.activeVariantId} />
+            </div>
+          )}
+          {more && (
+            <div className="rv-said rv-said--more">
+              <CoachProse text={more} onShow={props.onShowCoachLine} activeId={props.activeVariantId} />
+            </div>
+          )}
+          {loading && (
+            <p className="rv-wait" role="status">
+              <Dots />
+              {t("coach.thinking")}
+            </p>
+          )}
+          {props.coach?.error && !loading && (
+            <p className="rv-move__error" role="alert">
+              {props.coach.error}
+            </p>
+          )}
+        </div>
+      )}
 
       {a && (
         <div className="rv-move__facts">
@@ -103,7 +134,7 @@ export function MoveCard(props: MoveCardProps) {
                 <span className="san san--chip san--best">{figurine(a.best.san)}</span>
               )}
             </p>
-          ) : a.cls === "best" || a.cls === "great" || a.cls === "brilliant" ? (
+          ) : a.cls === "great" || a.cls === "brilliant" ? (
             <p className="rv-move__best">{t("review.wasBest")}</p>
           ) : null}
           {mine &&
@@ -152,33 +183,6 @@ export function MoveCard(props: MoveCardProps) {
                 </button>
               </div>
             </div>
-          )}
-        </div>
-      )}
-
-      {coachOn && (short || more || loading || props.coach?.error) && (
-        <div className="rv-move__coach">
-          {(short || more) && <h3 className="rv-coach__title">{t("review.coach")}</h3>}
-          {short && (
-            <div className="rv-said">
-              <CoachProse text={short} onShow={props.onShowCoachLine} activeId={props.activeVariantId} />
-            </div>
-          )}
-          {more && (
-            <div className="rv-said rv-said--more">
-              <CoachProse text={more} onShow={props.onShowCoachLine} activeId={props.activeVariantId} />
-            </div>
-          )}
-          {loading && (
-            <p className="rv-wait" role="status">
-              <Dots />
-              {t("coach.thinking")}
-            </p>
-          )}
-          {props.coach?.error && !loading && (
-            <p className="rv-move__error" role="alert">
-              {props.coach.error}
-            </p>
           )}
         </div>
       )}

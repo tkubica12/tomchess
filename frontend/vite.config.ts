@@ -80,8 +80,8 @@ export default defineConfig(({ mode }) => {
           scope: "/",
           display: "standalone",
           orientation: "any",
-          background_color: "#14171b",
-          theme_color: "#14171b",
+          background_color: "#111418",
+          theme_color: "#111418",
           categories: ["games", "education"],
           icons: [
             { src: "pwa-64x64.png", sizes: "64x64", type: "image/png" },

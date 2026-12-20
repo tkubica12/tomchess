@@ -97,13 +97,15 @@ interface FrameProps {
   board: ReactNode;
   /** Intro, stepper or mode switch: stays above whatever the step shows. */
   head?: ReactNode;
+  /** The step's sentence repeated under the board on a phone. */
+  caption?: ReactNode;
   children: ReactNode;
   busy?: boolean;
   className?: string;
 }
 
 /** The solve frame with the lesson's card beside the board. */
-export function LessonFrame({ lesson, board, head, children, busy, className = "" }: FrameProps) {
+export function LessonFrame({ lesson, board, head, caption, children, busy, className = "" }: FrameProps) {
   return (
     <SolveFrame
       className={`solve--lesson ${className}`}
@@ -113,6 +115,7 @@ export function LessonFrame({ lesson, board, head, children, busy, className = "
       backLabel={t("lesson.back")}
       busy={busy}
       board={board}
+      caption={caption}
       side={
         <section className="card rv-card solve__card ls-card" aria-labelledby="lesson-title">
           <span className="card__tab" style={tabStyle("train")}>

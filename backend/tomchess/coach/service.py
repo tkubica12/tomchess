@@ -17,6 +17,7 @@ import chess
 from ..analysis.classify import BAD, BEST_EPS, BLUNDER, EXCELLENT, INACCURACY, MISTAKE, ep, other, variant
 from ..analysis import motifs
 from ..analysis.evaluate import ANALYSIS_VERSION, line_dict
+from ..analysis.opening_names import localize
 from ..games.rules import build_board
 from . import notation
 from .validate import Facts, check
@@ -286,7 +287,7 @@ class Coach:
                              "prohra hráče" if result.get("winner") else "remíza"),
                 "důvodKonce": result.get("reason"),
                 "početTahů": (len(analysis["moves"]) + 1) // 2,
-                "zahájení": (analysis.get("opening") or {}).get("name"),
+                "zahájení": localize((analysis.get("opening") or {}).get("name")),
                 "přesnostHráče%": None if acc_h is None else round(acc_h),
                 "přesnostSoupeře%": None if acc_b is None else round(acc_b),
                 "známkyHráče": {CLASS_CZ[k]: v for k, v in analysis["counts"].get(human, {}).items()},
