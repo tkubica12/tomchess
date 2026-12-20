@@ -115,7 +115,7 @@ API odvodí `userId` z relace, nikoli z těla požadavku. Zápisy partie použí
 
 ### 3.6 Jazykový model
 
-- Cílové nasazení v Azure AI Foundry je `gpt-6.2-sol` (model GPT-6.2 Sol, verze `2026-11-17`, typ nasazení `GlobalStandard`). API i worker načtou adresu a název nasazení z `AZURE_OPENAI_ENDPOINT` a `AZURE_OPENAI_DEPLOYMENT`. Hodnoty prostředí, včetně regionu a identifikátorů prostředků, zůstanou mimo Git.
+- Cílové nasazení v Azure AI Foundry je `gpt-6.2-sol` (model GPT-6.2 Sol, verze `2026-11-17`, typ nasazení `GlobalStandard`). API i worker načtou adresu a název nasazení z `AZURE_OPENAI_ENDPOINT` a `AZURE_OPENAI_DEPLOYMENT`. Adresa a identifikátory prostředku Foundry zůstanou mimo Git.
 - Spravovaná identita pro API a worker potřebuje na prostředku Foundry oprávnění pro [volání modelu bez klíčů](https://learn.microsoft.com/azure/foundry/foundry-models/how-to/configure-entra-id), například roli **Cognitive Services OpenAI User**.
 - Vstupem je JSON s ověřenými fakty, výstupem JSON podle schématu: odstavce s odkazy na `positionId` a `variantId` a typovaná tvrzení (šach, mat, materiál, hrozba) pro validaci.
 
@@ -226,7 +226,7 @@ Tyto interakce vyřizuje API na vyžádání, ne automatická fronta celé parti
 
 ## 5. Nasazení
 
-**Volba regionu:** ACA a Cosmos DB mají být pokud možno ve stejném regionu, protože každý tah čte a zapisuje stav partie. Pokud to dostupnost služeb neumožní, vybereme blízké regiony a změříme odezvu. API i worker se napojí na stávající hlavní prostředek Azure AI Foundry bez ohledu na jeho region. Kvůli umístění hry se nezakládá ani nepřesouvá Foundry.
+**Volba regionu:** pro ACA (API i Job) a Cosmos DB je zvolen společný region **Germany West Central**, protože každý tah čte a zapisuje stav partie. API i worker se napojí na stávající hlavní prostředek Azure AI Foundry bez ohledu na jeho region. Foundry se kvůli tomu nepřesouvá ani nenahrazuje.
 
 | Prostředek | Poznámka |
 |---|---|
@@ -239,7 +239,8 @@ Tyto interakce vyřizuje API na vyžádání, ne automatická fronta celé parti
 | Hlavní prostředek Foundry s nasazením GPT-6.2 Sol | Existující sdílená služba, projekt potřebuje jen právo volat model |
 
 - **Infrastruktura jako kód:** Bicep definuje prostředky včetně databáze, kontejneru a oprávnění. Identifikátory prostředí se předávají mimo Git.
-- **CI/CD:** pro nasazení z `main` se GitHub Actions přihlásí do Azure přes OIDC. Sestaví obraz podle `backend/Dockerfile` s kontextem `backend/`, uloží ho do ACR a stejnou verzí aktualizují API i Job. Výstup sestavení klienta `frontend/dist` patří do SWA.
+- **CI/CD:** pro nasazení z `main` se GitHub Actions přihlásí do Azure přes OIDC. Sestaví obraz podle `backend/Dockerfile` s kontextem `backend/`, uloží ho do ACR a stejnou verzí aktualizují API i Job.
+- **Nasazení webu:** po přihlášení přes OIDC načte workflow až za běhu nasazovací token SWA z Azure Resource Manageru (ARM). Ihned jej zamaskuje v protokolu běhu a použije k nasazení `frontend/dist`. Token se neukládá do GitHub Secrets.
 - **Obraz:** návrh počítá s binárním Stockfishem a váhami Maia-3 přímo v obrazu. Studený start ověří [průzkum](roadmap.md#otevřené-otázky-a-průzkumy); alternativou k PyTorch je ONNX Runtime.
 
 ### DNS a certifikáty

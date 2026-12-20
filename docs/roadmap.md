@@ -23,7 +23,7 @@ Průzkumy z F0 mohou běžet souběžně se začátkem F1. Do produkce se ale MV
 | Google OAuth klient | Ověřit GIS v režimu `redirect` bez Google client secretu. V Google Console má být mezi **Authorized JavaScript origins** také `https://api.sachy.tomasonline.net`, odkud se načítá tlačítko. Do **Authorized redirect URIs** patří přesně `https://api.sachy.tomasonline.net/auth/google/callback`. Při formulářovém `POST /auth/google/callback` ověřit dostupnost cookie `g_csrf_token` i návrat do instalované PWA. |
 | DNS a certifikáty | Záznamy pro web a API a vydaný spravovaný certifikát pro `api.sachy.tomasonline.net`. |
 | Data a zpracování na pozadí | Porovnat Bicep s [kontraktem Cosmos DB](architecture.md#34-úložiště). Ověřit přístup API i workeru k `items` a frontě `analysis` bez klíčů. Ověřit, že zpráva ve frontě spustí ACA Job ze stejného obrazu jako API. |
-| Regiony a odezva | Upřednostnit stejný region pro ACA a Cosmos DB. Změřit odezvu tahu včetně čtení a zápisu do databáze odděleně od délky volání trenéra. |
+| Regiony a odezva | Ověřit společné umístění ACA a Cosmos DB v regionu Germany West Central. Změřit odezvu tahu včetně čtení a zápisu do databáze odděleně od délky volání trenéra. |
 | Nasazení a náklady modelu | Na stávajícím hlavním Foundry ověřit [model, verzi a typ nasazení](architecture.md#36-jazykový-model) i volání z API a workeru přes spravovanou identitu bez klíčů. Změřit počet tokenů a cenu jednoho rozboru na vzorku partií a stanovit denní limity (LLM-7). |
 | Licence | Potvrzená licence vah Maia-3, vybraných sad figur a zvuků. |
 
