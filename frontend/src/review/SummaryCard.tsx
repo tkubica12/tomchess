@@ -27,7 +27,7 @@ export function Dots() {
   );
 }
 
-/** The review's front card: stamped result, opening, accuracy, verdict counts, coach summary. */
+/** The review's front card: stamped result, opening, the coach's summary, then accuracy and verdict counts. */
 export function SummaryCard({ game, analysis, retrying, onRetryCoach, onShowVariant, activeVariant, onDownload }: SummaryCardProps) {
   const outcome = outcomeOf(game) ?? "aborted";
   const you = game.humanColor;
@@ -50,6 +50,9 @@ export function SummaryCard({ game, analysis, retrying, onRetryCoach, onShowVari
             <span className="rv-opening__name">{analysis.opening.name}</span>
           </p>
         )}
+
+        {/* The coach's word first: for a beginner it matters more than any number below it. */}
+        <CoachSummary coach={analysis.coach} retrying={retrying} onRetry={onRetryCoach} onShowVariant={onShowVariant} activeVariant={activeVariant} />
 
         <div className="rv-acc">
           <p className="rv-acc__caption" id="rv-acc-caption">
@@ -85,11 +88,12 @@ export function SummaryCard({ game, analysis, retrying, onRetryCoach, onShowVari
             </tr>
           </thead>
           <tbody>
-            {CLASS_ORDER.map((cls) => {
+            {/* Verdicts nobody earned are left out: ten rows of zeros say nothing. */}
+            {CLASS_ORDER.filter((cls) => (analysis.counts[you]?.[cls] ?? 0) + (analysis.counts[them]?.[cls] ?? 0) > 0).map((cls) => {
               const mine = analysis.counts[you]?.[cls] ?? 0;
               const theirs = analysis.counts[them]?.[cls] ?? 0;
               return (
-                <tr key={cls} className={`rv-counts__row rv-counts__row--${cls}${mine + theirs === 0 ? " rv-counts__row--zero" : ""}`}>
+                <tr key={cls} className={`rv-counts__row rv-counts__row--${cls}`}>
                   <th scope="row">
                     <ClassGlyph cls={cls} />
                     {capitalize(t(classLabelKey(cls)))}
@@ -101,8 +105,6 @@ export function SummaryCard({ game, analysis, retrying, onRetryCoach, onShowVari
             })}
           </tbody>
         </table>
-
-        <CoachSummary coach={analysis.coach} retrying={retrying} onRetry={onRetryCoach} onShowVariant={onShowVariant} activeVariant={activeVariant} />
 
         <button type="button" className="btn btn--quiet rv-summary__pgn" onClick={onDownload}>
           <IconDownload />

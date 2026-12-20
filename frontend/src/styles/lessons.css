@@ -221,10 +221,10 @@
   gap: var(--space-2);
   margin: var(--space-4) var(--space-4) 0;
   padding: var(--space-3) var(--space-4);
-  border: 2px solid var(--card-ink);
+  border: 1.5px solid color-mix(in srgb, var(--card-ink) 30%, transparent);
   border-radius: var(--radius-card);
   background: var(--card-raised);
-  box-shadow: 0 3px 0 var(--card-ink);
+  box-shadow: 0 2px 0 color-mix(in srgb, var(--card-ink) 22%, transparent);
   color: var(--card-ink);
   text-decoration: none;
   transition: transform 140ms var(--ease-out);

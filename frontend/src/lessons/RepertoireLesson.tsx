@@ -46,9 +46,10 @@ export function RepertoireLesson({ lesson, onUpdate }: Props) {
   const [mode, setMode] = useState<Mode>(() => (lesson.done > 0 || hasSavedRun(lesson.id, null) ? "practice" : "learn"));
   const rep = lesson.repertoire as Repertoire;
 
-  const head = (
+  // The intro folds on the first step as well as on a mode switch, so the board keeps its place on a phone.
+  const head = (step: string) => (
     <>
-      <LessonIntro lesson={lesson} fold={mode} />
+      <LessonIntro lesson={lesson} fold={`${mode}:${step}`} />
       <div className="ls-modes" role="group" aria-label={t("lesson.rep.mode")}>
         <button type="button" className="ls-mode" aria-pressed={mode === "learn"} onClick={() => setMode("learn")}>
           {t("lesson.rep.learn")}
@@ -63,7 +64,7 @@ export function RepertoireLesson({ lesson, onUpdate }: Props) {
   return mode === "learn" ? (
     <Learn lesson={lesson} rep={rep} head={head} onPractice={() => setMode("practice")} />
   ) : (
-    <Practice lesson={lesson} rep={rep} head={head} onUpdate={onUpdate} onLearn={() => setMode("learn")} />
+    <Practice lesson={lesson} rep={rep} head={head("")} onUpdate={onUpdate} onLearn={() => setMode("learn")} />
   );
 }
 
@@ -71,7 +72,7 @@ export function RepertoireLesson({ lesson, onUpdate }: Props) {
 
 type Human = { kind: "loading" } | { kind: "error" } | { kind: "ready"; value: HumanMoves };
 
-function Learn({ lesson, rep, head, onPractice }: { lesson: LessonDetail; rep: Repertoire; head: ReactNode; onPractice: () => void }) {
+function Learn({ lesson, rep, head, onPractice }: { lesson: LessonDetail; rep: Repertoire; head: (step: string) => ReactNode; onPractice: () => void }) {
   const index = useMemo(() => indexNodes(rep), [rep]);
   const [cursor, setCursor] = useState<string | null>(null);
   const [focus, setFocus] = useState<string | null>(rep.lines[0]?.id ?? null);
@@ -93,6 +94,7 @@ function Learn({ lesson, rep, head, onPractice }: { lesson: LessonDetail; rep: R
   const go = useCallback((id: string | null) => {
     setCursor(id);
     setWrong(null);
+    revealBoard();
   }, []);
 
   // What people at the player's level answer here (opponent to move only), once per node.
@@ -164,9 +166,29 @@ function Learn({ lesson, rep, head, onPractice }: { lesson: LessonDetail; rep: R
 
   const numbered = numberedMoves(INITIAL_FEN, path);
   const atEnd = !mine && replies.length === 0 && cursor !== null;
+  const said = node && node.mover !== rep.side && node.purpose ? node : null;
+  const caption = said ? (
+    <>
+      <span className="ls-said__who">{tMove("lesson.rep.theyPlayed", figurine(said.san))}</span> <LessonProse text={said.purpose} />
+    </>
+  ) : node && node.mover === rep.side && node.purpose && !playerTurn ? (
+    <>
+      <span className="ls-said__who">{tMove("lesson.rep.youPlayed", figurine(node.san))}</span> <LessonProse text={node.purpose} />
+    </>
+  ) : playerTurn && mine ? (
+    <>
+      <span className="ls-said__who">{tMove("lesson.rep.yourMove", figurine(mine.san))}</span>
+      {mine.purpose && (
+        <>
+          {" "}
+          <LessonProse text={mine.purpose} />
+        </>
+      )}
+    </>
+  ) : null;
 
   return (
-    <LessonFrame lesson={lesson} board={board} head={head}>
+    <LessonFrame lesson={lesson} board={board} head={head(cursor ?? "")} caption={caption}>
       <div className="ls-path">
         <div className="rv-opening ls-opening">
           {opening ? (
@@ -203,16 +225,20 @@ function Learn({ lesson, rep, head, onPractice }: { lesson: LessonDetail; rep: R
         </div>
       </div>
 
-      {node && node.mover !== rep.side && node.purpose && (
+      {said && (
         <p className="ls-said">
-          <span className="ls-said__who">{tMove("lesson.rep.theyPlayed", figurine(node.san))}</span> <LessonProse text={node.purpose} />
+          <span className="ls-said__who">{tMove("lesson.rep.theyPlayed", figurine(said.san))}</span> <LessonProse text={said.purpose} />
         </p>
       )}
 
       {playerTurn && mine && (
         <div className="ls-move ls-move--mine">
           <p className="ls-move__head">{tMove("lesson.rep.yourMove", figurine(mine.san))}</p>
-          {mine.purpose && <LessonProse as="p" text={mine.purpose} />}
+          {mine.purpose && (
+            <div className="ls-move__why">
+              <LessonProse as="p" text={mine.purpose} />
+            </div>
+          )}
           {wrong && <p className="ls-move__wrong">{t("lesson.rep.notThis")}</p>}
           <div className="rv-practice__actions">
             <button type="button" className="btn btn--primary" onClick={() => go(mine.id)}>

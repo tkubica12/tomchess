@@ -35,21 +35,9 @@
   --tab-profile: #f2917f;
   --tab-profile-ink: #3a0f08;
 
-  --stamp-win: #1f7a45;
-  --stamp-loss: #c23a2c;
-  --stamp-draw: #3e5674;
-  --stamp-void: #6b7480;
-
-  --card: #e8ecef;
-  --card-raised: #f3f5f7;
-  --card-ink: #19222d;
-  --card-ink-2: #46525f;
-  --card-rule: #c3d3e4;
-  --card-head: #d4493d;
-
   --sq-light: #dde4ea;
   --sq-dark: #7e93ab;
-  --coord-on-light: #4a627d;
+  --coord-on-light: #3f566f;
   --coord-on-dark: #f2f5f8;
   /* Rubber-stamp ink: fractal speckle, ~90% coverage, used as an alpha mask. */
   --ink-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='70'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' seed='7'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -4 0 0 0 3'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
@@ -71,10 +59,46 @@
   --ink-2: #c3ccd6;
   --ink-3: #95a1ae;
   --focus: #f2c94c;
-  --shadow-card: 0 1px 0 rgba(255, 255, 255, 0.05) inset, 0 10px 24px -12px rgba(0, 0, 0, 0.75),
-    0 2px 4px rgba(0, 0, 0, 0.35);
+  --shadow-card: 0 1px 0 rgba(255, 255, 255, 0.07) inset, 0 1px 2px rgba(0, 0, 0, 0.45),
+    0 10px 22px -16px rgba(0, 0, 0, 0.7);
   --shadow-recess: inset 0 2px 6px rgba(0, 0, 0, 0.55), inset 0 -1px 0 rgba(255, 255, 255, 0.04);
   --signal-low: #ff6f5c;
+
+  /* Night card stock: depth comes from a lighter surface and a 1px top edge, not from black shadow. */
+  --card: #222a34;
+  --card-raised: #2b3440;
+  --card-hover: #34404d;
+  --card-ink: #e8edf2;
+  --card-ink-2: #aeb9c6;
+  --card-rule: #3b4654;
+  --card-ruling: rgba(255, 255, 255, 0.055);
+  --card-head: #c9574a;
+  --card-link: #7fd3e3;
+  --card-error: #ff8a7a;
+  --card-stack-1: #2e3742;
+  --card-stack-2: #262d37;
+
+  /* Rubber-stamp inks one step lighter, so they keep AA on night card stock. */
+  --stamp-win: #5cc489;
+  --stamp-loss: #ff7b6b;
+  --stamp-draw: #93abc8;
+  --stamp-void: #a1abb7;
+  --stamp-live: #e6bd4f;
+  --com: #5cc4d8;
+
+  /* The board stays the brightest surface, but no longer the brightest thing in a dark room. */
+  --sq-light: #b9c4cf;
+  --sq-dark: #5d7189;
+  /* White and Black as sides of the game (odds bar, graph, colour dots): light stays light in either theme. */
+  --side-white: #c9d3dd;
+  --side-black: #0f141a;
+  --coord-on-light: #33465c;
+  --coord-on-dark: #f2f5f8;
+  /* Section tabs a shade calmer on the night table, so they read as labels rather than lights. */
+  --tab-play: #e8c55c;
+  --tab-games: #62bccd;
+  --tab-train: #82c47f;
+  --tab-profile: #e89584;
 }
 
 [data-theme="light"] {
@@ -90,8 +114,35 @@
   --focus: #1b6f80;
   --card: #f6f8fa;
   --card-raised: #ffffff;
-  --shadow-card: 0 1px 0 rgba(255, 255, 255, 0.7) inset, 0 10px 22px -14px rgba(20, 30, 45, 0.55),
-    0 2px 4px rgba(20, 30, 45, 0.18);
+  --card-hover: #ffffff;
+  --card-ink: #19222d;
+  --card-ink-2: #46525f;
+  --card-rule: #c3d3e4;
+  --card-ruling: rgba(150, 178, 208, 0.42);
+  --card-head: #d4493d;
+  --card-link: #0b5f6e;
+  --card-error: #9f2417;
+  --card-stack-1: #b9c3ce;
+  --card-stack-2: #97a3b1;
+  --stamp-win: #1f7a45;
+  --stamp-loss: #c23a2c;
+  --stamp-draw: #3e5674;
+  --stamp-void: #6b7480;
+  --stamp-live: #8a6a00;
+  --com: #1b6f80;
+  --sq-light: #dde4ea;
+  --sq-dark: #7e93ab;
+  --side-white: #f6f8fa;
+  --side-black: #19222d;
+  --coord-on-light: #3f566f;
+  /* White on the mid-blue square reaches only ~3.2:1; deep navy reads at ~4.8:1. */
+  --coord-on-dark: #13202d;
+  --tab-play: #f2c94c;
+  --tab-games: #5cc4d8;
+  --tab-train: #7fcf7c;
+  --tab-profile: #f2917f;
+  --shadow-card: 0 1px 0 rgba(255, 255, 255, 0.7) inset, 0 1px 2px rgba(20, 30, 45, 0.16),
+    0 10px 22px -16px rgba(20, 30, 45, 0.45);
   --shadow-recess: inset 0 2px 5px rgba(20, 30, 45, 0.25), inset 0 -1px 0 rgba(255, 255, 255, 0.5);
   --signal-low: #c23a2c;
 }

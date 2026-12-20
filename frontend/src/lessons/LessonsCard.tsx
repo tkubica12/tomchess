@@ -82,7 +82,7 @@ export function LessonsTeaser() {
   const all = courses.flatMap((c) => c.lessons);
   const done = all.filter((l) => l.complete).length;
   const target = next ? paths.lesson(next.id) : paths.lessons();
-  const cta = !next ? t("home.lessons.all") : lessonState(next) === "started" ? t("home.train.go") : t("home.train.start");
+  const cta = next ? t("home.lessons.start") : t("home.lessons.all");
   return (
     <a className="card card--plain teaser teaser--train teaser--lessons" {...linkProps(target)}>
       <span className="card__tab card__tab--train">{t("lessons.tab")}</span>

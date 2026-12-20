@@ -2,7 +2,29 @@
 /* The post-game review: the board and its odds on the left, the coach's cards beside it. */
 
 :root {
-  /* Verdict inks, pencilled on card stock in both themes (each ≥ 4.5:1 on --card). */
+  /* Verdict inks, pencilled on night card stock (each ≥ 4.5:1 on --card). */
+  --cls-brilliant: #45c7d6;
+  --cls-great: #86aef0;
+  --cls-best: #5fc98d;
+  --cls-excellent: #78c69a;
+  --cls-good: #a9bcae;
+  --cls-book: #d8ae73;
+  --cls-inaccuracy: #e8b23a;
+  --cls-mistake: #f28c4e;
+  --cls-blunder: #ff7b6b;
+  --cls-miss: #ec85bb;
+  /* Side-line keys: the same inks as the arrows drawn on the board. */
+  --line-mine: #9fb0c2;
+  --line-better: #3dbb73;
+  --line-human: #a98be0;
+  --line-refutation: #ff6f5c;
+  --line-engine: #6fa2e6;
+  --rv-accent: var(--tab-games);
+  --rv-link: var(--card-link);
+}
+
+[data-theme="light"] {
+  /* The same inks on light card stock. */
   --cls-brilliant: #0b6e7c;
   --cls-great: #2c5fa8;
   --cls-best: #1b6e3e;
@@ -13,17 +35,11 @@
   --cls-mistake: #b04a0a;
   --cls-blunder: #c23a2c;
   --cls-miss: #a3306a;
-  /* Side-line keys: the same inks as the arrows drawn on the board. */
   --line-mine: #3a4655;
   --line-better: #1f9d55;
   --line-human: #7b4fc2;
   --line-refutation: #d33a2c;
   --line-engine: #2f6fbf;
-  --rv-accent: var(--tab-games);
-  --rv-link: #0b5f6e;
-}
-
-[data-theme="light"] {
   --rv-accent: #137a8c;
 }
 
@@ -239,12 +255,30 @@
     scrollbar-color: var(--drawer-2) transparent;
     margin-inline: calc(-1 * var(--space-3));
     padding: 0 var(--space-3) var(--space-5);
+    gap: 0;
+  }
+
+  /* The move and the question about it read as one panel, split by a hairline. */
+  .review__focus > .rv-card:has(+ .rv-ask) {
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
+  }
+
+  .review__focus > .rv-card + .rv-ask {
+    border-top: 1px solid var(--card-rule);
+    border-top-left-radius: 0;
+    border-top-right-radius: 0;
   }
 }
 
 /* Room for an index tab standing above its card. */
 .rv-card:has(> .card__tab) {
-  margin-top: 1.25rem;
+  margin-top: 1.5rem;
+}
+
+/* One red head rule on the screen, under the result. The cards around it are working notes. */
+.rv-card:not(.rv-summary) > .card__head {
+  border-bottom: 1px solid var(--card-rule);
 }
 
 .review__boardwrap {
@@ -363,7 +397,7 @@
   height: var(--board);
   border-radius: 3px;
   overflow: hidden;
-  background: var(--card-ink);
+  background: var(--side-black);
   box-shadow: 0 0 0 4px var(--drawer-3);
 }
 
@@ -381,7 +415,7 @@
 .evalbar__white {
   position: absolute;
   inset: 0;
-  background: var(--card);
+  background: var(--side-white);
   transform: scaleY(var(--share));
   transform-origin: 50% 100%;
   transition: transform 280ms var(--ease-out);
@@ -409,12 +443,12 @@
 
 .evalbar__label--white {
   bottom: 6px;
-  color: var(--card-ink);
+  color: var(--side-black);
 }
 
 .evalbar__label--black {
   top: 6px;
-  color: var(--card);
+  color: var(--side-white);
 }
 
 .evalbar--black .evalbar__label--white {
@@ -465,7 +499,7 @@
 }
 
 .wdl__key--white {
-  background: var(--card);
+  background: var(--side-white);
   box-shadow: 0 0 0 1px var(--ink-3);
 }
 
@@ -474,7 +508,7 @@
 }
 
 .wdl__key--black {
-  background: var(--card-ink);
+  background: var(--side-black);
   box-shadow: 0 0 0 1px var(--ink-3);
 }
 
@@ -490,7 +524,7 @@
   flex: none;
   height: var(--graph);
   border-radius: var(--radius-card);
-  background: var(--card);
+  background: var(--side-white);
   box-shadow: var(--shadow-card);
   overflow: hidden;
   cursor: pointer;
@@ -511,7 +545,7 @@
 }
 
 .graph__black {
-  fill: var(--card-ink);
+  fill: var(--side-black);
   fill-opacity: 0.86;
 }
 
@@ -587,7 +621,7 @@
 }
 
 .rv-move__error {
-  color: #9f2417;
+  color: var(--card-error);
   font-size: var(--step--1);
   line-height: 1.75rem;
 }
@@ -853,12 +887,13 @@ button.san--best:hover {
 }
 
 .rv-acc__piece--white {
-  background: #fff;
-  box-shadow: 0 0 0 2px var(--card-ink);
+  background: var(--side-white);
+  box-shadow: 0 0 0 1.5px var(--card-ink-2);
 }
 
 .rv-acc__piece--black {
-  background: var(--card-ink);
+  background: var(--side-black);
+  box-shadow: 0 0 0 1.5px var(--card-ink-2);
 }
 
 .rv-counts {
@@ -911,7 +946,13 @@ button.san--best:hover {
 }
 
 .rv-coach {
-  margin-top: 1.75rem;
+  margin-top: var(--space-3);
+}
+
+/* The coach's summary leads the card, so it reads a size up from the notes around it. */
+.rv-coach .prose p {
+  font-size: 1.0625rem;
+  line-height: 1.65;
 }
 
 .rv-coach__wait {
@@ -1493,7 +1534,7 @@ button.san--best:hover {
 }
 
 .rv-thread__checked.is-illegal {
-  color: #9f2417;
+  color: var(--card-error);
   font-weight: 700;
 }
 
@@ -1721,16 +1762,66 @@ a.result__analysis--link:hover .result__analysis-label {
     padding-inline: var(--space-1);
   }
 
-  .review__stage {
-    position: static;
+  /* One column in reading order: the board, the move with its grade and the coach's sentence,
+     then the odds, the graph and the tools, then everything about the whole game. */
+  .review {
+    grid-template-areas: none;
+    row-gap: var(--space-3);
+  }
+
+  .review__bar {
+    grid-area: auto;
+  }
+
+  .review__stage,
+  .review__side {
+    display: contents;
+  }
+
+  .review__stage > :not(.review__nav) {
     width: 100%;
     max-width: var(--board);
     justify-self: center;
-    gap: var(--space-3);
   }
 
-  .review__side {
-    margin-top: var(--space-2);
+  .review__boardwrap {
+    order: 1;
+  }
+
+  .review__side .rv-card {
+    order: 6;
+  }
+
+  .review__side .rv-move {
+    order: 2;
+  }
+
+  .review__stage > .wdl {
+    order: 3;
+  }
+
+  .review__stage > .graph {
+    order: 4;
+  }
+
+  .review__tools {
+    order: 5;
+  }
+
+  .review__side .rv-ask {
+    order: 6;
+  }
+
+  .review__side .rv-summary {
+    order: 7;
+  }
+
+  .review__side .rv-moments {
+    order: 8;
+  }
+
+  .review__side .rv-list {
+    order: 9;
   }
 
   .review__boardwrap {
@@ -1825,6 +1916,7 @@ a.result__analysis--link:hover .result__analysis-label {
 
   .rmoves {
     max-height: none;
+    background-image: none;
   }
 
   /* Thumb-sized score-sheet rows, ruled by hand. */

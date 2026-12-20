@@ -9,6 +9,8 @@ interface SolveFrameProps {
   /** Above the board (the rush clock). */
   strip?: ReactNode;
   board: ReactNode;
+  /** One sentence under the board, shown only on a phone where the card falls below the fold. */
+  caption?: ReactNode;
   side: ReactNode;
   className?: string;
   busy?: boolean;
@@ -18,7 +20,7 @@ interface SolveFrameProps {
 }
 
 /** Board on the left, one card beside it; on a phone the card follows the board. */
-export function SolveFrame({ pill, meta, strip, board, side, className = "", busy, back = paths.training(), backLabel = t("training.back") }: SolveFrameProps) {
+export function SolveFrame({ pill, meta, strip, board, caption, side, className = "", busy, back = paths.training(), backLabel = t("training.back") }: SolveFrameProps) {
   return (
     <div className={`solve ${className}`} aria-busy={busy || undefined}>
       <header className="solve__bar">
@@ -33,6 +35,11 @@ export function SolveFrame({ pill, meta, strip, board, side, className = "", bus
       <div className="solve__stage">
         {strip}
         {board}
+        {caption && (
+          <p className="solve__caption" aria-live="polite">
+            {caption}
+          </p>
+        )}
       </div>
       <div className="solve__side">{side}</div>
     </div>

@@ -62,7 +62,7 @@ export function ReviewMoveList({ sans, classes, startPly, firstMoveNumber, curre
   };
 
   return (
-    <ol className="rmoves" ref={scroller} aria-label={t("game.moves")}>
+    <ol className="rmoves ruled" ref={scroller} aria-label={t("game.moves")}>
       {rows.map((row) => (
         <li key={row.number} className="rmoves__row">
           <span className="rmoves__no">{row.number}.</span>

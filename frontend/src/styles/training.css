@@ -124,7 +124,12 @@
 }
 
 .solve__card {
-  margin-top: 1.25rem;
+  margin-top: 1.5rem;
+}
+
+/* Beside the board the card already says it; the caption only exists for a phone. */
+.solve__caption {
+  display: none;
 }
 
 .solve__body {
@@ -808,6 +813,11 @@
   color: var(--card-head);
 }
 
+.tr-counts .is-zero dd {
+  font-weight: 600;
+  color: var(--card-ink-2);
+}
+
 .tr-due {
   margin: 0;
   padding: 0;
@@ -1079,13 +1089,20 @@
   min-height: var(--touch);
   padding: 0 var(--space-4);
   border-radius: var(--radius-card);
-  background: var(--tab-train);
-  color: var(--tab-train-ink);
-  box-shadow: 0 3px 0 #4c9149;
+  background: var(--card-raised);
+  color: var(--card-ink);
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--card-ink) 28%, transparent);
   font-family: var(--font-display);
   font-weight: 760;
   font-stretch: 90%;
   white-space: nowrap;
+  transition: background-color var(--pull) var(--ease-out), box-shadow var(--pull) var(--ease-out);
+}
+
+/* Quiet beside the yellow start: the whole card is the link, the slip only names where it leads. */
+.teaser:hover .teaser__cta:not(.is-done) {
+  background: var(--card-hover);
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--card-ink) 45%, transparent);
 }
 
 .teaser__cta.is-done {
@@ -1270,6 +1287,33 @@
 
   .solve__board .board--placeholder {
     height: auto;
+  }
+
+  /* Clear air between the board's frame and the card's tab. */
+  .solve__card {
+    margin-top: calc(1.5rem + var(--space-3));
+  }
+
+  .solve__caption {
+    display: block;
+    padding: var(--space-1) var(--space-2) 0;
+    color: var(--ink);
+    line-height: 1.5;
+  }
+
+  .solve__caption .ls-said__who {
+    font-weight: 700;
+  }
+
+  .solve__caption .ls-said__who::after {
+    content: " –";
+    font-weight: 400;
+  }
+
+  /* The caption under the board carries the step's sentence; the card keeps the moves and choices. */
+  .solve--lesson .solve__stage:has(.solve__caption) ~ .solve__side .ls-said,
+  .solve--lesson .solve__stage:has(.solve__caption) ~ .solve__side .ls-move__why {
+    display: none;
   }
 
   .solve--rush .solve__stage {

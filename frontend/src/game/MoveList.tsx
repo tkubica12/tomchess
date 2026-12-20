@@ -65,7 +65,7 @@ export function MoveList({ sans, startPly, firstMoveNumber, current, pendingInde
   };
 
   return (
-    <ol className="moves" ref={scroller} aria-label={t("game.moves")}>
+    <ol className="moves ruled" ref={scroller} aria-label={t("game.moves")}>
       {rows.map((row) => (
         <li key={row.number} className="moves__row">
           <span className="moves__no">{row.number}.</span>

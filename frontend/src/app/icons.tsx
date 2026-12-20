@@ -124,14 +124,20 @@ export const IconCog = (p: IconProps) => (
   </svg>
 );
 
-/** The TomChess mark: an index card with a raised tab and a 2×2 board in its corner. */
+/**
+ * The TomChess mark: a filed index card (play tab, red head rule) carrying a knight drawn for
+ * TomChess, on its own graphite tile. Fixed colours so it reads the same on any card or rail and
+ * matches public/favicon.svg, the source of every PWA icon.
+ */
 export const Logo = (p: IconProps) => (
-  <svg viewBox="0 0 32 32" aria-hidden="true" focusable="false" {...p}>
-    <path d="M6 6h9l2-3h7l2 3v0H26a2 2 0 012 2v18a2 2 0 01-2 2H6a2 2 0 01-2-2V8a2 2 0 012-2z" fill="var(--card)" />
-    <path d="M17 3h7l2 3h-11z" fill="var(--tab-play)" />
-    <path d="M4 11h24" stroke="var(--card-head)" strokeWidth="1.6" />
-    <path d="M8 15h6v6H8zM14 21h6v6h-6z" fill="var(--sq-dark)" />
-    <path d="M14 15h6v6h-6zM8 21h6v5H8z" fill="var(--sq-light)" />
-    <path d="M22 16h3M22 19h3M22 22h3" stroke="var(--card-rule)" strokeWidth="1.4" />
+  <svg viewBox="0 0 64 64" aria-hidden="true" focusable="false" {...p}>
+    <rect width="64" height="64" rx="14" fill="#111418" />
+    <path d="M10 14h16l3-5h14l3 5h8a4 4 0 0 1 4 4v34a4 4 0 0 1-4 4H10a4 4 0 0 1-4-4V18a4 4 0 0 1 4-4z" fill="#eef2f6" />
+    <path d="M29 9h14l3 5H26z" fill="#f2c94c" />
+    <path d="M6 21h52" stroke="#d4493d" strokeWidth="2.2" />
+    <g transform="translate(8.5 9) scale(.74)">
+      <path d="M14 50a2 2 0 0 1 2-2h4l4-10 5-7-7 4-6 2-5-3-1-4 2-5 9-12 9-5 4-6 3 7 6 7 4 9 1 7-1 2 1 3v14h4a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H16a2 2 0 0 1-2-2z" fill="#19222d" />
+      <circle cx="28" cy="18" r="2.4" fill="#eef2f6" />
+    </g>
   </svg>
 );

@@ -183,6 +183,8 @@ button:disabled {
 .tab--settings {
   --tab-color: var(--tab-profile);
   --tab-color-ink: var(--tab-profile-ink);
+  justify-content: center;
+  min-width: var(--touch);
   padding-inline: var(--space-4);
 }
 
@@ -217,19 +219,12 @@ button:disabled {
 
 /* ------------------------------------------------------------------- cards */
 
-/* A ruled index card: cool card stock, blue ruling, one red head rule under the title. */
+/* An index card: cool card stock and one red head rule under the title. The blue ruling is reserved
+   for the places where rows are written down (score sheets), so it never runs through text or buttons. */
 .card {
   --head: 3.25rem;
   position: relative;
   background-color: var(--card);
-  background-image: repeating-linear-gradient(
-    180deg,
-    transparent 0 calc(1.75rem - 1px),
-    var(--card-rule) calc(1.75rem - 1px) 1.75rem
-  );
-  background-position: 0 var(--head);
-  background-repeat: no-repeat;
-  background-size: 100% calc(100% - var(--head));
   color: var(--card-ink);
   border-radius: var(--radius-card);
   box-shadow: var(--shadow-card);
@@ -239,6 +234,16 @@ button:disabled {
   background-image: none;
 }
 
+/* Ruled rows, scrolling with the content: one line under every row of --row height. */
+.ruled {
+  background-image: repeating-linear-gradient(
+    180deg,
+    transparent 0 calc(var(--row, 1.75rem) - 1px),
+    var(--card-ruling) calc(var(--row, 1.75rem) - 1px) var(--row, 1.75rem)
+  );
+  background-attachment: local;
+}
+
 .card__head {
   display: flex;
   align-items: center;
@@ -246,7 +251,7 @@ button:disabled {
   gap: var(--space-3);
   min-height: var(--head);
   padding: 0 var(--space-4);
-  border-bottom: 2px solid var(--card-head);
+  border-bottom: 1.5px solid var(--card-head);
 }
 
 .card__title {
@@ -271,6 +276,9 @@ button:disabled {
   background: var(--tab-color, var(--tab-play));
   color: var(--tab-color-ink, var(--tab-play-ink));
   clip-path: polygon(8px 0, calc(100% - 8px) 0, 100% 100%, 0 100%);
+  /* Set a pixel low so accents (Ú, í) keep clear of the tab's top edge. */
+  padding-top: 2px;
+  line-height: 1;
   font-family: var(--font-display);
   font-weight: 760;
   font-stretch: 80%;
@@ -330,24 +338,27 @@ button:disabled {
   transform: translateY(2px);
 }
 
+/* Secondary actions: one legible outline in both themes, on the drawer and on cards alike. */
 .btn--quiet {
   background: transparent;
   color: var(--ink);
-  border-color: var(--drawer-3);
+  border-color: color-mix(in srgb, var(--ink) 34%, transparent);
 }
 
 .btn--quiet:hover:not(:disabled) {
-  background: var(--drawer-2);
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+  border-color: color-mix(in srgb, var(--ink) 50%, transparent);
 }
 
 .card .btn--quiet {
   background: var(--card-raised);
   color: var(--card-ink);
-  border-color: var(--card-rule);
+  border-color: color-mix(in srgb, var(--card-ink) 28%, transparent);
 }
 
 .card .btn--quiet:hover:not(:disabled) {
-  background: rgba(126, 147, 171, 0.16);
+  background: var(--card-hover);
+  border-color: color-mix(in srgb, var(--card-ink) 45%, transparent);
 }
 
 .btn--danger {
@@ -419,7 +430,7 @@ button:disabled {
 }
 
 .stamp--live {
-  --stamp: #8a6a00;
+  --stamp: var(--stamp-live);
 }
 
 .stamp--big {
@@ -663,5 +674,17 @@ button:disabled {
 
   .page__title {
     font-size: var(--step-3);
+  }
+}
+
+/* The narrowest phones (360 px): brand, four tabs and the cog fit without a sideways scroll. */
+@media (max-width: 380px) {
+  .rail {
+    padding-inline: var(--space-2);
+    gap: 2px;
+  }
+
+  .rail__brand {
+    margin-right: 0;
   }
 }
