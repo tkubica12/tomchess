@@ -1,0 +1,1049 @@
+{
+  "reference": {
+    "engine": "Stockfish 19",
+    "nodes": 200000,
+    "threads": 1
+  },
+  "time_trouble_threshold_s": 60,
+  "shared_games": 2,
+  "profiles": {
+    "A·chesscom": {
+      "10+0": {
+        "games": 1,
+        "moves": 36,
+        "acpl": 120.4,
+        "mean_wp_loss": 6.68,
+        "inaccuracies_per_100": 27.8,
+        "mistakes_per_100": 2.8,
+        "blunders_per_100": 8.3,
+        "best_move_share": 0.361,
+        "time_trouble_moves": 0,
+        "blunders_per_100_in_time_trouble": null,
+        "blunders_per_100_ci90": null,
+        "acpl_ci90": null,
+        "by_phase": {
+          "opening": {
+            "games": 1,
+            "moves": 10,
+            "acpl": 21.5,
+            "mean_wp_loss": 1.96,
+            "inaccuracies_per_100": 20.0,
+            "mistakes_per_100": 0.0,
+            "blunders_per_100": 0.0,
+            "best_move_share": 0.5,
+            "time_trouble_moves": 0,
+            "blunders_per_100_in_time_trouble": null
+          },
+          "middlegame": {
+            "games": 1,
+            "moves": 22,
+            "acpl": 160.4,
+            "mean_wp_loss": 9.56,
+            "inaccuracies_per_100": 31.8,
+            "mistakes_per_100": 4.5,
+            "blunders_per_100": 13.6,
+            "best_move_share": 0.318,
+            "time_trouble_moves": 0,
+            "blunders_per_100_in_time_trouble": null
+          },
+          "endgame": {
+            "games": 1,
+            "moves": 4,
+            "acpl": 147.8,
+            "mean_wp_loss": 2.64,
+            "inaccuracies_per_100": 25.0,
+            "mistakes_per_100": 0.0,
+            "blunders_per_100": 0.0,
+            "best_move_share": 0.25,
+            "time_trouble_moves": 0,
+            "blunders_per_100_in_time_trouble": null
+          }
+        },
+        "median_rating": 486
+      },
+      "10+5": {
+        "games": 6,
+        "moves": 190,
+        "acpl": 107.9,
+        "mean_wp_loss": 6.35,
+        "inaccuracies_per_100": 11.1,
+        "mistakes_per_100": 10.0,
+        "blunders_per_100": 12.6,
+        "best_move_share": 0.332,
+        "time_trouble_moves": 2,
+        "blunders_per_100_in_time_trouble": 0.0,
+        "blunders_per_100_ci90": [
+          9.2,
+          19.1
+        ],
+        "acpl_ci90": [
+          83.7,
+          144.4
+        ],
+        "by_phase": {
+          "opening": {
+            "games": 6,
+            "moves": 60,
+            "acpl": 86.0,
+            "mean_wp_loss": 6.63,
+            "inaccuracies_per_100": 23.3,
+            "mistakes_per_100": 8.3,
+            "blunders_per_100": 11.7,
+            "best_move_share": 0.3,
+            "time_trouble_moves": 0,
+            "blunders_per_100_in_time_trouble": null
+          },
+          "middlegame": {
+            "games": 6,
+            "moves": 65,
+            "acpl": 176.6,
+            "mean_wp_loss": 10.11,
+            "inaccuracies_per_100": 7.7,
+            "mistakes_per_100": 12.3,
+            "blunders_per_100": 21.5,
+            "best_move_share": 0.323,
+            "time_trouble_moves": 0,
+            "blunders_per_100_in_time_trouble": null
+          },
+          "endgame": {
+            "games": 4,
+            "moves": 65,
+            "acpl": 59.5,
+            "mean_wp_loss": 2.34,
+            "inaccuracies_per_100": 3.1,
+            "mistakes_per_100": 9.2,
+            "blunders_per_100": 4.6,
+            "best_move_share": 0.369,
+            "time_trouble_moves": 2,
+            "blunders_per_100_in_time_trouble": 0.0
+          }
+        },
+        "median_rating": 779
+      },
+      "20+0": {
+        "games": 1,
+        "moves": 40,
+        "acpl": 48.9,
+        "mean_wp_loss": 2.84,
+        "inaccuracies_per_100": 10.0,
+        "mistakes_per_100": 2.5,
+        "blunders_per_100": 5.0,
+        "best_move_share": 0.425,
+        "time_trouble_moves": 0,
+        "blunders_per_100_in_time_trouble": null,
+        "blunders_per_100_ci90": null,
+        "acpl_ci90": null,
+        "by_phase": {
+          "opening": {
+            "games": 1,
+            "moves": 10,
+            "acpl": 12.5,
+            "mean_wp_loss": 1.15,
+            "inaccuracies_per_100": 0.0,
+            "mistakes_per_100": 0.0,
+            "blunders_per_100": 0.0,
+            "best_move_share": 0.2,
+            "time_trouble_moves": 0,
+            "blunders_per_100_in_time_trouble": null
+          },
+          "middlegame": {
+            "games": 1,
+            "moves": 25,
+            "acpl": 73.2,
+            "mean_wp_loss": 4.08,
+            "inaccuracies_per_100": 16.0,
+            "mistakes_per_100": 4.0,
+            "blunders_per_100": 8.0,
+            "best_move_share": 0.48,
+            "time_trouble_moves": 0,
+            "blunders_per_100_in_time_trouble": null
+          },
+          "endgame": {
+            "games": 1,
+            "moves": 5,
+            "acpl": 0.0,
+            "mean_wp_loss": 0.0,
+            "inaccuracies_per_100": 0.0,
+            "mistakes_per_100": 0.0,
+            "blunders_per_100": 0.0,
+            "best_move_share": 0.6,
+            "time_trouble_moves": 0,
+            "blunders_per_100_in_time_trouble": null
+          }
+        },
+        "median_rating": 530
+      },
+      "2026": {
+        "games": 6,
+        "moves": 190,
+        "acpl": 107.9,
+        "mean_wp_loss": 6.35,
+        "inaccuracies_per_100": 11.1,
+        "mistakes_per_100": 10.0,
+        "blunders_per_100": 12.6,
+        "best_move_share": 0.332,
+        "time_trouble_moves": 2,
+        "blunders_per_100_in_time_trouble": 0.0,
+        "blunders_per_100_ci90": [
+          9.2,
+          19.1
+        ],
+        "acpl_ci90": [
+          83.7,
+          144.4
+        ],
+        "by_phase": {
+          "opening": {
+            "games": 6,
+            "moves": 60,
+            "acpl": 86.0,
+            "mean_wp_loss": 6.63,
+            "inaccuracies_per_100": 23.3,
+            "mistakes_per_100": 8.3,
+            "blunders_per_100": 11.7,
+            "best_move_share": 0.3,
+            "time_trouble_moves": 0,
+            "blunders_per_100_in_time_trouble": null
+          },
+          "middlegame": {
+            "games": 6,
+            "moves": 65,
+            "acpl": 176.6,
+            "mean_wp_loss": 10.11,
+            "inaccuracies_per_100": 7.7,
+            "mistakes_per_100": 12.3,
+            "blunders_per_100": 21.5,
+            "best_move_share": 0.323,
+            "time_trouble_moves": 0,
+            "blunders_per_100_in_time_trouble": null
+          },
+          "endgame": {
+            "games": 4,
+            "moves": 65,
+            "acpl": 59.5,
+            "mean_wp_loss": 2.34,
+            "inaccuracies_per_100": 3.1,
+            "mistakes_per_100": 9.2,
+            "blunders_per_100": 4.6,
+            "best_move_share": 0.369,
+            "time_trouble_moves": 2,
+            "blunders_per_100_in_time_trouble": 0.0
+          }
+        },
+        "median_rating": 779
+      },
+      "all": {
+        "games": 8,
+        "moves": 266,
+        "acpl": 100.7,
+        "mean_wp_loss": 5.87,
+        "inaccuracies_per_100": 13.2,
+        "mistakes_per_100": 7.9,
+        "blunders_per_100": 10.9,
+        "best_move_share": 0.35,
+        "time_trouble_moves": 2,
+        "blunders_per_100_in_time_trouble": 0.0,
+        "blunders_per_100_ci90": [
+          8.1,
+          15.2
+        ],
+        "acpl_ci90": [
+          77.8,
+          130.5
+        ],
+        "by_phase": {
+          "opening": {
+            "games": 8,
+            "moves": 80,
+            "acpl": 68.7,
+            "mean_wp_loss": 5.36,
+            "inaccuracies_per_100": 20.0,
+            "mistakes_per_100": 6.2,
+            "blunders_per_100": 8.8,
+            "best_move_share": 0.312,
+            "time_trouble_moves": 0,
+            "blunders_per_100_in_time_trouble": null
+          },
+          "middlegame": {
+            "games": 8,
+            "moves": 112,
+            "acpl": 150.3,
+            "mean_wp_loss": 8.66,
+            "inaccuracies_per_100": 14.3,
+            "mistakes_per_100": 8.9,
+            "blunders_per_100": 17.0,
+            "best_move_share": 0.357,
+            "time_trouble_moves": 0,
+            "blunders_per_100_in_time_trouble": null
+          },
+          "endgame": {
+            "games": 6,
+            "moves": 74,
+            "acpl": 60.2,
+            "mean_wp_loss": 2.2,
+            "inaccuracies_per_100": 4.1,
+            "mistakes_per_100": 8.1,
+            "blunders_per_100": 4.1,
+            "best_move_share": 0.378,
+            "time_trouble_moves": 2,
+            "blunders_per_100_in_time_trouble": 0.0
+          }
+        },
+        "median_rating": 779
+      },
+      "do 2025": {
+        "games": 2,
+        "moves": 76,
+        "acpl": 82.7,
+        "mean_wp_loss": 4.66,
+        "inaccuracies_per_100": 18.4,
+        "mistakes_per_100": 2.6,
+        "blunders_per_100": 6.6,
+        "best_move_share": 0.395,
+        "time_trouble_moves": 0,
+        "blunders_per_100_in_time_trouble": null,
+        "blunders_per_100_ci90": null,
+        "acpl_ci90": null,
+        "by_phase": {
+          "opening": {
+            "games": 2,
+            "moves": 20,
+            "acpl": 17.0,
+            "mean_wp_loss": 1.55,
+            "inaccuracies_per_100": 10.0,
+            "mistakes_per_100": 0.0,
+            "blunders_per_100": 0.0,
+            "best_move_share": 0.35,
+            "time_trouble_moves": 0,
+            "blunders_per_100_in_time_trouble": null
+          },
+          "middlegame": {
+            "games": 2,
+            "moves": 47,
+            "acpl": 114.0,
+            "mean_wp_loss": 6.64,
+            "inaccuracies_per_100": 23.4,
+            "mistakes_per_100": 4.3,
+            "blunders_per_100": 10.6,
+            "best_move_share": 0.404,
+            "time_trouble_moves": 0,
+            "blunders_per_100_in_time_trouble": null
+          },
+          "endgame": {
+            "games": 2,
+            "moves": 9,
+            "acpl": 65.7,
+            "mean_wp_loss": 1.17,
+            "inaccuracies_per_100": 11.1,
+            "mistakes_per_100": 0.0,
+            "blunders_per_100": 0.0,
+            "best_move_share": 0.444,
+            "time_trouble_moves": 0,
+            "blunders_per_100_in_time_trouble": null
+          }
+        },
+        "median_rating": 530
+      },
+      "jiné tempo": {
+        "games": 2,
+        "moves": 76,
+        "acpl": 82.7,
+        "mean_wp_loss": 4.66,
+        "inaccuracies_per_100": 18.4,
+        "mistakes_per_100": 2.6,
+        "blunders_per_100": 6.6,
+        "best_move_share": 0.395,
+        "time_trouble_moves": 0,
+        "blunders_per_100_in_time_trouble": null,
+        "blunders_per_100_ci90": null,
+        "acpl_ci90": null,
+        "by_phase": {
+          "opening": {
+            "games": 2,
+            "moves": 20,
+            "acpl": 17.0,
+            "mean_wp_loss": 1.55,
+            "inaccuracies_per_100": 10.0,
+            "mistakes_per_100": 0.0,
+            "blunders_per_100": 0.0,
+            "best_move_share": 0.35,
+            "time_trouble_moves": 0,
+            "blunders_per_100_in_time_trouble": null
+          },
+          "middlegame": {
+            "games": 2,
+            "moves": 47,
+            "acpl": 114.0,
+            "mean_wp_loss": 6.64,
+            "inaccuracies_per_100": 23.4,
+            "mistakes_per_100": 4.3,
+            "blunders_per_100": 10.6,
+            "best_move_share": 0.404,
+            "time_trouble_moves": 0,
+            "blunders_per_100_in_time_trouble": null
+          },
+          "endgame": {
+            "games": 2,
+            "moves": 9,
+            "acpl": 65.7,
+            "mean_wp_loss": 1.17,
+            "inaccuracies_per_100": 11.1,
+            "mistakes_per_100": 0.0,
+            "blunders_per_100": 0.0,
+            "best_move_share": 0.444,
+            "time_trouble_moves": 0,
+            "blunders_per_100_in_time_trouble": null
+          }
+        },
+        "median_rating": 530
+      }
+    },
+    "B·chesscom": {
+      "10+0": {
+        "games": 72,
+        "moves": 1679,
+        "acpl": 115.8,
+        "mean_wp_loss": 6.26,
+        "inaccuracies_per_100": 11.3,
+        "mistakes_per_100": 5.3,
+        "blunders_per_100": 12.8,
+        "best_move_share": 0.242,
+        "time_trouble_moves": 0,
+        "blunders_per_100_in_time_trouble": null,
+        "blunders_per_100_ci90": [
+          10.9,
+          14.8
+        ],
+        "acpl_ci90": [
+          101.1,
+          130.3
+        ],
+        "by_phase": {
+          "opening": {
+            "games": 72,
+            "moves": 621,
+            "acpl": 155.1,
+            "mean_wp_loss": 9.47,
+            "inaccuracies_per_100": 12.6,
+            "mistakes_per_100": 6.3,
+            "blunders_per_100": 20.5,
+            "best_move_share": 0.243,
+            "time_trouble_moves": 0,
+            "blunders_per_100_in_time_trouble": null
+          },
+          "middlegame": {
+            "games": 48,
+            "moves": 586,
+            "acpl": 123.9,
+            "mean_wp_loss": 5.92,
+            "inaccuracies_per_100": 13.1,
+            "mistakes_per_100": 5.6,
+            "blunders_per_100": 11.3,
+            "best_move_share": 0.208,
+            "time_trouble_moves": 0,
+            "blunders_per_100_in_time_trouble": null
+          },
+          "endgame": {
+            "games": 30,
+            "moves": 472,
+            "acpl": 53.9,
+            "mean_wp_loss": 2.48,
+            "inaccuracies_per_100": 7.4,
+            "mistakes_per_100": 3.6,
+            "blunders_per_100": 4.7,
+            "best_move_share": 0.282,
+            "time_trouble_moves": 0,
+            "blunders_per_100_in_time_trouble": null
+          }
+        },
+        "median_rating": 192
+      },
+      "10+5": {
+        "games": 9,
+        "moves": 381,
+        "acpl": 62.0,
+        "mean_wp_loss": 3.47,
+        "inaccuracies_per_100": 7.1,
+        "mistakes_per_100": 5.5,
+        "blunders_per_100": 6.6,
+        "best_move_share": 0.339,
+        "time_trouble_moves": 0,
+        "blunders_per_100_in_time_trouble": null,
+        "blunders_per_100_ci90": [
+          5.3,
+          7.7
+        ],
+        "acpl_ci90": [
+          52.9,
+          73.4
+        ],
+        "by_phase": {
+          "opening": {
+            "games": 9,
+            "moves": 89,
+            "acpl": 63.7,
+            "mean_wp_loss": 4.79,
+            "inaccuracies_per_100": 12.4,
+            "mistakes_per_100": 9.0,
+            "blunders_per_100": 6.7,
+            "best_move_share": 0.326,
+            "time_trouble_moves": 0,
+            "blunders_per_100_in_time_trouble": null
+          },
+          "middlegame": {
+            "games": 8,
+            "moves": 128,
+            "acpl": 88.2,
+            "mean_wp_loss": 4.44,
+            "inaccuracies_per_100": 6.2,
+            "mistakes_per_100": 7.8,
+            "blunders_per_100": 10.2,
+            "best_move_share": 0.305,
+            "time_trouble_moves": 0,
+            "blunders_per_100_in_time_trouble": null
+          },
+          "endgame": {
+            "games": 5,
+            "moves": 164,
+            "acpl": 40.7,
+            "mean_wp_loss": 2.0,
+            "inaccuracies_per_100": 4.9,
+            "mistakes_per_100": 1.8,
+            "blunders_per_100": 3.7,
+            "best_move_share": 0.372,
+            "time_trouble_moves": 0,
+            "blunders_per_100_in_time_trouble": null
+          }
+        },
+        "median_rating": 455
+      },
+      "20+0": {
+        "games": 1,
+        "moves": 39,
+        "acpl": 75.4,
+        "mean_wp_loss": 4.21,
+        "inaccuracies_per_100": 12.8,
+        "mistakes_per_100": 2.6,
+        "blunders_per_100": 12.8,
+        "best_move_share": 0.256,
+        "time_trouble_moves": 0,
+        "blunders_per_100_in_time_trouble": null,
+        "blunders_per_100_ci90": null,
+        "acpl_ci90": null,
+        "by_phase": {
+          "opening": {
+            "games": 1,
+            "moves": 10,
+            "acpl": 19.2,
+            "mean_wp_loss": 1.76,
+            "inaccuracies_per_100": 10.0,
+            "mistakes_per_100": 0.0,
+            "blunders_per_100": 0.0,
+            "best_move_share": 0.4,
+            "time_trouble_moves": 0,
+            "blunders_per_100_in_time_trouble": null
+          },
+          "middlegame": {
+            "games": 1,
+            "moves": 24,
+            "acpl": 114.5,
+            "mean_wp_loss": 6.11,
+            "inaccuracies_per_100": 16.7,
+            "mistakes_per_100": 4.2,
+            "blunders_per_100": 20.8,
+            "best_move_share": 0.208,
+            "time_trouble_moves": 0,
+            "blunders_per_100_in_time_trouble": null
+          },
+          "endgame": {
+            "games": 1,
+            "moves": 5,
+            "acpl": 0.0,
+            "mean_wp_loss": 0.0,
+            "inaccuracies_per_100": 0.0,
+            "mistakes_per_100": 0.0,
+            "blunders_per_100": 0.0,
+            "best_move_share": 0.2,
+            "time_trouble_moves": 0,
+            "blunders_per_100_in_time_trouble": null
+          }
+        },
+        "median_rating": 138
+      },
+      "2026": {
+        "games": 29,
+        "moves": 970,
+        "acpl": 71.1,
+        "mean_wp_loss": 3.99,
+        "inaccuracies_per_100": 8.4,
+        "mistakes_per_100": 4.5,
+        "blunders_per_100": 8.7,
+        "best_move_share": 0.323,
+        "time_trouble_moves": 0,
+        "blunders_per_100_in_time_trouble": null,
+        "blunders_per_100_ci90": [
+          6.8,
+          10.8
+        ],
+        "acpl_ci90": [
+          59.2,
+          83.8
+        ],
+        "by_phase": {
+          "opening": {
+            "games": 29,
+            "moves": 280,
+            "acpl": 78.0,
+            "mean_wp_loss": 5.46,
+            "inaccuracies_per_100": 9.6,
+            "mistakes_per_100": 5.7,
+            "blunders_per_100": 12.9,
+            "best_move_share": 0.336,
+            "time_trouble_moves": 0,
+            "blunders_per_100_in_time_trouble": null
+          },
+          "middlegame": {
+            "games": 25,
+            "moves": 306,
+            "acpl": 97.1,
+            "mean_wp_loss": 4.88,
+            "inaccuracies_per_100": 9.2,
+            "mistakes_per_100": 5.2,
+            "blunders_per_100": 10.5,
+            "best_move_share": 0.284,
+            "time_trouble_moves": 0,
+            "blunders_per_100_in_time_trouble": null
+          },
+          "endgame": {
+            "games": 16,
+            "moves": 384,
+            "acpl": 45.2,
+            "mean_wp_loss": 2.21,
+            "inaccuracies_per_100": 6.8,
+            "mistakes_per_100": 3.1,
+            "blunders_per_100": 4.2,
+            "best_move_share": 0.344,
+            "time_trouble_moves": 0,
+            "blunders_per_100_in_time_trouble": null
+          }
+        },
+        "median_rating": 455
+      },
+      "all": {
+        "games": 82,
+        "moves": 2099,
+        "acpl": 105.3,
+        "mean_wp_loss": 5.72,
+        "inaccuracies_per_100": 10.6,
+        "mistakes_per_100": 5.3,
+        "blunders_per_100": 11.7,
+        "best_move_share": 0.26,
+        "time_trouble_moves": 0,
+        "blunders_per_100_in_time_trouble": null,
+        "blunders_per_100_ci90": [
+          10.2,
+          13.4
+        ],
+        "acpl_ci90": [
+          93.8,
+          118.3
+        ],
+        "by_phase": {
+          "opening": {
+            "games": 82,
+            "moves": 720,
+            "acpl": 141.9,
+            "mean_wp_loss": 8.79,
+            "inaccuracies_per_100": 12.5,
+            "mistakes_per_100": 6.5,
+            "blunders_per_100": 18.5,
+            "best_move_share": 0.256,
+            "time_trouble_moves": 0,
+            "blunders_per_100_in_time_trouble": null
+          },
+          "middlegame": {
+            "games": 57,
+            "moves": 738,
+            "acpl": 117.4,
+            "mean_wp_loss": 5.67,
+            "inaccuracies_per_100": 12.1,
+            "mistakes_per_100": 6.0,
+            "blunders_per_100": 11.4,
+            "best_move_share": 0.225,
+            "time_trouble_moves": 0,
+            "blunders_per_100_in_time_trouble": null
+          },
+          "endgame": {
+            "games": 36,
+            "moves": 641,
+            "acpl": 50.1,
+            "mean_wp_loss": 2.34,
+            "inaccuracies_per_100": 6.7,
+            "mistakes_per_100": 3.1,
+            "blunders_per_100": 4.4,
+            "best_move_share": 0.304,
+            "time_trouble_moves": 0,
+            "blunders_per_100_in_time_trouble": null
+          }
+        },
+        "median_rating": 205
+      },
+      "do 2025": {
+        "games": 53,
+        "moves": 1129,
+        "acpl": 134.6,
+        "mean_wp_loss": 7.2,
+        "inaccuracies_per_100": 12.5,
+        "mistakes_per_100": 5.9,
+        "blunders_per_100": 14.3,
+        "best_move_share": 0.205,
+        "time_trouble_moves": 0,
+        "blunders_per_100_in_time_trouble": null,
+        "blunders_per_100_ci90": [
+          12.1,
+          16.9
+        ],
+        "acpl_ci90": [
+          117.8,
+          154.2
+        ],
+        "by_phase": {
+          "opening": {
+            "games": 53,
+            "moves": 440,
+            "acpl": 182.6,
+            "mean_wp_loss": 10.9,
+            "inaccuracies_per_100": 14.3,
+            "mistakes_per_100": 7.0,
+            "blunders_per_100": 22.0,
+            "best_move_share": 0.205,
+            "time_trouble_moves": 0,
+            "blunders_per_100_in_time_trouble": null
+          },
+          "middlegame": {
+            "games": 32,
+            "moves": 432,
+            "acpl": 131.7,
+            "mean_wp_loss": 6.22,
+            "inaccuracies_per_100": 14.1,
+            "mistakes_per_100": 6.5,
+            "blunders_per_100": 12.0,
+            "best_move_share": 0.183,
+            "time_trouble_moves": 0,
+            "blunders_per_100_in_time_trouble": null
+          },
+          "endgame": {
+            "games": 20,
+            "moves": 257,
+            "acpl": 57.4,
+            "mean_wp_loss": 2.52,
+            "inaccuracies_per_100": 6.6,
+            "mistakes_per_100": 3.1,
+            "blunders_per_100": 4.7,
+            "best_move_share": 0.245,
+            "time_trouble_moves": 0,
+            "blunders_per_100_in_time_trouble": null
+          }
+        },
+        "median_rating": 155
+      },
+      "jiné tempo": {
+        "games": 73,
+        "moves": 1718,
+        "acpl": 114.8,
+        "mean_wp_loss": 6.22,
+        "inaccuracies_per_100": 11.4,
+        "mistakes_per_100": 5.2,
+        "blunders_per_100": 12.8,
+        "best_move_share": 0.242,
+        "time_trouble_moves": 0,
+        "blunders_per_100_in_time_trouble": null,
+        "blunders_per_100_ci90": [
+          11.1,
+          14.8
+        ],
+        "acpl_ci90": [
+          100.3,
+          129.6
+        ],
+        "by_phase": {
+          "opening": {
+            "games": 73,
+            "moves": 631,
+            "acpl": 152.9,
+            "mean_wp_loss": 9.35,
+            "inaccuracies_per_100": 12.5,
+            "mistakes_per_100": 6.2,
+            "blunders_per_100": 20.1,
+            "best_move_share": 0.246,
+            "time_trouble_moves": 0,
+            "blunders_per_100_in_time_trouble": null
+          },
+          "middlegame": {
+            "games": 49,
+            "moves": 610,
+            "acpl": 123.5,
+            "mean_wp_loss": 5.92,
+            "inaccuracies_per_100": 13.3,
+            "mistakes_per_100": 5.6,
+            "blunders_per_100": 11.6,
+            "best_move_share": 0.208,
+            "time_trouble_moves": 0,
+            "blunders_per_100_in_time_trouble": null
+          },
+          "endgame": {
+            "games": 31,
+            "moves": 477,
+            "acpl": 53.4,
+            "mean_wp_loss": 2.45,
+            "inaccuracies_per_100": 7.3,
+            "mistakes_per_100": 3.6,
+            "blunders_per_100": 4.6,
+            "best_move_share": 0.281,
+            "time_trouble_moves": 0,
+            "blunders_per_100_in_time_trouble": null
+          }
+        },
+        "median_rating": 192
+      }
+    },
+    "B·lichess": {
+      "10+0": {
+        "games": 5,
+        "moves": 129,
+        "acpl": 62.7,
+        "mean_wp_loss": 3.54,
+        "inaccuracies_per_100": 14.7,
+        "mistakes_per_100": 6.2,
+        "blunders_per_100": 5.4,
+        "best_move_share": 0.287,
+        "time_trouble_moves": 0,
+        "blunders_per_100_in_time_trouble": null,
+        "blunders_per_100_ci90": [
+          3.1,
+          9.1
+        ],
+        "acpl_ci90": [
+          48.5,
+          86.1
+        ],
+        "by_phase": {
+          "opening": {
+            "games": 5,
+            "moves": 50,
+            "acpl": 84.8,
+            "mean_wp_loss": 4.88,
+            "inaccuracies_per_100": 10.0,
+            "mistakes_per_100": 8.0,
+            "blunders_per_100": 8.0,
+            "best_move_share": 0.34,
+            "time_trouble_moves": 0,
+            "blunders_per_100_in_time_trouble": null
+          },
+          "middlegame": {
+            "games": 5,
+            "moves": 56,
+            "acpl": 68.7,
+            "mean_wp_loss": 3.8,
+            "inaccuracies_per_100": 16.1,
+            "mistakes_per_100": 7.1,
+            "blunders_per_100": 5.4,
+            "best_move_share": 0.286,
+            "time_trouble_moves": 0,
+            "blunders_per_100_in_time_trouble": null
+          },
+          "endgame": {
+            "games": 3,
+            "moves": 23,
+            "acpl": 0.0,
+            "mean_wp_loss": 0.0,
+            "inaccuracies_per_100": 21.7,
+            "mistakes_per_100": 0.0,
+            "blunders_per_100": 0.0,
+            "best_move_share": 0.174,
+            "time_trouble_moves": 0,
+            "blunders_per_100_in_time_trouble": null
+          }
+        },
+        "median_rating": 1260
+      },
+      "2026": {
+        "games": 5,
+        "moves": 129,
+        "acpl": 62.7,
+        "mean_wp_loss": 3.54,
+        "inaccuracies_per_100": 14.7,
+        "mistakes_per_100": 6.2,
+        "blunders_per_100": 5.4,
+        "best_move_share": 0.287,
+        "time_trouble_moves": 0,
+        "blunders_per_100_in_time_trouble": null,
+        "blunders_per_100_ci90": [
+          3.1,
+          9.1
+        ],
+        "acpl_ci90": [
+          48.5,
+          86.1
+        ],
+        "by_phase": {
+          "opening": {
+            "games": 5,
+            "moves": 50,
+            "acpl": 84.8,
+            "mean_wp_loss": 4.88,
+            "inaccuracies_per_100": 10.0,
+            "mistakes_per_100": 8.0,
+            "blunders_per_100": 8.0,
+            "best_move_share": 0.34,
+            "time_trouble_moves": 0,
+            "blunders_per_100_in_time_trouble": null
+          },
+          "middlegame": {
+            "games": 5,
+            "moves": 56,
+            "acpl": 68.7,
+            "mean_wp_loss": 3.8,
+            "inaccuracies_per_100": 16.1,
+            "mistakes_per_100": 7.1,
+            "blunders_per_100": 5.4,
+            "best_move_share": 0.286,
+            "time_trouble_moves": 0,
+            "blunders_per_100_in_time_trouble": null
+          },
+          "endgame": {
+            "games": 3,
+            "moves": 23,
+            "acpl": 0.0,
+            "mean_wp_loss": 0.0,
+            "inaccuracies_per_100": 21.7,
+            "mistakes_per_100": 0.0,
+            "blunders_per_100": 0.0,
+            "best_move_share": 0.174,
+            "time_trouble_moves": 0,
+            "blunders_per_100_in_time_trouble": null
+          }
+        },
+        "median_rating": 1260
+      },
+      "all": {
+        "games": 5,
+        "moves": 129,
+        "acpl": 62.7,
+        "mean_wp_loss": 3.54,
+        "inaccuracies_per_100": 14.7,
+        "mistakes_per_100": 6.2,
+        "blunders_per_100": 5.4,
+        "best_move_share": 0.287,
+        "time_trouble_moves": 0,
+        "blunders_per_100_in_time_trouble": null,
+        "blunders_per_100_ci90": [
+          3.1,
+          9.1
+        ],
+        "acpl_ci90": [
+          48.5,
+          86.1
+        ],
+        "by_phase": {
+          "opening": {
+            "games": 5,
+            "moves": 50,
+            "acpl": 84.8,
+            "mean_wp_loss": 4.88,
+            "inaccuracies_per_100": 10.0,
+            "mistakes_per_100": 8.0,
+            "blunders_per_100": 8.0,
+            "best_move_share": 0.34,
+            "time_trouble_moves": 0,
+            "blunders_per_100_in_time_trouble": null
+          },
+          "middlegame": {
+            "games": 5,
+            "moves": 56,
+            "acpl": 68.7,
+            "mean_wp_loss": 3.8,
+            "inaccuracies_per_100": 16.1,
+            "mistakes_per_100": 7.1,
+            "blunders_per_100": 5.4,
+            "best_move_share": 0.286,
+            "time_trouble_moves": 0,
+            "blunders_per_100_in_time_trouble": null
+          },
+          "endgame": {
+            "games": 3,
+            "moves": 23,
+            "acpl": 0.0,
+            "mean_wp_loss": 0.0,
+            "inaccuracies_per_100": 21.7,
+            "mistakes_per_100": 0.0,
+            "blunders_per_100": 0.0,
+            "best_move_share": 0.174,
+            "time_trouble_moves": 0,
+            "blunders_per_100_in_time_trouble": null
+          }
+        },
+        "median_rating": 1260
+      },
+      "jiné tempo": {
+        "games": 5,
+        "moves": 129,
+        "acpl": 62.7,
+        "mean_wp_loss": 3.54,
+        "inaccuracies_per_100": 14.7,
+        "mistakes_per_100": 6.2,
+        "blunders_per_100": 5.4,
+        "best_move_share": 0.287,
+        "time_trouble_moves": 0,
+        "blunders_per_100_in_time_trouble": null,
+        "blunders_per_100_ci90": [
+          3.1,
+          9.1
+        ],
+        "acpl_ci90": [
+          48.5,
+          86.1
+        ],
+        "by_phase": {
+          "opening": {
+            "games": 5,
+            "moves": 50,
+            "acpl": 84.8,
+            "mean_wp_loss": 4.88,
+            "inaccuracies_per_100": 10.0,
+            "mistakes_per_100": 8.0,
+            "blunders_per_100": 8.0,
+            "best_move_share": 0.34,
+            "time_trouble_moves": 0,
+            "blunders_per_100_in_time_trouble": null
+          },
+          "middlegame": {
+            "games": 5,
+            "moves": 56,
+            "acpl": 68.7,
+            "mean_wp_loss": 3.8,
+            "inaccuracies_per_100": 16.1,
+            "mistakes_per_100": 7.1,
+            "blunders_per_100": 5.4,
+            "best_move_share": 0.286,
+            "time_trouble_moves": 0,
+            "blunders_per_100_in_time_trouble": null
+          },
+          "endgame": {
+            "games": 3,
+            "moves": 23,
+            "acpl": 0.0,
+            "mean_wp_loss": 0.0,
+            "inaccuracies_per_100": 21.7,
+            "mistakes_per_100": 0.0,
+            "blunders_per_100": 0.0,
+            "best_move_share": 0.174,
+            "time_trouble_moves": 0,
+            "blunders_per_100_in_time_trouble": null
+          }
+        },
+        "median_rating": 1260
+      }
+    }
+  }
+}
