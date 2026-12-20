@@ -1,3 +1,4 @@
+import type { DrawShape } from "chessground/draw";
 import type {
   Color,
   LessonCourse,
@@ -157,6 +158,25 @@ export function openingAt(index: NodeIndex, nodeId: string | null): RepertoireNo
   const path = pathTo(index, nodeId);
   for (let i = path.length - 1; i >= 0; i--) if (path[i].opening) return path[i].opening;
   return null;
+}
+
+/** Arrows from one square in one direction would lie on top of each other (e7–e6 under e7–e5): keep the first. */
+export function withoutOverlaps(shapes: DrawShape[]): DrawShape[] {
+  const seen = new Set<string>();
+  return shapes.filter((shape) => {
+    if (!shape.dest) return true;
+    const dx = shape.dest.charCodeAt(0) - shape.orig.charCodeAt(0);
+    const dy = shape.dest.charCodeAt(1) - shape.orig.charCodeAt(1);
+    const g = gcd(Math.abs(dx), Math.abs(dy)) || 1;
+    const key = `${shape.orig}:${dx / g},${dy / g}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+function gcd(a: number, b: number): number {
+  return b === 0 ? a : gcd(b, a % b);
 }
 
 export function lineEnd(line: RepertoireLine): string | null {

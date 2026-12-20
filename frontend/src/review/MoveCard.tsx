@@ -116,13 +116,18 @@ export function MoveCard(props: MoveCardProps) {
                 ))}
             </ul>
           )}
-          <p className="rv-move__chance">
-            <span className="rv-move__chance-label">{mine ? t("review.chanceYou") : t("review.chanceThem")}</span>{" "}
-            <span className="rv-move__chance-values">
-              {percent(a.epBefore)} <span aria-hidden="true">→</span>
-              <span className="sr-only">,</span> <strong className={a.epAfter < a.epBefore - 0.02 ? "is-down" : ""}>{percent(a.epAfter)}</strong>
-            </span>
-          </p>
+          {/* After mate the odds say nothing ("100 % → 100 %"); one sentence says why the game is over. */}
+          {san.endsWith("#") ? (
+            <p className="rv-move__chance">{mine ? t("review.mateYou") : t("review.mateThem")}</p>
+          ) : (
+            <p className="rv-move__chance">
+              <span className="rv-move__chance-label">{mine ? t("review.chanceYou") : t("review.chanceThem")}</span>{" "}
+              <span className="rv-move__chance-values">
+                {percent(a.epBefore)} <span aria-hidden="true">→</span>
+                <span className="sr-only">,</span> <strong className={a.epAfter < a.epBefore - 0.02 ? "is-down" : ""}>{percent(a.epAfter)}</strong>
+              </span>
+            </p>
+          )}
           {a.best && a.best.uci !== a.uci ? (
             <p className="rv-move__best">
               {t("review.bestWas")}{" "}
@@ -202,7 +207,7 @@ export function MoveCard(props: MoveCardProps) {
           {mine && BAD.has(a.cls) && (
             <button type="button" className="btn btn--quiet" onClick={props.onTry}>
               <IconRetry />
-              {t("review.tryAgain")}
+              {t("review.replayMove")}
             </button>
           )}
         </div>

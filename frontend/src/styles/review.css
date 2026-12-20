@@ -301,11 +301,11 @@
 /* Off the game's path the board's frame takes the colour of the side line. */
 .review--variant .review__board .board,
 .review--analysis .review__board .board {
-  box-shadow: 0 0 0 4px var(--rv-accent), 0 18px 40px -18px rgba(0, 0, 0, 0.8);
+  --board-frame: var(--rv-accent);
 }
 
 .review--practice .review__board .board {
-  box-shadow: 0 0 0 4px var(--tab-play), 0 18px 40px -18px rgba(0, 0, 0, 0.8);
+  --board-frame: var(--tab-play);
 }
 
 .review__nav {
@@ -886,14 +886,19 @@ button.san--best:hover {
   border-radius: 50%;
 }
 
+/* The same marks in both themes: white is a light disc with a dark rim, black a solid dark disc. */
 .rv-acc__piece--white {
-  background: var(--side-white);
-  box-shadow: 0 0 0 1.5px var(--card-ink-2);
+  background: #f6f8fa;
+  box-shadow: 0 0 0 1.5px #19222d;
 }
 
 .rv-acc__piece--black {
-  background: var(--side-black);
-  box-shadow: 0 0 0 1.5px var(--card-ink-2);
+  background: #19222d;
+  box-shadow: 0 0 0 1.5px #19222d;
+}
+
+[data-theme="dark"] .rv-acc__piece--black {
+  box-shadow: 0 0 0 1.5px #19222d, 0 0 0 2.5px rgba(255, 255, 255, 0.3);
 }
 
 .rv-counts {
@@ -1414,12 +1419,26 @@ button.san--best:hover {
   gap: var(--space-3);
 }
 
+.rv-engine__score {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+
+.rv-engine__words {
+  font-family: var(--font-display);
+  font-weight: 780;
+  font-stretch: 92%;
+  font-size: var(--step-2);
+  line-height: 1.25;
+}
+
 .rv-engine__value {
   font-family: var(--font-display);
-  font-weight: 820;
+  font-weight: 700;
   font-stretch: 104%;
-  font-size: var(--step-3);
-  line-height: 1.2;
+  font-size: var(--step-1);
+  line-height: 1.25;
+  color: var(--card-ink-2);
   font-variant-numeric: tabular-nums;
 }
 
@@ -1762,8 +1781,8 @@ a.result__analysis--link:hover .result__analysis-label {
     padding-inline: var(--space-1);
   }
 
-  /* One column in reading order: the board, the move with its grade and the coach's sentence,
-     then the odds, the graph and the tools, then everything about the whole game. */
+  /* One column in reading order: the board and the move it shows (they change together with every
+     step of the pinned controls), then the coach's summary of the game before any tool or question. */
   .review {
     grid-template-areas: none;
     row-gap: var(--space-3);
@@ -1800,19 +1819,19 @@ a.result__analysis--link:hover .result__analysis-label {
     order: 3;
   }
 
-  .review__stage > .graph {
+  .review__side .rv-summary {
     order: 4;
   }
 
-  .review__tools {
+  .review__stage > .graph {
     order: 5;
   }
 
-  .review__side .rv-ask {
+  .review__tools {
     order: 6;
   }
 
-  .review__side .rv-summary {
+  .review__side .rv-ask {
     order: 7;
   }
 

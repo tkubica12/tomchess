@@ -18,6 +18,7 @@ interface MoveListProps {
  */
 export function MoveList({ sans, startPly, firstMoveNumber, current, pendingIndex, onSelect }: MoveListProps) {
   const scroller = useRef<HTMLOListElement>(null);
+  const placed = useRef(false);
   const rows: { number: number; white?: number; black?: number }[] = [];
   sans.forEach((_, index) => {
     const ply = index + startPly;
@@ -33,16 +34,29 @@ export function MoveList({ sans, startPly, firstMoveNumber, current, pendingInde
 
   useEffect(() => {
     const list = scroller.current;
-    const active = list?.querySelector<HTMLElement>("[aria-current='true']");
-    if (list && active) {
-      list.scrollTo({
-        top: Math.max(0, active.offsetTop - list.clientHeight / 2),
-        left: Math.max(0, active.offsetLeft - list.clientWidth / 2),
-        behavior: "smooth",
-      });
-    } else if (list) {
-      list.scrollTo({ top: list.scrollHeight, left: list.scrollWidth });
+    const target =
+      list?.querySelector<HTMLElement>("[aria-current='true']") ??
+      list?.querySelector<HTMLElement>(".moves__row:last-child .moves__cell:not(.moves__cell--blank)");
+    if (!list || !target) return;
+    // The first placement is instant, so the sheet never shows a half-finished scroll.
+    const behavior: ScrollBehavior = placed.current ? "smooth" : "auto";
+    placed.current = true;
+    const box = list.getBoundingClientRect();
+    if (getComputedStyle(list).display === "flex") {
+      // The sideways tape on phones: centre the move; the last one keeps the spacer after it.
+      const cell = target.getBoundingClientRect();
+      const left = cell.left - box.left + list.scrollLeft - (list.clientWidth - cell.width) / 2;
+      list.scrollTo({ left: Math.max(0, left), behavior });
+      return;
     }
+    // The ruled sheet scrolls by whole lines, so it never opens on a half-cut row.
+    const row = target.closest<HTMLElement>(".moves__row");
+    if (!row) return;
+    const height = row.offsetHeight || 1;
+    const index = Math.round((row.getBoundingClientRect().top - box.top + list.scrollTop) / height);
+    const lines = Math.max(1, Math.floor(list.clientHeight / height));
+    const first = Math.max(0, Math.min(index - Math.floor((lines - 1) / 2), list.children.length - lines));
+    list.scrollTo({ top: first * height, behavior });
   }, [current, sans.length]);
 
   if (sans.length === 0) {

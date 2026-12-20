@@ -46,7 +46,7 @@ export function KeyMomentsCard({ analysis, activePly, onOpen, onTry }: KeyMoment
                 </button>
                 <button type="button" className="btn btn--quiet rv-moment__try" onClick={() => onTry(moment.ply)}>
                   <IconRetry />
-                  {t("review.tryAgain")}
+                  {t("review.replayMove")}
                 </button>
               </li>
             );

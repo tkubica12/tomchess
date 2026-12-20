@@ -255,7 +255,15 @@ function RateStat({ label, rate, max }: { label: string; rate: Rate; max: number
     <div className={rate.enough ? "pf-stat" : "pf-stat is-thin"}>
       <dt>{label}</dt>
       <dd>
-        <span className="pf-stat__pct">{rate.enough && rate.rate !== null ? percent(rate.rate) : t("profile.notEnough")}</span>
+        {rate.enough && rate.rate !== null ? (
+          <span className="pf-stat__pct">{percent(rate.rate)}</span>
+        ) : (
+          // One note under the card says why; each row only shows a dash instead of repeating it.
+          <span className="pf-stat__pct">
+            <span aria-hidden="true">–</span>
+            <span className="sr-only">{t("profile.notEnough")}</span>
+          </span>
+        )}
         <ShareBar value={rate.enough ? rate.rate : null} max={max} tone="bad" />
         <span className="pf-stat__count">{t("profile.phases.counts", { count: rate.count, of: rate.of })}</span>
       </dd>
@@ -270,6 +278,7 @@ function PhasesCard({ profile }: { profile: ProfileResponse }) {
   const rates = [...phases.map((p) => p.mistakes), ...(time ? [time.inTrouble, time.normal] : [])];
   const max = Math.max(0.0001, ...rates.map((r) => (r.enough ? r.rate ?? 0 : 0)));
   if (phases.length === 0 && !time) return null;
+  const thin = rates.some((r) => !r.enough || r.rate === null);
   const verdict =
     time && time.inTrouble.enough && time.normal.enough && time.inTrouble.rate !== null && time.normal.rate !== null
       ? time.inTrouble.rate > time.normal.rate * 1.25
@@ -307,6 +316,7 @@ function PhasesCard({ profile }: { profile: ProfileResponse }) {
             {verdict && <p className="pf-note">{verdict}</p>}
           </div>
         )}
+        {thin && <p className="pf-note">{t("profile.notEnoughNote")}</p>}
       </div>
     </section>
   );

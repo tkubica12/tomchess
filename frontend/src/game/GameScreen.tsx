@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Key } from "chessground/types";
 import type { Color, SetupChoice } from "../api/types";
-import { api } from "../api/client";
+import { ApiError, api } from "../api/client";
 import { useApp } from "../app/context";
 import { Tempo } from "../app/Tempo";
 import {
@@ -44,6 +44,7 @@ export function GameScreen({ gameId }: { gameId: string }) {
   const [promotion, setPromotion] = useState<{ orig: Key; dest: Key } | null>(null);
   const [syncKey, setSyncKey] = useState(0);
   const [confirmResign, setConfirmResign] = useState(false);
+  const [activeElsewhere, setActiveElsewhere] = useState<string | null>(null);
   const coach = useLiveCoach(state, game.applyState);
 
   const ucis = useMemo(() => state?.moves.map((m) => m.uci) ?? [], [state?.moves]);
@@ -213,7 +214,12 @@ export function GameScreen({ gameId }: { gameId: string }) {
     try {
       const created = await api.newGame(choice);
       navigate(paths.game(created.id));
-    } catch {
+    } catch (error) {
+      // Another game is still running: say so and offer the way back into it, nothing is ended for the player.
+      if (error instanceof ApiError && error.code === "active_game_exists" && typeof error.body.gameId === "string") {
+        setActiveElsewhere(error.body.gameId);
+        return;
+      }
       navigate(paths.setup());
     }
   };
@@ -262,6 +268,7 @@ export function GameScreen({ gameId }: { gameId: string }) {
         {!active && (
           <GameOverCard
             state={state}
+            activeGameId={activeElsewhere}
             onRematch={() =>
               startAgain({
                 mode: state.mode === "training" ? "training" : "rated",

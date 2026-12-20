@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { expectedPoints, formatAccuracy, formatEval, percent, wdlPercents } from "./evalFormat";
+import { evalWords, expectedPoints, formatAccuracy, formatEval, percent, wdlPercents } from "./evalFormat";
 
 const ev = (cp: number | null, mate: number | null, wdl: [number, number, number] = [333, 334, 333]) => ({ cp, mate, wdl });
 
@@ -21,6 +21,20 @@ describe("formatEval", () => {
     expect(formatEval(ev(null, -2))).toBe("\u2212M2");
     expect(formatEval(ev(null, 0, [1000, 0, 0]))).toBe("1–0");
     expect(formatEval(ev(null, 0, [0, 0, 1000]))).toBe("0–1");
+  });
+});
+
+describe("evalWords", () => {
+  it("names who stands better at 0.3, 1 and 3 pawns", () => {
+    expect(evalWords(ev(30, null))).toBe("Vyrovnaná pozice");
+    expect(evalWords(ev(-74, null))).toBe("Mírně lépe stojí černý");
+    expect(evalWords(ev(101, null))).toBe("Lépe stojí bílý");
+    expect(evalWords(ev(-301, null))).toBe("Černý má rozhodující výhodu");
+  });
+
+  it("names a forced mate and a mate on the board", () => {
+    expect(evalWords(ev(null, 2))).toBe("Bílý má vynucený mat");
+    expect(evalWords(ev(null, 0, [0, 0, 1000]))).toBe("Mat");
   });
 });
 

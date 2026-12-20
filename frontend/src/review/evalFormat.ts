@@ -1,6 +1,6 @@
 import type { Eval } from "../api/types";
 
-import { formatDecimal, formatPercent } from "../i18n";
+import { formatDecimal, formatPercent, t } from "../i18n";
 
 const MINUS = "\u2212";
 
@@ -35,6 +35,25 @@ export function formatEval(ev: Eval): string {
   const text = decimal(Math.abs(cp) / 100);
   if (Math.round(Math.abs(cp) / 10) === 0) return text;
   return `${cp > 0 ? "+" : MINUS}${text}`;
+}
+
+const WORDS = {
+  slight: { white: "eval.slight.white", black: "eval.slight.black" },
+  better: { white: "eval.better.white", black: "eval.better.black" },
+  winning: { white: "eval.winning.white", black: "eval.winning.black" },
+} as const;
+
+/** The engine score in words for a beginner: "Mírně lépe stojí černý" for −0,7. */
+export function evalWords(ev: Eval): string {
+  if (ev.mate !== null) {
+    if (ev.mate === 0) return t("eval.checkmate");
+    return t(ev.mate > 0 ? "eval.mate.white" : "eval.mate.black");
+  }
+  const cp = ev.cp ?? 0;
+  const size = Math.abs(cp);
+  if (size <= 30) return t("eval.equal");
+  const level = size <= 100 ? "slight" : size <= 300 ? "better" : "winning";
+  return t(WORDS[level][cp > 0 ? "white" : "black"]);
 }
 
 /** Whole percentages that always add up to 100 (largest remainder). */

@@ -27,6 +27,7 @@ import {
   turnAt,
   withCleanLine,
   withSummary,
+  withoutOverlaps,
   INITIAL_FEN,
 } from "./model";
 import { LessonFrame, LessonIntro, LessonProse, ProgressBar, revealBoard } from "./parts";
@@ -79,6 +80,7 @@ function Learn({ lesson, rep, head, onPractice }: { lesson: LessonDetail; rep: R
   const [wrong, setWrong] = useState<string | null>(null);
   const [resetKey, setResetKey] = useState(0);
   const [human, setHuman] = useState<Record<string, Human>>({});
+  const [pointed, setPointed] = useState<string | null>(null);
 
   const path = useMemo(() => pathTo(index, cursor), [index, cursor]);
   const turn = turnAt(index, cursor);
@@ -94,6 +96,7 @@ function Learn({ lesson, rep, head, onPractice }: { lesson: LessonDetail; rep: R
   const go = useCallback((id: string | null) => {
     setCursor(id);
     setWrong(null);
+    setPointed(null);
     revealBoard();
   }, []);
 
@@ -144,12 +147,15 @@ function Learn({ lesson, rep, head, onPractice }: { lesson: LessonDetail; rep: R
   };
 
   const humanMoves = humanState?.kind === "ready" ? humanState.value.moves.slice(0, HUMAN_SHOWN) : [];
+  // One arrow for one reply: the one pointed at in the list, otherwise the one this line continues with.
+  const ahead = playerTurn ? null : stepForward(rep, index, cursor, line);
+  const shownReply = replies.find((r) => r.id === pointed) ?? replies.find((r) => r.id === ahead?.id) ?? replies[0] ?? null;
   const shapes = playerTurn
     ? arrow(mine?.uci, "best")
-    : [
-        ...replies.flatMap((reply) => arrow(reply.uci, "line")),
+    : withoutOverlaps([
+        ...arrow(shownReply?.uci, "line"),
         ...humanMoves.filter((m) => !m.node && m.p >= 0.08).flatMap((m) => arrow(m.uci, "human")),
-      ];
+      ]);
 
   const board = (
     <TrainBoard
@@ -254,7 +260,15 @@ function Learn({ lesson, rep, head, onPractice }: { lesson: LessonDetail; rep: R
           <ul className="ls-reply-list">
             {replies.map((reply) => (
               <li key={reply.id}>
-                <button type="button" className="ls-reply" onClick={() => go(reply.id)}>
+                <button
+                  type="button"
+                  className={`ls-reply${reply.id === shownReply?.id ? " is-shown" : ""}`}
+                  onClick={() => go(reply.id)}
+                  onPointerEnter={() => setPointed(reply.id)}
+                  onPointerLeave={() => setPointed(null)}
+                  onFocus={() => setPointed(reply.id)}
+                  onBlur={() => setPointed(null)}
+                >
                   <span className="ls-reply__san san">{figurine(reply.san)}</span>
                   <span className="ls-reply__why">
                     <LessonProse text={reply.purpose} />

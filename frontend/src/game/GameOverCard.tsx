@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api } from "../api/client";
 import type { AnalysisStatus, GameState } from "../api/types";
 import { linkProps, paths } from "../lib/router";
@@ -8,14 +8,21 @@ import { OUTCOME_KEY, STAMP_CLASS, outcomeOf, reasonText } from "./result";
 interface GameOverCardProps {
   state: GameState;
   onRematch: () => void;
+  /** Set when a new game was refused because another one is still in progress. */
+  activeGameId?: string | null;
 }
 
 /** The finished game's card slides up out of the drawer with its result stamped on it. */
-export function GameOverCard({ state, onRematch }: GameOverCardProps) {
+export function GameOverCard({ state, onRematch, activeGameId }: GameOverCardProps) {
   const outcome = outcomeOf(state) ?? "aborted";
   const analysis = useAnalysisStatus(state);
   const analysisQueued = analysis === "queued" || analysis === "running";
   const analysisDone = analysis === "done";
+  const resume = useRef<HTMLAnchorElement>(null);
+  // The "New game" button the player pressed is gone; hand focus to the way back into the running game.
+  useEffect(() => {
+    if (activeGameId) resume.current?.focus();
+  }, [activeGameId]);
   return (
     <section className={`card result result--${outcome}`} aria-labelledby="result-title">
       <span className="card__tab" style={{ "--tab-color": "var(--tab-games)", "--tab-color-ink": "var(--tab-games-ink)" } as React.CSSProperties}>
@@ -40,14 +47,24 @@ export function GameOverCard({ state, onRematch }: GameOverCardProps) {
             </span>
           </a>
         )}
+        {activeGameId && (
+          <p className="result__conflict" role="alert">
+            {t("game.activeElsewhere")}
+          </p>
+        )}
       </div>
       <div className="result__actions">
+        {activeGameId && (
+          <a ref={resume} className="btn btn--primary" {...linkProps(paths.game(activeGameId))}>
+            {t("home.continue")}
+          </a>
+        )}
         {analysisDone && (
-          <a className="btn btn--primary" {...linkProps(paths.review(state.id))}>
+          <a className={`btn ${activeGameId ? "btn--quiet" : "btn--primary"}`} {...linkProps(paths.review(state.id))}>
             {t("review.open")}
           </a>
         )}
-        {state.mode !== "imported" && (
+        {state.mode !== "imported" && !activeGameId && (
           <button type="button" className={`btn ${analysisDone ? "btn--quiet" : "btn--primary"}`} onClick={onRematch}>
             {t("game.newGame")}
           </button>

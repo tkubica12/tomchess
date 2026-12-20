@@ -105,8 +105,7 @@
 }
 
 .solve__board .board {
-  box-shadow: 0 0 0 4px var(--tab-train), 0 18px 40px -18px rgba(0, 0, 0, 0.8);
-  transition: box-shadow 160ms var(--ease-out);
+  --board-frame: var(--tab-train);
 }
 
 .solve__board .board--placeholder {
@@ -418,11 +417,11 @@
 }
 
 .solve--rush.is-solved .solve__board .board {
-  box-shadow: 0 0 0 4px var(--stamp-win), 0 18px 40px -18px rgba(0, 0, 0, 0.8);
+  --board-frame: var(--stamp-win);
 }
 
 .solve--rush.is-failed .solve__board .board {
-  box-shadow: 0 0 0 4px var(--stamp-loss), 0 18px 40px -18px rgba(0, 0, 0, 0.8);
+  --board-frame: var(--stamp-loss);
 }
 
 .solve--choose,
@@ -449,13 +448,11 @@
   color: var(--card-ink);
   text-align: left;
   text-decoration: none;
-  transition: transform 140ms var(--ease-out), border-color 140ms var(--ease-out), box-shadow 140ms var(--ease-out);
+  transition: border-color 140ms var(--ease-out);
 }
 
 .rush-choice:hover:not(:disabled) {
   border-color: var(--card-ink);
-  box-shadow: 0 3px 0 var(--card-ink);
-  transform: translateY(-2px);
 }
 
 .rush-choice:disabled {
@@ -652,7 +649,7 @@
 .tr-today.is-done {
   border: 1px solid var(--stamp-win);
   background: var(--stamp-win);
-  color: #fff;
+  color: var(--stamp-win-ink);
 }
 
 /* daily plan */

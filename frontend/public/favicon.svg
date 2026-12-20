@@ -1,10 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect width="64" height="64" rx="14" fill="#111418"/>
-  <path d="M10 14h16l3-5h14l3 5h8a4 4 0 0 1 4 4v34a4 4 0 0 1-4 4H10a4 4 0 0 1-4-4V18a4 4 0 0 1 4-4z" fill="#eef2f6"/>
-  <path d="M29 9h14l3 5H26z" fill="#f2c94c"/>
-  <path d="M6 21h52" stroke="#d4493d" stroke-width="2.2"/>
-  <g transform="translate(8.5 9) scale(.74)">
-    <path d="M14 50a2 2 0 0 1 2-2h4l4-10 5-7-7 4-6 2-5-3-1-4 2-5 9-12 9-5 4-6 3 7 6 7 4 9 1 7-1 2 1 3v14h4a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H16a2 2 0 0 1-2-2z" fill="#19222d"/>
-    <circle cx="28" cy="18" r="2.4" fill="#eef2f6"/>
-  </g>
+  <rect width="64" height="64" rx="14" fill="#1b222c"/>
+  <rect x="4" y="10" width="56" height="49.5" rx="3.5" fill="#eef2f6"/>
+  <path d="M24 5h18l3 5H21z" fill="#f2c94c"/>
+  <path d="M4 17h56" stroke="#d4493d" stroke-width="3"/>
+  <path d="M16.5 57.5V54q0-1.5 1.5-1.5h4c.6-5.2 3.5-11 9.5-17.5l-11 5.2q-3 1-5-.6c-2.2-1.8-1.7-4.6-1.7-4.6l3.2-6.2 7.5-7.3 5.5-3 3.5-5 3.3 6c6.2 3 9.7 9.5 9.7 18.5v14.5h1.5q1.5 0 1.5 1.5v3.5z" fill="#eef2f6" stroke="#eef2f6" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M16.5 57.5V54q0-1.5 1.5-1.5h4c.6-5.2 3.5-11 9.5-17.5l-11 5.2q-3 1-5-.6c-2.2-1.8-1.7-4.6-1.7-4.6l3.2-6.2 7.5-7.3 5.5-3 3.5-5 3.3 6c6.2 3 9.7 9.5 9.7 18.5v14.5h1.5q1.5 0 1.5 1.5v3.5z" fill="#19222d"/>
+  <circle cx="27" cy="25.5" r="2.3" fill="#eef2f6"/>
 </svg>
