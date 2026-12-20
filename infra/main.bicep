@@ -1,21 +1,25 @@
 targetScope = 'resourceGroup'
 
-param location string = resourceGroup().location
-param computeLocation string = 'germanywestcentral'
+param location string = 'germanywestcentral'
 param foundryGroup string
 param foundryAccount string
 @description('sub_claim_prefix returned by GitHub actions/oidc/customization/sub')
 param githubSubjectPrefix string
 
-var suffix = uniqueString(resourceGroup().id)
+var suffix = uniqueString(resourceGroup().id, location)
+
+module compute 'environment.bicep' = {
+  name: 'tomchess-environment'
+  params: { location: location }
+}
 
 resource runtime 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31' = {
-  name: 'tomchess-runtime'
+  name: 'tomchess-runtime-${location}'
   location: location
 }
 
 resource deploy 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31' = {
-  name: 'tomchess-deploy'
+  name: 'tomchess-deploy-${location}'
   location: location
 }
 
@@ -29,19 +33,10 @@ resource mainBranch 'Microsoft.ManagedIdentity/userAssignedIdentities/federatedI
   }
 }
 
-resource environment 'Microsoft.App/managedEnvironments@2025-07-01' = {
-  name: 'tomchess-${computeLocation}'
-  location: computeLocation
-  properties: {
-    workloadProfiles: [
-      { name: 'Consumption', workloadProfileType: 'Consumption' }
-    ]
-  }
-}
-
 resource registry 'Microsoft.ContainerRegistry/registries@2023-07-01' = {
   name: 'tomchess${suffix}'
   location: location
+  dependsOn: [compute]
   sku: { name: 'Basic' }
   properties: { adminUserEnabled: false }
 }
@@ -62,6 +57,7 @@ resource registryRoles 'Microsoft.Authorization/roleAssignments@2022-04-01' = [f
 resource storage 'Microsoft.Storage/storageAccounts@2023-05-01' = {
   name: 'tomchess${suffix}'
   location: location
+  dependsOn: [compute]
   kind: 'StorageV2'
   sku: { name: 'Standard_LRS' }
   properties: {
@@ -69,6 +65,12 @@ resource storage 'Microsoft.Storage/storageAccounts@2023-05-01' = {
     supportsHttpsTrafficOnly: true
     allowBlobPublicAccess: false
     allowSharedKeyAccess: false
+    publicNetworkAccess: 'Disabled'
+    networkAcls: {
+      bypass: 'None'
+      defaultAction: 'Deny'
+      ipRules: []
+    }
   }
 }
 
@@ -93,22 +95,38 @@ resource queueContributor 'Microsoft.Authorization/roleAssignments@2022-04-01' =
 }
 
 resource cosmos 'Microsoft.DocumentDB/databaseAccounts@2024-11-15' = {
-  name: 'tomchess-${computeLocation}-${suffix}'
-  location: computeLocation
+  name: 'tomchess-${location}-${uniqueString(resourceGroup().id)}'
+  location: location
   // Do not allocate a serverless account until compute capacity is confirmed.
-  dependsOn: [environment]
+  dependsOn: [compute]
   kind: 'GlobalDocumentDB'
   properties: {
     databaseAccountOfferType: 'Standard'
     locations: [
-      { locationName: computeLocation, failoverPriority: 0 }
+      { locationName: location, failoverPriority: 0 }
     ]
     capabilities: [
       { name: 'EnableServerless' }
     ]
     disableLocalAuth: true
+    publicNetworkAccess: 'Disabled'
+    ipRules: []
   }
 }
+
+module endpoints 'endpoint.bicep' = [for service in [
+  { group: 'Sql', id: cosmos.id, zone: 'privatelink.documents.azure.com' }
+  { group: 'queue', id: storage.id, zone: 'privatelink.queue.${az.environment().suffixes.storage}' }
+]: {
+  name: 'tomchess-${service.group}'
+  params: {
+    location: location
+    networkId: compute.outputs.networkId
+    group: service.group
+    serviceId: service.id
+    zoneName: service.zone
+  }
+}]
 
 resource database 'Microsoft.DocumentDB/databaseAccounts/sqlDatabases@2024-11-15' = {
   name: 'tomchess'
@@ -155,7 +173,7 @@ module inference 'inference.bicep' = {
 
 resource frontend 'Microsoft.Web/staticSites@2024-04-01' = {
   name: 'tomchess-web'
-  // SWA does not offer a Sweden Central management region.
+  // Keep the existing global site's management region.
   location: 'westeurope'
   sku: { name: 'Free', tier: 'Free' }
   properties: {
@@ -175,6 +193,7 @@ resource sitePublisher 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
 }
 
 output registryName string = registry.name
+output environmentName string = compute.outputs.environmentName
 output storageName string = storage.name
 output cosmosName string = cosmos.name
 output frontendHost string = frontend.properties.defaultHostname

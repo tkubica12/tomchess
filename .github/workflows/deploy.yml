@@ -30,8 +30,29 @@ jobs:
             az bicep build --file "$template" --stdout > /dev/null
           done
 
+  require-ci:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      actions: read
+    steps:
+      - name: Wait for main CI on the exact release commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          while true; do
+            result=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?event=push&branch=main&head_sha=$GITHUB_SHA&per_page=1" \
+              --jq '.workflow_runs[0] | if .status == "completed" then .conclusion else "pending" end')
+            case "$result" in
+              success) break ;;
+              pending) sleep 15 ;;
+              *) echo "CI for $GITHUB_SHA did not pass: $result" >&2; exit 1 ;;
+            esac
+          done
+
   deploy:
-    needs: validate
+    needs: [validate, require-ci]
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -41,8 +62,10 @@ jobs:
       id-token: write
     env:
       RG: ${{ vars.AZURE_RESOURCE_GROUP }}
-      ACR: ${{ vars.ACR_NAME }}
+      ACR: ${{ vars.AZURE_ACR_NAME }}
       API_BASE: ${{ vars.API_BASE }}
+      API: tomchess-api-vnet
+      WORKER: tomchess-worker-vnet
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -75,30 +98,41 @@ jobs:
       - name: Build API and worker
         if: steps.app.outputs.ready == 'true'
         run: docker build --build-arg "SOURCE_REVISION=$GITHUB_SHA" -t "$ACR.azurecr.io/tomchess:$GITHUB_SHA" backend
+      - name: Reject a superseded release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [[ "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" != "$GITHUB_SHA" ]]; then
+            echo 'The release commit is no longer the head of main.' >&2
+            exit 1
+          fi
       - uses: azure/login@v2
         with:
-          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          client-id: ${{ vars.AZURE_DEPLOY_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
       - name: Verify deployment access
         run: |
           az acr login --name "$ACR"
-          az containerapp show -g "$RG" -n tomchess-api -o none
-          az containerapp job show -g "$RG" -n tomchess-worker -o none
+          az containerapp show -g "$RG" -n "$API" -o none
+          az containerapp job show -g "$RG" -n "$WORKER" -o none
           az staticwebapp show -g "$RG" -n tomchess-web -o none
       - name: Release the same image to both workloads
         if: steps.app.outputs.ready == 'true'
         run: |
           image="$ACR.azurecr.io/tomchess:$GITHUB_SHA"
           docker push "$image"
-          az containerapp job update -g "$RG" -n tomchess-worker --image "$image" -o none
-          az containerapp update -g "$RG" -n tomchess-api --image "$image" \
+          az containerapp job update -g "$RG" -n "$WORKER" --image "$image" -o none
+          worker_image=$(az containerapp job show -g "$RG" -n "$WORKER" --query 'properties.template.containers[0].image' -o tsv)
+          test "$worker_image" = "$image"
+          az containerapp update -g "$RG" -n "$API" --image "$image" \
             --set-env-vars "PUBLIC_API_URL=$API_BASE" -o none
           for attempt in {1..30}; do
-            app=$(az containerapp show -g "$RG" -n tomchess-api -o json)
+            app=$(az containerapp show -g "$RG" -n "$API" -o json)
             if jq -e --arg image "$image" '
               .properties | .latestRevisionName == .latestReadyRevisionName and
-                .template.containers[0].image == $image and .template.scale.cooldownPeriod == 1200
+                .template.containers[0].image == $image and .template.scale.cooldownPeriod == 1200 and
+                .template.scale.minReplicas == 0 and .template.scale.maxReplicas == 1
             ' <<< "$app" > /dev/null; then
               break
             fi
@@ -108,7 +142,21 @@ jobs:
             fi
             sleep 10
           done
-          curl -fsS --retry 6 --retry-all-errors --max-time 120 "$API_BASE/healthz" -o /dev/null
+          fqdn=$(jq -er '.properties.configuration.ingress.fqdn' <<< "$app")
+          for base in "https://$fqdn" "$API_BASE"; do
+            curl -fsS --retry 6 --retry-all-errors --max-time 120 "$base/healthz" | jq -e '.status == "ok"' > /dev/null
+            for attempt in {1..4}; do
+              ready=$(curl -fsS --max-time 45 "$base/api/ready?wait=25")
+              if jq -e '.ready == true and .state == "ready"' <<< "$ready" > /dev/null; then
+                break
+              fi
+              if [[ $attempt == 4 ]]; then
+                echo "Chess engines not ready at $base." >&2
+                exit 1
+              fi
+              sleep 3
+            done
+          done
       - name: Get the site deployment token from Azure
         if: steps.app.outputs.ready == 'true'
         run: |

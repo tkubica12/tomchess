@@ -1,4 +1,4 @@
-param computeLocation string = 'germanywestcentral'
+param location string = 'germanywestcentral'
 param image string
 param frontendOrigin string
 param publicApiUrl string
@@ -17,18 +17,18 @@ param sessionSecret string
 param chesscomLinks string
 
 resource environment 'Microsoft.App/managedEnvironments@2025-07-01' existing = {
-  name: 'tomchess-${computeLocation}'
+  name: 'tomchess-vnet-${location}'
 }
 
 resource runtime 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31' existing = {
-  name: 'tomchess-runtime'
+  name: 'tomchess-runtime-${location}'
 }
 
 resource deploy 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31' existing = {
-  name: 'tomchess-deploy'
+  name: 'tomchess-deploy-${location}'
 }
 
-var suffix = uniqueString(resourceGroup().id)
+var suffix = uniqueString(resourceGroup().id, location)
 resource registry 'Microsoft.ContainerRegistry/registries@2023-07-01' existing = {
   name: 'tomchess${suffix}'
 }
@@ -38,7 +38,7 @@ resource storage 'Microsoft.Storage/storageAccounts@2023-05-01' existing = {
 }
 
 resource cosmos 'Microsoft.DocumentDB/databaseAccounts@2024-11-15' existing = {
-  name: 'tomchess-${computeLocation}-${suffix}'
+  name: 'tomchess-${location}-${uniqueString(resourceGroup().id)}'
 }
 
 var identity = {
@@ -64,8 +64,8 @@ var sharedEnv = [
 ]
 
 resource api 'Microsoft.App/containerApps@2025-07-01' = {
-  name: 'tomchess-api'
-  location: computeLocation
+  name: 'tomchess-api-vnet'
+  location: location
   identity: identity
   properties: {
     environmentId: environment.id
@@ -117,8 +117,8 @@ resource api 'Microsoft.App/containerApps@2025-07-01' = {
 }
 
 resource worker 'Microsoft.App/jobs@2025-07-01' = {
-  name: 'tomchess-worker'
-  location: computeLocation
+  name: 'tomchess-worker-vnet'
+  location: location
   identity: identity
   properties: {
     environmentId: environment.id
