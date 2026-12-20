@@ -1,0 +1,97 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+      - name: Install
+        run: pip install -r requirements-dev.txt
+      - name: Test
+        run: python -m pytest
+
+  frontend:
+    name: Frontend tests and build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Install
+        run: npm ci
+      - name: Type check
+        run: npm run typecheck
+      - name: Unit tests
+        run: npm test
+      - name: Build
+        env:
+          VITE_API_BASE: https://api.example.invalid
+        run: |
+          npm run build
+          test -s dist/index.html
+          test -s dist/staticwebapp.config.json
+          test -s dist/manifest.webmanifest
+
+  image:
+    name: Container image smoke test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Build
+        run: docker build -t tomchess:ci backend
+      - name: Real engines (Maia-3 move and Stockfish evaluation)
+        run: docker run --rm tomchess:ci python -m tomchess.selftest engines
+      - name: Worker exits on an empty queue
+        run: docker run --rm tomchess:ci python -m tomchess.worker
+      - name: API serves health and readiness
+        run: |
+          secret=$(openssl rand -hex 32)
+          docker run -d --name api -p 8000:8000 \
+            -e SESSION_SECRET="$secret" \
+            -e GOOGLE_CLIENT_ID=ci.apps.googleusercontent.com \
+            -e FRONTEND_ORIGIN=http://localhost:5173 \
+            tomchess:ci
+          for attempt in $(seq 1 30); do
+            curl -fsS http://localhost:8000/healthz && break
+            sleep 2
+          done
+          curl -fsS http://localhost:8000/healthz
+          ready=$(curl -fsS 'http://localhost:8000/api/ready?wait=25')
+          echo "$ready"
+          echo "$ready" | grep -q '"ready":true'
+          status=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8000/api/me)
+          test "$status" = 401
+      - name: API logs
+        if: always()
+        run: docker logs api || true

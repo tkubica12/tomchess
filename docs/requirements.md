@@ -24,10 +24,11 @@ TomChess je osobní šachová aplikace pro hru a výuku na webu a na Androidu. I
 
 1. **První partie na telefonu.** Hráč otevře `sachy.tomasonline.net` v Chromu na Androidu, přihlásí se přes Google a přidá si aplikaci na plochu. Zvolí *Hrát 10+5* proti nejslabšímu soupeři a dohraje partii prsty.
 2. **Návrat po uspání telefonu.** Uprostřed partie zamkne telefon. Po návratu aplikace načte ze serveru pozici a čas; hodiny mezitím běžely. Pokud čas mezitím vypršel, uvidí výsledek.
-3. **Rozbor po partii.** Hned po konci vidí zápis a přehrávač, za chvíli graf a nejvýše tři klíčové momenty s českým výkladem. U chyby si sám zkusí lepší tah a potom porovná svou větev s lepším pokračováním.
+3. **Rozbor po partii.** Hned po konci vidí zápis a přehrávač. Rozbor se spustí automaticky i bez otevření přehrávače. Po návratu vidí hodnocení všech tahů a nejvýše tři klíčové momenty s krátkým českým výkladem. U chyby si sám zkusí lepší tah, zvolí *Vysvětli víc* nebo se zeptá na vlastní nápad.
 4. **Denní trénink.** Na deset minut zopakuje pozici ze své dřívější chyby a vyřeší dvě úlohy na motiv, který mu nejde. Body získá za samostatné řešení.
 5. **Import historie.** Zadá své uživatelské jméno na chess.com nebo Lichess. Aplikace stáhne veřejné partie, rozebere je a ukáže první souhrn slabin s vyznačenou nejistotou.
 6. **Hra s přítelem (F5).** Vyzve pozvaného hráče k partii 10+5. Po výpadku spojení oba vidí stejnou pozici a čas.
+7. **Co kdybych zahrál jinak?** Hráč se vrátí před chybu a na analytické desce vyzkouší útok i obranu. Vidí, jak se hodnocení mění. Chce-li místo vlastní odpovědi černého zkusit obranu počítače, zvolí *Dohrát odsud*. Po tréninku se může vrátit k původní partii.
 
 ## 3. Funkční požadavky
 
@@ -50,9 +51,9 @@ TomChess je osobní šachová aplikace pro hru a výuku na webu a na Androidu. I
 | HRA-3 | Hodiny počítá jen server. Čas začne běžet až po připravení partie i soupeře, ne během probouzení služby. Tah za 12 s na začátku partie ponechá 9:53. Přírůstek se přičte právě jednou; neplatný nebo opakovaně doručený tah čas nemění. Soupeři se počítá i doba výpočtu. | MVP |
 | HRA-4 | Přepnutí aplikace, zamknutí telefonu ani výpadek sítě hodiny nezastaví. Po návratu klient převezme stav ze serveru. | MVP |
 | HRA-5 | Úplná pravidla: rošáda, braní mimochodem, proměna na všechny čtyři figury, mat, pat, trojí opakování a pravidlo 50 tahů (na žádost), automatická remíza po pětinásobném opakování nebo 75 tazích, nedostatečný materiál, vzdání. Po vypršení času je remíza, pokud soupeř nemůže dát mat žádnou posloupností legálních tahů. | MVP |
-| HRA-6 | Režim **Hrát** je bez nápovědy, hodnocení i vracení tahů a započítá se do ratingu. Režim **Trénovat** dovolí vrátit tah, žádat o postupnou nápovědu a pokračovat z odbočky; do herního ratingu se nepočítá. | MVP: Hrát a vracení tahů, F3: nápověda |
+| HRA-6 | V ostré partii (**Hrát**) není do konce hry dostupná žádná pomoc: hodnocení, doporučené tahy, rozbor, komentář, dotazy trenérovi ani vracení tahů. **Trénovat** dovolí vrátit tah, zapnout či vypnout živý komentář a hrát z odbočky. Trénink se do herního ratingu nepočítá. | MVP: oba režimy, F3: postupná nápověda |
 | HRA-7 | Rozehranou partii lze otevřít na jiném zařízení. Hru bez času lze odložit a později obnovit. | MVP |
-| HRA-8 | Partie se ukládá jako PGN včetně zbývajícího času po každém tahu, aby šlo později vyhodnotit časovou tíseň. | MVP |
+| HRA-8 | Partie se ukládá jako PGN. U časované partie se po každém tahu uloží i zbývající čas, aby šlo později vyhodnotit časovou tíseň. | MVP |
 
 ### 3.3 Soupeři a obtížnost
 
@@ -82,26 +83,29 @@ TomChess je osobní šachová aplikace pro hru a výuku na webu a na Androidu. I
 
 | ID | Požadavek | Priorita |
 |---|---|---|
-| ROZ-1 | Ihned po konci partie zápis a přehrávač (vpřed, vzad, skok na tah), i když rozbor ještě běží. | MVP |
+| ROZ-1 | Po každé dokončené partii se automaticky zadá rozbor. Doběhne i po zavření aplikace. Ihned je dostupný zápis a přehrávač (vpřed, vzad, skok na tah), během zpracování je vidět průběh. | MVP |
 | ROZ-2 | Ukazatel hodnocení a graf průběhu: hodnocení Stockfishe a pravděpodobnosti výhry, remízy a prohry (WDL), vždy z pohledu bílého. Mat se zobrazuje jako mat, ne jako velké číslo. | MVP |
-| ROZ-3 | Klasifikace každého tahu podle ztráty očekávaného bodu a přesnost tahů i partie (viz [výpočty](#5-pojmy-a-výpočty)). Vynucený tah a přehlédnutý mat se označí zvlášť. | MVP |
+| ROZ-3 | Hodnocení každého tahu obou stran, nejen vybraných momentů: **brilantní, skvělý, nejlepší, výborný, dobrý, teorie, nepřesnost, chyba, hrubá chyba, promarněná šance**. Zobrazit důvod, přesnost jednotlivých tahů i partie a zvlášť označit vynucený tah či přehlédnutý mat. Viz [výpočty](#5-pojmy-a-výpočty). | MVP |
 | ROZ-4 | Nejvýše tři klíčové momenty pro první průchod: povedené rozhodnutí, promarněná příležitost a situace k procvičení, pokud v partii skutečně nastaly. Ostatní tahy zůstanou dostupné. | MVP |
 | ROZ-5 | V klíčovém momentu deska stojí **před** rozhodnutím. Hráč může řešení skrýt a zkusit vlastní tah (*Zkusit znovu*). Uznává se i jiný dostatečně dobrý tah. | MVP |
-| ROZ-6 | Přepínač větví ze stejné pozice: **Moje hra / Lepší pokračování / Tah člověka mé úrovně**. Poslední je předpověď Maie pro rating hráče, ne hlasování skutečných hráčů. Shodné tahy se nezdvojují. Každou větev lze krokovat i animovat 3–5 tahů dopředu, odbočit vlastním tahem a jedním klepnutím se vrátit do partie. | MVP: první dvě větve, F2: tah člověka |
+| ROZ-6 | Přepínač větví ze stejné pozice: **Moje hra / Lepší pokračování / Tah člověka mé úrovně**. Poslední je předpověď Maie pro zvolenou úroveň, ne hlasování skutečných hráčů. Shodné tahy se nezdvojují. Každou větev lze krokovat i animovat 3–5 tahů dopředu a jedním klepnutím se vrátit do partie. | MVP, F2: přizpůsobení podle ratingu |
 | ROZ-7 | Praktická šance: odhad výsledku lidské partie z modelu Maia-3 vedle objektivního hodnocení, zřetelně odlišený. Zobrazí se až po ověření na samostatném vzorku partií. | F2 |
 | ROZ-8 | Stejný rozbor i pro importované partie. | F2 |
+| ROZ-9 | **Analytická odbočka:** ze zvolené pozice hráč táhne za obě barvy. Po každém tahu se aktualizuje hodnocení a nejlepší pokračování. Lze se vracet a zkoušet alternativy bez přepsání původního zápisu. | MVP |
+| ROZ-10 | **Dohrát odsud:** ze zvolené pozice včetně odbočky vznikne samostatná tréninková partie proti botovi. Výsledek, čas, zápis a rozbor originálu se nezmění. Trénink neovlivní rating. | MVP |
 
 ### 3.6 Trenér s jazykovým modelem
 
 | ID | Požadavek | Priorita |
 |---|---|---|
-| LLM-1 | Výklad píše model GPT-6.2 Sol z Azure AI Foundry česky a srozumitelně pro začátečníka. Popíše, co se stalo, proč byl tah dobrý nebo chybný, jaká byla hrozba, co bylo lepší a pravidlo pro příště. Zmíní i dobrá rozhodnutí. | MVP |
+| LLM-1 | GPT-6.2 Sol z Azure AI Foundry píše krátce, konkrétně a česky. Hráči tyká. Vysvětlí hrozbu, důsledek tahu a jednoduché pravidlo pro příště. Ocení i dobrá rozhodnutí. **Vysvětli víc** rozvede důvod a ukáže ověřené pokračování ze stejné pozice. | MVP |
 | LLM-2 | **Jazykový model šachy nepočítá.** Dostává jen strukturovaná fakta z enginů: hodnocení, WDL, nejlepší varianty, klasifikace tahů, taktické motivy a pravděpodobnosti tahů z Maie. Odkazuje na ně identifikátory. Tahy, výsledky ani čísla nesmí pocházet z volného textu modelu. | MVP |
 | LLM-3 | Každou variantu i konkrétní tvrzení o šachu, matu, zisku materiálu nebo hrozbě ověří před zobrazením kód nad příslušnou pozicí. Neověřitelná věta se vypustí, nelegální varianta se nikdy nezobrazí. | MVP |
 | LLM-4 | Pokud model nefunguje, zůstane přehrávač, graf a ověřené varianty. Výklad bude označený jako nedostupný s možností zkusit to znovu. | MVP |
-| LLM-5 | Dotazy na trenéra k libovolné pozici, například „Proč ne Jf3?“. Server navržený tah nejdřív propočítá enginem a model odpovídá jen z těchto faktů. | F2 |
+| LLM-5 | V rozboru lze položit volnou otázku ke konkrétní pozici z partie nebo odbočky, například „Proč ne Jf3?“. Server ověří, zda je tah možný, a propočítá ho enginem. Odpověď se váže k původnímu dotazu i po přechodu na jinou pozici. | MVP |
 | LLM-6 | Do modelu nejdou jména, e-maily ani účty hráčů, jen pozice, fakta z enginů a anonymní souhrn dovedností. | MVP |
 | LLM-7 | Limit volání na hráče a den, mezipaměť výkladů podle verze rozboru a zadání a nižší priorita pro hromadný import. | MVP |
+| LLM-8 | V tréninkové partii trenér po každém tahu krátce okomentuje situaci. Hráč může živé komentáře kdykoli vypnout a znovu zapnout. Tah nečeká na výklad. V ostré partii nejsou komentáře dostupné vůbec. | MVP |
 
 ### 3.7 Profil hráče a rating
 
@@ -163,7 +167,7 @@ TomChess je osobní šachová aplikace pro hru a výuku na webu a na Androidu. I
 |---|---|---|---|
 | NF-1 | Odezva | Při běžící službě potvrzení tahu hráče do 300 ms (p95, bez započtení sítě) a tah soupeře obvykle do 2 s. Tažení figury plynulé i na běžném telefonu. | MVP |
 | NF-2 | Studený start | Otevření aplikace okamžitě probudí API. Cíl je méně než 30 s do připravenosti soupeře. Hodiny do té doby neběží a klient ukazuje průběh. | MVP |
-| NF-3 | Úspora | API se uspí přibližně po 20 minutách (1 200 s) bez požadavků. Během partie, rozboru a lekce se neuspí. Jde o cíl k měření, ne o záruku přesného okamžiku. | MVP |
+| NF-3 | Úspora | Při aktivní hře s hodinami i bez času, procházení rozboru nebo lekci se API neuspí. Odložená hra ani nečinná karta ho nesmí udržovat vzhůru. Cílem je přechod na nulu přibližně po 20 minutách (1 200 s) od posledního požadavku na vstupu, nikoli záruka přesného okamžiku. Samotný výpočet rozboru na pozadí API nepotřebuje. Viz [pravidla aktivity](architecture.md#heartbeat-a-vnitřní-kontrola). | MVP |
 | NF-4 | Spolehlivost | Stav partie nikdy neexistuje jen v paměti. Každý tah se ukládá atomicky s revizí a příjem tahů je idempotentní. Po pádu instance se partie obnoví a selhání soupeře neznamená prohru hráče. | MVP |
 | NF-5 | Bezpečnost | Jen HTTPS. Ověření tokenu Google na serveru, relace v cookie `HttpOnly` a `Secure`, ochrana proti CSRF, CORS jen pro web aplikace a kontrola oprávnění u každého objektu. Přístup ke službám Azure přes spravovanou identitu bez klíčů. Žádná tajemství v repozitáři. | MVP |
 | NF-6 | Soukromí | Veřejný repozitář neobsahuje jména, e-maily, uživatelská jména na šachových serverech, seznam povolených adres ani identifikátory prostředků Azure. Telemetrie používá jen interní identifikátory. | MVP |
@@ -178,16 +182,18 @@ TomChess je osobní šachová aplikace pro hru a výuku na webu a na Androidu. I
 
 | Pojem | Definice |
 |---|---|
-| Hodnocení | Výstup Stockfishe ve středních pěšcích, vždy z pohledu bílého bez ohledu na otočení desky. Kladná hodnota zvýhodňuje bílého. |
+| Hodnocení | Výstup Stockfishe v setinách pěšce, vždy z pohledu bílého bez ohledu na otočení desky. Kladná hodnota zvýhodňuje bílého. |
 | WDL | Pravděpodobnosti výhry, remízy a prohry z [modelu WDL Stockfishe](https://github.com/official-stockfish/WDL_model). Popisují výsledky her enginů za podmínek kalibrace, ne šanci konkrétního člověka. |
 | Očekávaný bod | Z pohledu hráče na tahu `E = W + D / 2`: výhra má hodnotu 1, remíza 0,5 a prohra 0. |
 | Ztráta tahu | `ΔE = E(nejlepší tah) − E(zahraný tah)` ze stejné pozice, pro stejného hráče a při stejném výpočetním rozpočtu. |
 | Klasifikace | Výchozí prahy: nepřesnost od 0,05, chyba od 0,10 a hrubá chyba od 0,15 bodu. Odpovídají [prahům Lichess](https://github.com/lichess-org/lila/blob/master/modules/tree/src/main/Advice.scala) 0,1, 0,2 a 0,3 na škále šancí −1 až 1. Lichess je počítá z hodnocení v pěšcích, TomChess z WDL, proto se prahy budou ladit. |
 | Přesnost tahu | Podle [vzorce Lichess](https://lichess.org/page/accuracy): `103,1668 · exp(−0,04354 · (W_před − W_po)) − 3,1669`, kde `W = 100 · E`. Čísla nejsou srovnatelná s chess.com ani Lichess. |
 
+**Jak číst známky:** samotná ztráta bodu nerozliší všech deset kategorií. Nejlepší tah určí výpočet, výborný a dobrý se liší odchylkou od něj. Pro známky *skvělý* a *brilantní* musí být doložený zvláštní důvod, například jediná záchrana nebo korektní oběť. *Teorie* vyžaduje shodu se známou variantou zahájení a *promarněná šance* doloženou nevyužitou příležitost. Přesná pravidla a přednost překrývajících se kategorií ověříme na vzorových pozicích. Známky nepřiděluje jazykový model.
+
 **Příklad výpočtu:** hráč má před rozhodnutím po nejlepším tahu vyhlídku 60 % výhra, 30 % remíza a 10 % prohra, tedy 0,75 bodu. Po zahraném tahu má 30 %, 40 % a 30 %, tedy 0,50 bodu. Ztráta je **0,25 bodu**, tedy hrubá chyba. Nejde o pokles šance na výhru o 25 procentních bodů. Při nestabilním hodnocení se výpočet prohloubí, nebo se kategorický soud vynechá.
 
-**Příklad výkladu (ilustrační, ne partie hráče):** po `1. e4 e5 2. Bc4 Nc6 3. Qh5` je na tahu černý. Než uvidí řešení, dostane otázku: „Co soupeř udělá, když můj útok úplně ignoruje?“
+**Příklad výkladu (ilustrační, ne partie hráče):** po `1. e4 e5 2. Bc4 Nc6 3. Qh5` je na tahu černý. Trenér se zeptá: „Co ti hrozí na f7, když napadneš dámu?“ Po pokusu o řešení nabídne **Vysvětli víc**:
 
 - `3...Nf6? 4. Qxf7#`: jezdec sice napadne dámu, ale ta dá mat. Střelec z c4 kryje f7, takže král dámu nemůže vzít.
 - `3...g6 4. Qf3 Nf6`: černý nejdřív přeruší útok dámy na f7. Po nové hrozbě z f3 jezdec na f6 zastoupí dámě cestu.
@@ -197,7 +203,8 @@ Do tréninku se přenese motiv: před vlastním útokem zkontroluj bezprostředn
 ## 6. Mimo rozsah první verze
 
 - Nativní aplikace pro Android nebo iOS. PWA stačí a přehodnotí se jen při zásadním problému.
-- Veřejná registrace, hledání náhodných soupeřů, turnaje, veřejné žebříčky a chat.
+- Veřejná registrace, hledání náhodných soupeřů, turnaje, veřejné žebříčky a chat mezi hráči.
+- Hlasové předčítání výkladu (TTS). Trenér odpovídá textem; zvuky tahů jsou samostatná funkce.
 - Hra bez připojení k internetu. Možná později s Maiou a Stockfishem v prohlížeči, viz [roadmapa](roadmap.md#později-nebo-ke-zvážení).
 - Varianty šachu jako Chess960 a import nestandardních partií.
 - Detekce podvádění, placené funkce a reklamy.

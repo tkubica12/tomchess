@@ -1,0 +1,113 @@
+import type { AppConfig, GameState, GameSummary, Me, ReadyStatus, Settings, SetupChoice } from "./types";
+
+export const API_BASE = (import.meta.env.VITE_API_BASE as string | undefined)?.replace(/\/$/, "") || "http://localhost:8000";
+
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: string,
+    readonly body: Record<string, unknown> = {},
+  ) {
+    super(code);
+  }
+
+  /** Server state attached to a rejected game action (stale revision, illegal move…). */
+  get state(): GameState | undefined {
+    return this.body.state as GameState | undefined;
+  }
+}
+
+/** The request never reached a server answer (offline, DNS, CORS, aborted replica). */
+export class NetworkError extends Error {}
+
+let csrfToken = "";
+const unauthorizedListeners = new Set<() => void>();
+
+export function setCsrfToken(token: string): void {
+  csrfToken = token;
+}
+
+export function onUnauthorized(listener: () => void): () => void {
+  unauthorizedListeners.add(listener);
+  return () => unauthorizedListeners.delete(listener);
+}
+
+export function loginUrl(next: string): string {
+  return `${API_BASE}/auth/login?next=${encodeURIComponent(next)}`;
+}
+
+interface RequestOptions {
+  method?: "GET" | "POST" | "PUT" | "DELETE";
+  body?: unknown;
+  signal?: AbortSignal;
+  raw?: boolean;
+}
+
+async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  const method = options.method ?? "GET";
+  const headers: Record<string, string> = {};
+  if (options.body !== undefined) headers["Content-Type"] = "application/json";
+  if (method !== "GET") headers["X-CSRF-Token"] = csrfToken;
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE}${path}`, {
+      method,
+      headers,
+      credentials: "include",
+      body: options.body === undefined ? undefined : JSON.stringify(options.body),
+      signal: options.signal,
+      cache: "no-store",
+    });
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "AbortError") throw error;
+    throw new NetworkError(String(error));
+  }
+  if (response.status === 401) {
+    unauthorizedListeners.forEach((listener) => listener());
+    throw new ApiError(401, "unauthorized");
+  }
+  if (!response.ok) {
+    let body: Record<string, unknown> = {};
+    try {
+      body = await response.json();
+    } catch {
+      // Gateways answer 502/503 with HTML while a replica starts.
+    }
+    const code = typeof body.error === "string" ? body.error : typeof body.detail === "string" ? body.detail : `http_${response.status}`;
+    throw new ApiError(response.status, code, body);
+  }
+  if (options.raw) return (await response.text()) as T;
+  return (await response.json()) as T;
+}
+
+export function isTransient(error: unknown): boolean {
+  return error instanceof NetworkError || (error instanceof ApiError && (error.status >= 500 || error.status === 429));
+}
+
+export const api = {
+  me: () => request<Me>("/api/me"),
+  ready: (wait: number, signal?: AbortSignal) => request<ReadyStatus>(`/api/ready?wait=${wait}`, { signal }),
+  config: () => request<AppConfig>("/api/config"),
+  logout: () => request<{ ok: boolean }>("/auth/logout", { method: "POST" }),
+  saveSettings: (settings: Partial<Settings>) =>
+    request<{ settings: Settings }>("/api/me/settings", { method: "PUT", body: settings }),
+  games: () => request<{ games: GameSummary[] }>("/api/games"),
+  activeGame: () => request<{ game: GameState | null }>("/api/games/active"),
+  newGame: (choice: SetupChoice) => request<GameState>("/api/games", { method: "POST", body: choice }),
+  game: (id: string, after?: number, wait = 0, signal?: AbortSignal) => {
+    const query = after === undefined ? "" : `?after=${after}&wait=${wait}`;
+    return request<GameState>(`/api/games/${encodeURIComponent(id)}${query}`, { signal });
+  },
+  move: (id: string, body: { requestId: string; expectedRevision: number; uci: string }) =>
+    request<GameState>(`/api/games/${encodeURIComponent(id)}/moves`, { method: "POST", body }),
+  resign: (id: string, requestId: string) =>
+    request<GameState>(`/api/games/${encodeURIComponent(id)}/resign`, { method: "POST", body: { requestId } }),
+  claimDraw: (id: string) => request<GameState>(`/api/games/${encodeURIComponent(id)}/draw`, { method: "POST" }),
+  abort: (id: string) => request<GameState>(`/api/games/${encodeURIComponent(id)}/abort`, { method: "POST" }),
+  takeback: (id: string, expectedRevision: number) =>
+    request<GameState>(`/api/games/${encodeURIComponent(id)}/takeback`, { method: "POST", body: { expectedRevision } }),
+  pause: (id: string) => request<GameState>(`/api/games/${encodeURIComponent(id)}/pause`, { method: "POST" }),
+  pgn: (id: string) => request<string>(`/api/games/${encodeURIComponent(id)}/pgn`, { raw: true }),
+  heartbeat: (kind: "game" | "analysis" | "lesson", id: string) =>
+    request<{ continue: boolean }>("/api/heartbeat", { method: "POST", body: { kind, id } }),
+};

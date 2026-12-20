@@ -1,0 +1,16 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+backend/.models/
+
+# Node
+node_modules/
+frontend/dist/
+frontend/dev-dist/
+
+# Local configuration and data
+.env
+.env.local
+*.local.json

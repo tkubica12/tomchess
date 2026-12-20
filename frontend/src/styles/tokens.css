@@ -1,0 +1,97 @@
+:root {
+  --font-ui: "Atkinson Hyperlegible Next Variable", "Segoe UI", system-ui, sans-serif;
+  --font-display: "Anybody Variable", var(--font-ui);
+
+  --step--1: 0.8125rem;
+  --step-0: 1rem;
+  --step-1: 1.125rem;
+  --step-2: 1.375rem;
+  --step-3: 1.75rem;
+  --step-4: 2.375rem;
+  --step-5: 3.25rem;
+
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+  --space-7: 3rem;
+
+  --radius-card: 6px;
+  --radius-tab: 8px;
+  --touch: 44px;
+
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --pull: 220ms;
+
+  /* Index-tab colours are fixed across themes: they are the physical tabs. */
+  --tab-play: #f2c94c;
+  --tab-play-ink: #2b2200;
+  --tab-games: #5cc4d8;
+  --tab-games-ink: #032830;
+  --tab-train: #7fcf7c;
+  --tab-train-ink: #0d2a0c;
+  --tab-profile: #f2917f;
+  --tab-profile-ink: #3a0f08;
+
+  --stamp-win: #1f7a45;
+  --stamp-loss: #c23a2c;
+  --stamp-draw: #3e5674;
+  --stamp-void: #6b7480;
+
+  --card: #e8ecef;
+  --card-raised: #f3f5f7;
+  --card-ink: #19222d;
+  --card-ink-2: #46525f;
+  --card-rule: #c3d3e4;
+  --card-head: #d4493d;
+
+  --sq-light: #dde4ea;
+  --sq-dark: #7e93ab;
+  --coord-on-light: #4a627d;
+  --coord-on-dark: #f2f5f8;
+  /* Rubber-stamp ink: fractal speckle, ~90% coverage, used as an alpha mask. */
+  --ink-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='70'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' seed='7'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -4 0 0 0 3'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  --sq-last: rgba(242, 201, 76, 0.5);
+  --sq-selected: rgba(92, 196, 216, 0.55);
+  --sq-dest: rgba(25, 34, 45, 0.32);
+  --sq-premove: rgba(242, 145, 127, 0.45);
+}
+
+:root,
+[data-theme="dark"] {
+  color-scheme: dark;
+  --drawer-0: #111418;
+  --drawer-1: #181c21;
+  --drawer-2: #20252c;
+  --drawer-3: #2a3038;
+  --drawer-line: #2f363f;
+  --ink: #eef2f6;
+  --ink-2: #c3ccd6;
+  --ink-3: #95a1ae;
+  --focus: #f2c94c;
+  --shadow-card: 0 1px 0 rgba(255, 255, 255, 0.05) inset, 0 10px 24px -12px rgba(0, 0, 0, 0.75),
+    0 2px 4px rgba(0, 0, 0, 0.35);
+  --shadow-recess: inset 0 2px 6px rgba(0, 0, 0, 0.55), inset 0 -1px 0 rgba(255, 255, 255, 0.04);
+  --signal-low: #ff6f5c;
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+  --drawer-0: #d5dce3;
+  --drawer-1: #c8d0d9;
+  --drawer-2: #e3e8ed;
+  --drawer-3: #b9c3ce;
+  --drawer-line: #aeb9c5;
+  --ink: #141b24;
+  --ink-2: #2f3a47;
+  --ink-3: #4d5a68;
+  --focus: #1b6f80;
+  --card: #f6f8fa;
+  --card-raised: #ffffff;
+  --shadow-card: 0 1px 0 rgba(255, 255, 255, 0.7) inset, 0 10px 22px -14px rgba(20, 30, 45, 0.55),
+    0 2px 4px rgba(20, 30, 45, 0.18);
+  --shadow-recess: inset 0 2px 5px rgba(20, 30, 45, 0.25), inset 0 -1px 0 rgba(255, 255, 255, 0.5);
+  --signal-low: #c23a2c;
+}
