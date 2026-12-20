@@ -1,8 +1,9 @@
-"""Deployment self-test: ``python -m tomchess.selftest [engines] [cosmos] [queue] [llm]``.
+"""Deployment self-test: ``python -m tomchess.selftest [engines] [cosmos] [queue] [llm] [tablebase]``.
 
 Runs inside the production image with the production environment and managed identity, so it
-proves the real wiring: engines load and play, Cosmos DB and the queue accept the identity, and
-every configured Foundry deployment answers with a non-empty Czech sentence. Prints one JSON line
+proves the real wiring: engines load and play, Cosmos DB and the queue accept the identity,
+every configured Foundry deployment answers with a non-empty Czech sentence, and the endgame
+tablebase is reachable and answers a known position correctly. Prints one JSON line
 per check and exits non-zero when any check fails. It never prints secrets or user data.
 """
 
@@ -126,6 +127,28 @@ async def check_llm(settings: Settings, platform) -> bool:
         await llm.close()
 
 
+async def check_tablebase(settings: Settings) -> bool:
+    from .lessons.tablebase import LichessTablebase
+
+    tablebase = LichessTablebase(settings.tablebase_url)
+    started = time.monotonic()
+    try:
+        # King and pawn against king, White to move: a known win; Kd2 and Kf2 lose it, e3 keeps it.
+        board = chess.Board("8/8/4k3/8/4K3/8/4P3/8 w - - 0 1")
+        probe = await tablebase.probe(board)
+        ok = probe is not None and probe.wdl == 1 and \
+            {m.san for m in probe.moves if m.wdl == 1} == {"e3", "Kd4", "Kf4"}
+        _print("tablebase", ok, url=settings.tablebase_url, seconds=round(time.monotonic() - started, 1),
+               result=None if probe is None else probe.wdl,
+               winning=None if probe is None else sorted(m.san for m in probe.moves if m.wdl == 1))
+        return ok
+    except Exception as exc:  # noqa: BLE001
+        _print("tablebase", False, error=type(exc).__name__, detail=str(exc)[:200])
+        return False
+    finally:
+        await tablebase.close()
+
+
 async def run(selected: set[str]) -> int:
     from .platform import Platform
 
@@ -141,6 +164,8 @@ async def run(selected: set[str]) -> int:
             results.append(await check_queue(settings, platform))
         if "llm" in selected:
             results.append(await check_llm(settings, platform))
+        if "tablebase" in selected:
+            results.append(await check_tablebase(settings))
     finally:
         await platform.close()
     ok = all(results)
@@ -151,7 +176,7 @@ async def run(selected: set[str]) -> int:
 def main() -> None:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
-    checks = {"engines", "cosmos", "queue", "llm"}
+    checks = {"engines", "cosmos", "queue", "llm", "tablebase"}
     selected = set(sys.argv[1:]) or checks
     unknown = selected - checks
     if unknown:

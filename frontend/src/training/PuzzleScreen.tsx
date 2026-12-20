@@ -146,7 +146,7 @@ export function PuzzleScreen({ source }: { source: PuzzleSource }) {
 }
 
 /** On a miss: the solution from the position before the wrong move. */
-function failedLine(run: PuzzleRun | null): Variant | null {
+export function failedLine(run: PuzzleRun | null): Variant | null {
   if (!run || run.phase !== "failed") return null;
   const fen = safePlay(puzzleStart(run.puzzle), run.line);
   if (!fen) return null;
@@ -229,7 +229,7 @@ function PuzzleSide({ run, error, solution, index, onStep, onNext, leaving }: Si
   );
 }
 
-function OutcomeFacts({ outcome }: { outcome: PuzzleOutcome }) {
+export function OutcomeFacts({ outcome }: { outcome: PuzzleOutcome }) {
   const change = outcome.ratingChange;
   return (
     <dl className="solve__outcome">

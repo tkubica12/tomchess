@@ -1,0 +1,466 @@
+{
+  "version": 1,
+  "note": "Vlastní výukový obsah TomChess (AGPL-3.0). Tahy repertoáru a řešení ověřuje backend/scripts/verify_lessons.py: Stockfish a tabulky koncovek Syzygy.",
+  "courses": [
+    {
+      "id": "openings",
+      "title": "Zahájení",
+      "summary": "Malý vlastní repertoár za bílé i černé: proč který tah hraješ a co na tebe soupeři nejčastěji zkusí."
+    },
+    {
+      "id": "mates",
+      "title": "Maty a obrana",
+      "summary": "Mat jedním a dvěma tahy, slabá pole f2 a f7, mat na poslední řadě a základní maty dámou a věží."
+    },
+    {
+      "id": "endgames",
+      "title": "Koncovky",
+      "summary": "Opozice, pěšcový průlom a základní věžové koncovky. Každý tvůj tah ověří tabulky koncovek."
+    }
+  ],
+  "lessons": [
+    {
+      "id": "rep-white-e4",
+      "course": "openings",
+      "kind": "repertoire",
+      "side": "white",
+      "title": "Bílými: 1.e4 a italská hra",
+      "summary": "Rychlý vývoj, rošáda a tlak na f7. Na každou běžnou odpověď černého máš jednoduchý plán.",
+      "intro": [
+        "Repertoár je malá sada tahů, které hraješ pořád stejně. Nemusíš znát dlouhou teorii – důležité je vědět, proč který tah hraješ.",
+        "Začínáš 1.e4: pěšec obsadí střed a otevře cestu dámě i střelci. Proti 1...e5 hraješ italskou hru, proti ostatním odpovědím zdravé tahy, které berou střed a vyvíjejí figury."
+      ],
+      "lines": [
+        {"id": "italian", "title": "Italská hra", "moves": [
+          ["e4", "Obsadíš střed a otevřeš cestu dámě a střelci f1."],
+          ["e5", "Černý odpovídá stejně a drží svůj díl středu."],
+          ["Nf3", "Vyvineš jezdce a hned napadneš pěšce e5."],
+          ["Nc6", "Černý kryje pěšce e5 vývinem jezdce."],
+          ["Bc4", "Střelec míří na f7 – nejslabší pole černého, které kryje jen král."],
+          ["Bc5", "Černý staví střelce zrcadlově a míří na tvé pole f2."],
+          ["c3", "Připravíš d4: až ho zahraješ, budeš mít ve středu dva pěšce."],
+          ["Nf6", "Černý vyvíjí jezdce a napadá pěšce e4."],
+          ["d3", "Pevně kryješ e4 a otevřeš cestu střelci c1."],
+          ["d6", "Černý kryje e5 a uvolňuje střelce c8."],
+          ["O-O", "Rošáda: král je v bezpečí a věž se dostane do hry."],
+          ["O-O", "Černý také schová krále."]
+        ]},
+        {"id": "two-knights", "title": "Obrana dvou jezdců", "moves": [
+          "e4", "e5", "Nf3", "Nc6", "Bc4",
+          ["Nf6", "Černý místo střelce vyvíjí druhého jezdce a napadá e4."],
+          ["d3", "Klidně kryješ e4. Ostrý útok Jg5 nech na později – tady stačí zdravý vývoj."],
+          ["Be7", "Černý se chystá na rošádu."],
+          ["O-O", "Rošáda. Potom můžeš pokračovat Ve1, c3 a d4."],
+          ["O-O", "Černý také rošuje."]
+        ]},
+        {"id": "philidor", "title": "Philidorova obrana", "moves": [
+          "e4", "e5", "Nf3",
+          ["d6", "Philidorova obrana: černý kryje e5 pěšcem, jeho střelec f8 ale zůstane zavřený."],
+          ["d4", "Hned útočíš ve středu, dokud černý nemá vyvinuté figury."],
+          ["exd4", "Černý bere pěšce."],
+          ["Nxd4", "Bereš zpět jezdcem, který teď stojí pěkně ve středu."],
+          ["Nf6", "Černý vyvíjí jezdce a napadá e4."],
+          ["Nc3", "Kryješ e4 a vyvíjíš další figuru. Dál přijde Sc4 nebo Se2 a rošáda."]
+        ]},
+        {"id": "petrov", "title": "Petrovova obrana", "moves": [
+          "e4", "e5", "Nf3",
+          ["Nf6", "Petrovova obrana: černý místo obrany e5 napadá tvého pěšce e4."],
+          ["Nxe5", "Bereš pěšce e5."],
+          ["d6", "Černý nejdřív vyžene jezdce. Hned 3...Jxe4? by po 4.De2 ztrácelo."],
+          ["Nf3", "Jezdec ustoupí zpět na dobré pole."],
+          ["Nxe4", "Teprve teď černý bere pěšce zpět."],
+          ["d4", "Obsadíš střed a připravíš Sd3 s rychlým vývojem."]
+        ]},
+        {"id": "sicilian", "title": "Sicilská obrana", "moves": [
+          "e4",
+          ["c5", "Sicilská obrana: černý bojuje o pole d4 z boku."],
+          ["Nf3", "Vyvíjíš jezdce a připravuješ d4."],
+          ["d6", "Černý hlídá pole e5 a uvolňuje střelce c8."],
+          ["d4", "Otevřeš střed, kde máš rychlejší vývin."],
+          ["cxd4", "Černý mění pěšce c za tvého pěšce d."],
+          ["Nxd4", "Bereš zpět jezdcem, který ovládá střed."],
+          ["Nf6", "Černý napadá e4."],
+          ["Nc3", "Kryješ e4 vývinem jezdce."]
+        ]},
+        {"id": "french", "title": "Francouzská obrana", "moves": [
+          "e4",
+          ["e6", "Francouzská obrana: černý připravuje d5."],
+          ["d4", "Když ti černý nechá střed, vezmi si ho oběma pěšci."],
+          ["d5", "Černý napadá pěšce e4."],
+          ["Nc3", "Kryješ e4 a vyvíjíš jezdce."],
+          ["Nf6", "Černý znovu napadá e4."],
+          ["e5", "Postoupíš s tempem: jezdec musí ustoupit a ty získáš prostor."]
+        ]},
+        {"id": "scandinavian", "title": "Skandinávská obrana", "moves": [
+          "e4",
+          ["d5", "Skandinávská obrana: černý hned napadá e4."],
+          ["exd5", "Vezmeš pěšce."],
+          ["Qxd5", "Černá dáma bere zpět, ale do středu vyšla brzy."],
+          ["Nc3", "Vyvineš jezdce s tempem – napadáš dámu."],
+          ["Qa5", "Dáma ustoupí na pole, kde ji jen tak nenapadneš."],
+          ["d4", "Obsadíš střed a otevřeš cestu střelci c1."],
+          ["Nf6", "Černý vyvíjí jezdce."],
+          ["Nf3", "Další vývin. Brzy přijde Sc4 nebo Sd2 a rošáda."]
+        ]},
+        {"id": "caro-kann", "title": "Caro-Kann", "moves": [
+          "e4",
+          ["c6", "Caro-Kann: černý připravuje d5 tak, aby mohl brát zpět pěšcem c6."],
+          ["d4", "Vezmeš si střed oběma pěšci."],
+          ["d5", "Černý napadá e4."],
+          ["Nc3", "Kryješ e4 jezdcem."],
+          ["dxe4", "Černý mění pěšce ve středu."],
+          ["Nxe4", "Bereš zpět; jezdec stojí ve středu."],
+          ["Bf5", "Černý vyvede střelce a napadne jezdce."],
+          ["Ng3", "Jezdec ustoupí s tempem – teď sám napadá střelce."]
+        ]}
+      ]
+    },
+    {
+      "id": "rep-black-e4",
+      "course": "openings",
+      "kind": "repertoire",
+      "side": "black",
+      "title": "Černými proti 1.e4: 1...e5",
+      "summary": "Odpovíš symetricky, vyvineš figury a ohlídáš si pole f7 proti rychlým útokům.",
+      "intro": [
+        "Proti 1.e4 hraješ 1...e5: stejně jako bílý obsadíš střed a otevřeš cestu figurám.",
+        "Hlídej pole f7 – kryje ho jen tvůj král, a proto na něj míří většina rychlých útoků. Nejdřív vyvíjej jezdce a střelce, pak rošuj."
+      ],
+      "lines": [
+        {"id": "italian", "title": "Italská hra", "moves": [
+          ["e4", "Bílý obsadí střed a otevře cestu dámě i střelci."],
+          ["e5", "Odpovíš stejně a držíš svůj díl středu."],
+          ["Nf3", "Bílý vyvíjí jezdce a napadá e5."],
+          ["Nc6", "Kryješ e5 vývinem jezdce."],
+          ["Bc4", "Bílý míří střelcem na tvé slabé pole f7."],
+          ["Bc5", "Postavíš střelce aktivně proti poli f2."],
+          ["c3", "Bílý chystá d4."],
+          ["Nf6", "Vyvíjíš jezdce a napadáš e4."],
+          ["d3", "Bílý kryje e4."],
+          ["d6", "Pevně kryješ e5 a otevřeš střelce c8."],
+          ["O-O", "Bílý rošuje."],
+          ["O-O", "Rošáda – i tvůj král je v bezpečí."]
+        ]},
+        {"id": "ruy-lopez", "title": "Španělská hra", "moves": [
+          "e4", "e5", "Nf3", "Nc6",
+          ["Bb5", "Španělská hra: bílý napadá jezdce, který kryje e5."],
+          ["a6", "Zeptáš se střelce, co chce dělat."],
+          ["Ba4", "Střelec ustoupí a dál tlačí na jezdce."],
+          ["Nf6", "Vyvíjíš jezdce s útokem na e4."],
+          ["O-O", "Bílý rošuje a dává králi bezpečí."],
+          ["Be7", "Připravíš si rošádu."]
+        ]},
+        {"id": "scotch", "title": "Skotská hra", "moves": [
+          "e4", "e5", "Nf3", "Nc6",
+          ["d4", "Skotská hra: bílý hned otevírá střed."],
+          ["exd4", "Vezmeš pěšce."],
+          ["Nxd4", "Bílý bere zpět jezdcem."],
+          ["Nf6", "Vyvíjíš jezdce a napadáš e4."],
+          ["Nxc6", "Bílý mění jezdce."],
+          ["bxc6", "Bereš ke středu a otevřeš si sloupec b."]
+        ]},
+        {"id": "early-queen", "title": "Brzký útok dámou", "moves": [
+          "e4", "e5",
+          ["Qh5", "Bílá dáma vyjela brzy. Napadá e5 a s pomocí střelce chystá mat na f7."],
+          ["Nc6", "Kryješ e5 a vyvíjíš jezdce."],
+          ["Bc4", "Teď hrozí Dxf7 mat!"],
+          ["g6", "Zastavíš hrozbu a vyženeš dámu. Jf6?? by prohrálo po Dxf7 mat."],
+          ["Qf3", "Dáma se vrací a znovu míří na f7."],
+          ["Nf6", "Zavřeš dámě cestu na f7 a vyvíjíš jezdce."]
+        ]},
+        {"id": "bishops-opening", "title": "Střelcova hra", "moves": [
+          "e4", "e5",
+          ["Bc4", "Střelcova hra: bílý hned míří na f7."],
+          ["Nf6", "Napadneš e4 a jezdec zároveň kryje pole h7 a d5."],
+          ["d3", "Bílý kryje e4."],
+          ["Bc5", "Postavíš střelce na aktivní diagonálu."]
+        ]},
+        {"id": "vienna", "title": "Vídeňská hra", "moves": [
+          "e4", "e5",
+          ["Nc3", "Vídeňská hra: bílý vyvíjí jezdce a kryje e4."],
+          ["Nf6", "Vyvíjíš jezdce a chystáš d5."],
+          ["Nf3", "Bílý vyvíjí i druhého jezdce."],
+          ["Nc6", "Hra čtyř jezdců: obě strany vyvinou jezdce na nejlepší pole."]
+        ]},
+        {"id": "center-game", "title": "Středová hra", "moves": [
+          "e4", "e5",
+          ["d4", "Bílý hned otevírá střed."],
+          ["exd4", "Vezmeš pěšce."],
+          ["Qxd4", "Bílá dáma bere zpět, ale ve středu bude terčem."],
+          ["Nc6", "Vyvineš jezdce s tempem – napadáš dámu."],
+          ["Qe3", "Dáma ustupuje."],
+          ["Nf6", "Další vývin s útokem na e4."]
+        ]},
+        {"id": "kings-gambit", "title": "Královský gambit", "moves": [
+          "e4", "e5",
+          ["f4", "Královský gambit: bílý nabízí pěšce za rychlý útok."],
+          ["exf4", "Vezmeš pěšce."],
+          ["Nf3", "Bílý vyvíjí jezdce a brání šachu Dh4+."],
+          ["d5", "Úder ve středu: otevřeš si figury a převezmeš iniciativu."]
+        ]}
+      ]
+    },
+    {
+      "id": "rep-black-d4",
+      "course": "openings",
+      "kind": "repertoire",
+      "side": "black",
+      "title": "Černými proti 1.d4 a dalším: 1...d5",
+      "summary": "Pevný pěšec d5, jezdec f6 a pěšec e6. Stejný plán funguje i proti londýnskému systému a anglické hře.",
+      "intro": [
+        "Proti 1.d4 odpovíš 1...d5 a pěšce d5 budeš pevně krýt jezdcem f6 a pěšcem e6. Pak vyvineš střelce f8 a rošuješ.",
+        "Na tahy jako 1.c4 nebo 1.Jf3 odpovíš obsazením středu: 1...e5 nebo 1...d5."
+      ],
+      "lines": [
+        {"id": "queens-gambit", "title": "Dámský gambit", "moves": [
+          ["d4", "Bílý obsadí střed pěšcem d."],
+          ["d5", "Odpovíš stejně a držíš střed."],
+          ["c4", "Dámský gambit: bílý nabízí pěšce, aby tvého pěšce odlákal ze středu."],
+          ["e6", "Gambit odmítneš a pevně kryješ d5."],
+          ["Nc3", "Bílý zvyšuje tlak na d5."],
+          ["Nf6", "Kryješ d5 jezdcem."],
+          ["Bg5", "Bílý váže jezdce k dámě."],
+          ["Be7", "Zrušíš vazbu: střelec se postaví mezi jezdce a dámu."],
+          ["e3", "Bílý otevírá druhého střelce."],
+          ["O-O", "Rošáda – král je v bezpečí."]
+        ]},
+        {"id": "queens-gambit-nf3", "title": "Dámský gambit s Jf3", "moves": [
+          "d4", "d5", "c4", "e6",
+          ["Nf3", "Bílý vyvíjí jezdce."],
+          ["Nf6", "I ty vyvineš jezdce a kryješ d5."],
+          ["Nc3", "Bílý přidá další tlak na d5."],
+          ["Be7", "Připravíš si rošádu."]
+        ]},
+        {"id": "london", "title": "Londýnský systém", "moves": [
+          "d4", "d5",
+          ["Bf4", "Londýnský systém: bílý vyvede střelce dřív, než zahraje e3."],
+          ["Nf6", "Vyvíjíš jezdce."],
+          ["e3", "Bílý otevírá druhého střelce."],
+          ["e6", "Pevně kryješ d5 a otevřeš střelce f8."],
+          ["Nf3", "Bílý vyvíjí jezdce."],
+          ["Bd6", "Postavíš střelce proti střelci f4 a nabídneš výměnu."]
+        ]},
+        {"id": "knight-first", "title": "1.d4 d5 2.Jf3", "moves": [
+          "d4", "d5",
+          ["Nf3", "Bílý vyvíjí jezdce a nechává si možnosti."],
+          ["Nf6", "Vyvíjíš jezdce."],
+          ["c4", "Dámský gambit o tah později."],
+          ["e6", "Pevně kryješ d5."]
+        ]},
+        {"id": "english", "title": "Anglická hra", "moves": [
+          ["c4", "Anglická hra: bílý bojuje o střed z boku."],
+          ["e5", "Obsadíš střed pěšcem e."],
+          ["Nc3", "Bílý hlídá pole d5."],
+          ["Nf6", "Vyvíjíš jezdce."],
+          ["g3", "Bílý chystá střelce na g2."],
+          ["d5", "Uvolníš si střed; po výměně na d5 bereš jezdcem."]
+        ]},
+        {"id": "reti", "title": "Rétiho hra", "moves": [
+          ["Nf3", "Bílý vyvíjí jezdce a čeká, co uděláš."],
+          ["d5", "Obsadíš střed."],
+          ["g3", "Bílý chystá střelce na g2."],
+          ["Nf6", "Vyvíjíš jezdce."],
+          ["Bg2", "Střelec na dlouhé diagonále tlačí na střed."],
+          ["e6", "Pevně kryješ d5 a otevřeš střelce f8."]
+        ]}
+      ]
+    },
+    {
+      "id": "mate-in-1",
+      "course": "mates",
+      "kind": "steps",
+      "title": "Mat jedním tahem",
+      "summary": "Nejdřív se dívej na šachy – mat se často skrývá právě mezi nimi.",
+      "intro": [
+        "Mat je cíl celé partie: král je v šachu a nemá obranu. Nemůže uhnout, šach se nedá zakrýt a figuru, která ho dává, nejde vzít.",
+        "Než zahraješ, projdi všechny své šachy. U každého se zeptej: kam může král utéct a dá se šach zakrýt?"
+      ],
+      "steps": [
+        {"id": "queen-and-king", "title": "Dáma a král", "type": "find", "mate": true, "fen": "4k3/8/4K3/8/8/8/8/7Q w - - 0 1",
+         "prompt": "Tvůj král hlídá pole před černým králem. Dej mat dámou.",
+         "explain": "Dh8 (nebo Da8) je mat: dáma drží celou osmou řadu a tvůj král pole d7, e7 a f7."},
+        {"id": "puzzles", "title": "Úlohy", "type": "puzzles", "themes": ["mateIn1"], "count": 5,
+         "prompt": "Vyřeš pět úloh s matem jedním tahem."}
+      ]
+    },
+    {
+      "id": "mate-in-2",
+      "course": "mates",
+      "kind": "steps",
+      "title": "Mat dvěma tahy",
+      "summary": "Tah, po kterém soupeř nemá na výběr: šach, braní, nebo hrozba matu bez obrany.",
+      "intro": [
+        "U matu dvěma tahy hledej první tah, který soupeři nedá na výběr: šach, braní nebo hrozbu matu, proti které nemá obranu.",
+        "Často pomůže oběť: dáš figuru, aby se král nebo jeho obránce musel postavit na špatné pole."
+      ],
+      "steps": [
+        {"id": "puzzles", "title": "Úlohy", "type": "puzzles", "themes": ["mateIn2"], "count": 5,
+         "prompt": "Vyřeš pět úloh s matem dvěma tahy."}
+      ]
+    },
+    {
+      "id": "back-rank",
+      "course": "mates",
+      "kind": "steps",
+      "title": "Mat na poslední řadě",
+      "summary": "Král za vlastními pěšci nemá kam uhnout. Nauč se ten mat dát i mu předejít.",
+      "intro": [
+        "Po rošádě stojí král často za třemi pěšci. Když na poslední řadu vnikne věž nebo dáma, král nemá kam uhnout a je mat.",
+        "Obrana je jednoduchá: včas posuň jednoho z pěšců před králem (třeba h3) a dej králi 'okénko'."
+      ],
+      "steps": [
+        {"id": "deliver", "title": "Dej mat", "type": "find", "mate": true, "fen": "6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1",
+         "prompt": "Černý král je zamčený za svými pěšci. Dej mat.",
+         "explain": "Vd8 je mat: pole f7, g7 a h7 blokují vlastní pěšci černého."},
+        {"id": "defend", "title": "Ubraň se", "type": "find", "fen": "4r1k1/p3qppp/8/8/Q7/8/P4PPP/1R4K1 w - - 0 1",
+         "prompt": "Černý něco chystá na tvé první řadě. Co hrozí a jak se ubráníš?",
+         "explain": "Hrozilo De1+ Vxe1 Vxe1 mat. Nejjednodušší obrana je okénko h3 nebo g3: král dostane únikové pole a hrozba zmizí."},
+        {"id": "puzzles", "title": "Úlohy", "type": "puzzles", "themes": ["backRankMate"], "count": 4,
+         "prompt": "Vyřeš čtyři úlohy na mat na poslední řadě."}
+      ]
+    },
+    {
+      "id": "f7-f2",
+      "course": "mates",
+      "kind": "steps",
+      "title": "Slabá pole f7 a f2",
+      "summary": "Na začátku partie kryje f7 jen král. Nauč se rychlé útoky odrážet i trestat.",
+      "intro": [
+        "Na začátku partie kryje pole f7 (u bílého f2) jen král. Proto na něj míří první útoky: dáma se střelcem na mat, jezdec se střelcem na vidličku.",
+        "Když soupeř na f7 míří dvěma figurami, kryj ho nebo útočníkovi zavři cestu – a pak sám pokračuj ve vývinu."
+      ],
+      "steps": [
+        {"id": "defend-queen", "title": "Hrozba dámy", "type": "find", "moves": "e4 e5 Bc4 Nc6 Qh5",
+         "prompt": "Bílý hrozí Dxf7 mat. Ubraň se.",
+         "explain": "g6 zastaví hrozbu a vyžene dámu, dobré je i De7. Pozor na Jf6?? – po Dxf7 je mat."},
+        {"id": "punish", "title": "Potrestej", "type": "find", "mate": true, "moves": "e4 e5 Bc4 Nc6 Qh5 Nf6",
+         "prompt": "Černý na pole f7 zapomněl. Potrestej to.",
+         "explain": "Dxf7 je mat: dámu kryje střelec c4 a černý král nemá kam uhnout."},
+        {"id": "defend-knight", "title": "Útok jezdcem", "type": "find", "moves": "e4 e5 Nf3 Nc6 Bc4 Nf6 Ng5",
+         "prompt": "Jezdec a střelec útočí na f7. Jak se ubráníš?",
+         "explain": "d5! zavře střelci diagonálu na f7. Po 5.exd5 hraj Ja5 a napadni střelce."},
+        {"id": "after-d5", "title": "Past na d5", "type": "find", "moves": "e4 e5 Nf3 Nc6 Bc4 Nf6 Ng5 d5 exd5",
+         "prompt": "Bílý vzal na d5. Vzít zpět jezdcem je lákavé, ale nebezpečné. Najdi lepší tah.",
+         "explain": "Ja5 napadne střelce. Po Jxd5? přijde Jxf7! nebo d4 a tvůj král se dostane pod útok."}
+      ]
+    },
+    {
+      "id": "queen-mate",
+      "course": "mates",
+      "kind": "steps",
+      "title": "Mat dámou",
+      "summary": "Zavři krále do krabice, zmenšuj ji a nedej pat.",
+      "intro": [
+        "Král a dáma proti samotnému králi vyhrávají vždy. Dámou zatlač krále k okraji: postav ji tak, aby soupeřův král byl zavřený v co nejmenší 'krabici', a krabici postupně zmenšuj.",
+        "Pozor na pat – soupeřův král musí mít vždy kam táhnout, dokud nedáváš mat. Nakonec přiveď vlastního krále a dej mat."
+      ],
+      "steps": [
+        {"id": "finish", "title": "Dokonči mat", "type": "goal", "goal": "mate", "fen": "k7/8/2K5/8/8/8/8/7Q w - - 0 1", "maxMoves": 4,
+         "prompt": "Dej mat nejvýš ve čtyřech tazích.",
+         "tip": "Před každým tahem dámou zkontroluj, jestli má černý král kam táhnout.",
+         "explain": "Mat! A žádný pat – černý král měl až do konce aspoň jedno pole."},
+        {"id": "from-center", "title": "Ze středu", "type": "goal", "goal": "mate", "fen": "8/8/8/3k4/8/8/8/2Q1K3 w - - 0 1", "maxMoves": 20,
+         "prompt": "Dej mat dámou a králem nejvýš ve 20 tazích.",
+         "tip": "Postav dámu na skok jezdce od soupeřova krále – tím ho zavřeš do krabice. Pak krabici zmenšuj a přiveď krále.",
+         "explain": "Dáma zatlačila krále na okraj a tvůj král pomohl dát mat."}
+      ]
+    },
+    {
+      "id": "rook-mate",
+      "course": "mates",
+      "kind": "steps",
+      "title": "Mat věží",
+      "summary": "Věží odřízni krále, vlastním králem ho tlač a šachem z boku ho posuň dál.",
+      "intro": [
+        "S věží to trvá déle, ale vyhraje se vždy. Věží odřízni soupeřova krále po řadě nebo sloupci a vlastním králem ho tlač k okraji.",
+        "Když stojí králové proti sobě, šach věží z boku zatlačí krále o řadu dál. Věž drž daleko od soupeřova krále, aby ji nemohl vzít."
+      ],
+      "steps": [
+        {"id": "finish", "title": "Dokonči mat", "type": "goal", "goal": "mate", "fen": "3k4/8/3K4/8/8/8/8/7R w - - 0 1", "maxMoves": 2,
+         "prompt": "Králové stojí proti sobě. Dokonči mat.",
+         "tip": "Šach věží po poslední řadě.",
+         "explain": "Vh8 mat: tvůj král hlídá pole před soupeřovým králem a věž celou řadu."},
+        {"id": "from-center", "title": "Ze středu", "type": "goal", "goal": "mate", "fen": "8/8/8/8/8/2k5/8/R3K3 w - - 0 1", "maxMoves": 30,
+         "prompt": "Dej mat věží a králem nejvýš ve 30 tazích.",
+         "tip": "Odřízni krále věží, přiveď vlastního krále naproti a dávej šachy z boku.",
+         "explain": "Věž krále odřízla, tvůj král ho zatlačil a šach z boku dal mat."}
+      ]
+    },
+    {
+      "id": "opposition",
+      "course": "endgames",
+      "kind": "steps",
+      "title": "Opozice: král a pěšec",
+      "summary": "Kdo stojí králem naproti a nemusí táhnout, ten vyhrává boj králů.",
+      "intro": [
+        "V koncovce krále a pěšce proti králi rozhoduje opozice: králové stojí proti sobě s jedním volným polem mezi sebou a táhnout musí soupeř. Ten pak musí ustoupit a pustit tvého krále dopředu.",
+        "Útočník chce dostat krále před pěšce, nejlépe na šestou řadu. Obránce se snaží stát přímo před pěšcem a opozici si vzít sám."
+      ],
+      "steps": [
+        {"id": "sixth-rank", "title": "Šestá řada", "type": "goal", "goal": "promote", "fen": "4k3/8/4K3/4P3/8/8/8/8 w - - 0 1", "maxMoves": 8,
+         "prompt": "Tvůj král stojí před pěšcem na šesté řadě. Doveď pěšce do dámy.",
+         "tip": "Nepouštěj krále zpátky – jdi vedle soupeřova krále a drž šestou řadu.",
+         "explain": "Král vedle pěšce kryl pole, kudy pěšec šel, a soupeřův král musel ustoupit."},
+        {"id": "tempo", "title": "Opozice", "type": "goal", "goal": "promote", "fen": "8/8/4k3/8/4K3/8/4P3/8 w - - 0 1", "maxMoves": 15,
+         "prompt": "Králové stojí proti sobě a táhneš ty. Doveď pěšce do dámy.",
+         "tip": "Kdo musí táhnout, když stojí králové proti sobě, ten ustupuje. Pomůže tah pěšcem, který opozici otočí, nebo obchvat králem.",
+         "explain": "Pokaždé, když soupeřův král uhnul, tvůj král šel dopředu a nakonec se postavil před pěšce."},
+        {"id": "defend", "title": "Obrana", "type": "goal", "goal": "hold", "fen": "8/4k3/8/8/4K3/4P3/8/8 b - - 0 1", "holdMoves": 6,
+         "prompt": "Brániš černými. Nepusť bílého krále dopředu a udrž remízu.",
+         "tip": "Postav se králem přímo proti bílému králi. Když bílý uhne do strany, jdi naproti.",
+         "explain": "Držel jsi opozici a stál před pěšcem – bílý nemá jak vyhrát."}
+      ]
+    },
+    {
+      "id": "breakthrough",
+      "course": "endgames",
+      "kind": "steps",
+      "title": "Pěšcový průlom",
+      "summary": "Tři pěšci proti třem: obětí si prorazíš cestu do dámy.",
+      "intro": [
+        "Tři pěšci proti třem na sousedních sloupcích. Když jsou králové daleko, rozhoduje rychlost.",
+        "Obětí pěšců si prorazíš cestu a jeden z tvých pěšců dojde do dámy dřív, než ho soupeř zastaví."
+      ],
+      "steps": [
+        {"id": "classic", "title": "Průlom", "type": "goal", "goal": "promote", "fen": "6k1/ppp5/8/PPP5/8/8/8/6K1 w - - 0 1", "maxMoves": 10,
+         "prompt": "Králové jsou daleko. Proraz a udělej si dámu.",
+         "tip": "Začni prostředním pěšcem. Ať černý bere jakkoli, další obětí si otevřeš cestu.",
+         "explain": "b6! je jediný vítězný tah. Po axb6 přijde c6 a po cxb6 a6 – jeden z tvých pěšců vždy proklouzne."}
+      ]
+    },
+    {
+      "id": "lucena",
+      "course": "endgames",
+      "kind": "steps",
+      "title": "Lucenova pozice: stavba mostu",
+      "summary": "Věž a pěšec proti věži: vyhraješ, když postavíš 'most'.",
+      "intro": [
+        "Lucenova pozice: tvůj pěšec je na sedmé řadě, král stojí před ním a soupeřův král je od pěšce odříznutý. Soupeřova věž dává šachy z boku.",
+        "Vyhraješ stavbou mostu: věž dáš na čtvrtou řadu, král vyjde zpoza pěšce a věž ho pak před šachy zakryje."
+      ],
+      "steps": [
+        {"id": "bridge", "title": "Most", "type": "goal", "goal": "promote", "fen": "1K1k4/1P6/8/8/8/8/r7/2R5 w - - 0 1", "maxMoves": 20,
+         "prompt": "Doveď pěšce do dámy nejvýš ve 20 tazích.",
+         "tip": "Nejdřív odřízni krále šachem po sloupci, pak dej věž na čtvrtou řadu. Až král vyjde, věž ho zakryje.",
+         "explain": "Most stojí: věž zakryla šachy a pěšec došel do dámy."}
+      ]
+    },
+    {
+      "id": "philidor",
+      "course": "endgames",
+      "kind": "steps",
+      "title": "Philidorova obrana",
+      "summary": "Věž na šestou řadu, a až pěšec postoupí, šachy zezadu.",
+      "intro": [
+        "Když se brániš věží proti věži a pěšci, drž věž na šesté řadě, dokud pěšec nepostoupí. Bílý král se pak nemůže přiblížit bez šachů z boku.",
+        "Jakmile pěšec vkročí na šestou řadu, přejdi věží dolů a dávej šachy zezadu – bílý král se před nimi nemá kam schovat."
+      ],
+      "steps": [
+        {"id": "hold", "title": "Obrana", "type": "goal", "goal": "hold", "fen": "4k3/8/r7/3PK3/8/8/8/7R b - - 0 1", "holdMoves": 8,
+         "prompt": "Brániš černými. Udrž remízu osm tahů.",
+         "tip": "Drž věž na šesté řadě. Když pěšec postoupí na d6, jdi věží dolů a dávej šachy zezadu.",
+         "explain": "Bílý král se před šachy neschoval a remíza je jistá."}
+      ]
+    }
+  ]
+}

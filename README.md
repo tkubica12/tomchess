@@ -14,12 +14,13 @@ Osobní šachová aplikace pro hru a výuku na webu a na Androidu. Hráč si zah
 
 ## Hlavní rozhodnutí
 
-- Web a instalovatelná PWA pro Android. Přihlášení jen přes Google a jen pro pozvané hráče.
-- Web v Azure Static Web Apps na `sachy.tomasonline.net`. API a šachové enginy (Maia-3, Stockfish) v Azure Container Apps na `api.sachy.tomasonline.net`. Cílem je uspání API po zhruba 20 minutách nečinnosti.
+- Web a instalovatelná PWA pro Android. Přihlášení jen přes Google a jen pro pozvané hráče. Výchozím jazykem je čeština, volitelná angličtina je schválený plán.
+- Web v Azure Static Web Apps na `sachy.tomasonline.net`. API a šachové enginy (Maia-3, Stockfish) v Azure Container Apps na `api.sachy.tomasonline.net`. Cílem je uspání API po zhruba 20 minutách nečinnosti. V cílovém produkčním prostředí budou databáze a fronta dostupné jen z vlastní virtuální sítě aplikace přes privátní endpointy ([stav nasazení](docs/architecture.md#5-nasazení)).
 - O pozici, hodinách (výchozí tempo 10+5) a výsledku rozhoduje vždy server.
 - Po každé partii se rozbor automaticky zařadí do fronty `analysis`. Samostatná úloha ACA ho zpracuje i po zavření aplikace. GPT-6.2 Sol z Azure AI Foundry vysvětluje fakta z enginů, každou variantu ověřuje kód.
 - V rozboru můžeš táhnout za obě barvy s živým hodnocením, ze zvolené pozice začít trénink proti botovi nebo se zeptat trenéra. V ostré partii žádné rady nedostaneš, při tréninku můžeš průběžné komentáře vypnout.
 - Trénink staví na tvých chybách: pozice před vlastní chybou se vrací po 1, 3, 7 a 14 dnech, denní plán přidá úlohy z [databáze Lichess](https://database.lichess.org/) (CC0) na motiv, ve kterém chybuješ nejčastěji. Úlohy mají vlastní rating, k tomu denní úloha, závod na 3 nebo 5 minut, XP, úrovně, série a odznaky bez veřejného žebříčku.
+- Lekce: repertoár zahájení za obě barvy s účelem každého tahu a nejčastějšími lidskými odbočkami, maty a koncovky. Řešení ověřuje Stockfish a koncovky [tablebase Lichess](https://tablebase.lichess.ovh/).
 
 ## Vývoj
 
