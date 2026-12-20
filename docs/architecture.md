@@ -1,6 +1,6 @@
 # Architektura
 
-**Stav:** návrh k realizaci, 20. 12. 2026. Nejde o popis existujícího nasazení. Požadavky jsou v [requirements.md](requirements.md), pořadí realizace v [roadmap.md](roadmap.md).
+**Stav k 20. 12. 2026:** dohodnutý kontrakt nasazení a návrh chování aplikace. Názvy rozhraní, proměnných a prostředků níže určují, jak do sebe mají části zapadat. Nejsou potvrzením provozu v Azure. Způsob ověření popisuje [roadmapa](roadmap.md), chování pro hráče [požadavky](requirements.md).
 
 ## 1. Shrnutí rozhodnutí
 
@@ -9,8 +9,8 @@
 | Klient | Jedna PWA v Reactu a TypeScriptu pro web i Android | Jeden kód a instalace na plochu. Hra s enginem stejně potřebuje připojení, nativní aplikace by teď nic podstatného nepřinesla. |
 | Web | Azure Static Web Apps, plán Free, na `sachy.tomasonline.net` | Statické soubory a bezplatný certifikát. Plán Free podporuje [dvě vlastní domény](https://learn.microsoft.com/azure/static-web-apps/plans). |
 | Přístup k API | Přímo na vstup Azure Container Apps (ACA) na `api.sachy.tomasonline.net` se spravovaným certifikátem | [Propojení ACA se SWA](https://learn.microsoft.com/azure/static-web-apps/apis-container-apps) vyžaduje plán Standard a směruje jen cestu `/api`. Pro API ve SWA [platí](https://learn.microsoft.com/azure/static-web-apps/apis-overview): jen HTTP, bez WebSocketu a nejvýše 45 s na požadavek. To by blokovalo hru s přáteli. [Vstup ACA](https://learn.microsoft.com/azure/container-apps/ingress-overview) WebSocket podporuje a má limit požadavku 240 s. ACA Express zatím nepodporuje vlastní doménu. |
-| Backend | Jedna aplikace v Pythonu (FastAPI) s enginy ve vlastních procesech UCI v témže kontejneru | Jeden obraz a jeden studený start. Pravidla zajistí python-chess, Maia-3 je napsaná v Pythonu. |
-| Škálování | `minReplicas: 0`, `maxReplicas: 1`, `cooldownPeriod: 1200` | Platí se jen za skutečné používání. Jedna replika stačí malému okruhu a zjednoduší správu enginů i rozboru. |
+| Backend | Jeden obraz pro dvě úlohy: herní API ve FastAPI a samostatný proces pro rozbor v Azure Container Apps Job | API obsluhuje interaktivní požadavky. Rozbor celé partie běží nezávisle na klientovi a replikách API. Oba procesy používají python-chess a enginy přes UCI. |
+| Škálování | API: `minReplicas: 0`, `maxReplicas: 1`, `cooldownPeriod: 1200`. Rozbory: spuštění podle zpráv v Azure Storage Queue `analysis`. | Cílem je nízká odezva při hře a škálování API na nulu při nečinnosti. Souběh úloh rozboru se řídí samostatně. |
 | Data | Azure Cosmos DB for NoSQL v režimu serverless | Platba za požadavky bez minimální kapacity a podmíněné zápisy přes ETag. |
 | Jazykový model | GPT-6.2 Sol v Azure AI Foundry, volání přes spravovanou identitu | Požadavek vlastníka. Bez klíčů v konfiguraci. |
 | Komunikace hry | V MVP HTTPS příkazy a stav s revizí. WebSocket až pro hru s přáteli. | Hra proti počítači nepotřebuje okamžité doručení změn od serveru. Obnova po uspání telefonu je jednodušší. WebSocket přidáme, až změříme jeho vliv na škálování. |
@@ -27,30 +27,33 @@ flowchart LR
         API["FastAPI<br/>pravidla, hodiny, relace"]
         MAIA["Maia-3 (UCI)"]
         SF["Stockfish (UCI)"]
-        AN["Rozbor partií"]
         CON["Úlohy, zahájení,<br/>koncovky"]
     end
-    DB[("Cosmos DB<br/>serverless")]
-    LLM["Foundry<br/>GPT-6.2 Sol"]
+    DB[("Cosmos DB<br/>items")]
+    Q["Storage Queue<br/>analysis"]
+    JOB["ACA Job<br/>worker s enginy"]
+    LLM["Hlavní Foundry<br/>GPT-6.2 Sol"]
     AI["Application Insights"]
     EXT["chess.com / Lichess"]
     U -->|"stažení aplikace"| SWA
     U -->|"přihlášení"| G
-    U -->|"HTTPS: tahy, heartbeat"| API
+    G -->|"GIS přes prohlížeč"| API
+    U -->|"Tahy a POST /api/heartbeat"| API
     API --> MAIA
     API --> SF
-    API --> AN
-    AN --> SF
-    AN --> MAIA
-    AN -->|"ověřená fakta"| LLM
-    API --> DB
-    AN --> DB
+    API <-->|"hra a rozbor"| DB
+    API -->|"po skončení partie"| Q
+    Q -->|"spuštění podle fronty"| JOB
+    JOB <-->|"partie a výsledky"| DB
+    JOB -->|"výklad partie"| LLM
+    API -->|"dotaz nebo trénink"| LLM
     API --> CON
     API -->|"import partií"| EXT
     API -.->|"telemetrie"| AI
+    JOB -.-> AI
 ```
 
-Kontejnerová aplikace přistupuje k Foundry i Cosmos DB přes spravovanou identitu. Telemetrie neobsahuje osobní údaje.
+API i úloha rozboru přistupují k prostředkům Azure přes spravovanou identitu. Klient nečte databázi ani frontu a nevolá Foundry přímo.
 
 ## 3. Komponenty
 
@@ -64,14 +67,15 @@ Kontejnerová aplikace přistupuje k Foundry i Cosmos DB přes spravovanou ident
 
 ### 3.2 API
 
-Jedna aplikace FastAPI rozdělená do modulů:
+Navržené rozdělení odpovědností ve společném kódu API a úlohy rozboru:
 
 | Modul | Odpovědnost |
 |---|---|
 | `auth` | Ověření tokenu Google, seznam povolených adres, relace a CSRF |
 | `games` | Pravidla (python-chess), hodiny, revize, idempotence a výsledek |
 | `bots` | Procesy enginů, nastavení obtížnosti a časové limity |
-| `analysis` | Fronta úloh rozboru, výpočty enginů a detekce motivů |
+| `analysis` | Zadání automatického rozboru do fronty, výpočty enginů a detekce motivů |
+| `tomchess.worker` | Samostatný vstupní bod úlohy ACA: čtení zpráv, provedení rozboru, uložení výsledku |
 | `coach` | Volání jazykového modelu a validace výkladu |
 | `profile` | Rating Glicko-2 a slabá místa |
 | `learning` | Úlohy, opakování v intervalech, lekce a gamifikace |
@@ -82,22 +86,26 @@ Jedna aplikace FastAPI rozdělená do modulů:
 
 **Proč Maia.** Rodina Maia z University of Toronto se netrénuje na nejsilnější tah, ale na předpověď tahu, který by zahrál člověk určité úrovně. Maia-1 tvoří sítě Lc0 pro rating 1100–1900 na Lichess, Maia-2 je jednotný model pro všechny úrovně (MIT). Volíme [Maia-3](https://github.com/CSSLab/maia3) (AGPL-3.0): podle [karty modelu](https://huggingface.co/UofTCSSLab/Maia3-5M) dosahuje 57,1% shody s lidskými tahy a nabízí modely 5M, 23M a 79M s rozhraním UCI. Její hlava WDL předpovídá výsledek lidské partie, ne objektivní hodnocení, proto je podkladem pro praktickou šanci (ROZ-7). Modely obvykle hrají o něco silněji než rating, na kterém byly trénovány. Proto se síla stupňů musí změřit, ne odvodit z nastavení.
 
-- **Maia-3** poběží jako proces UCI. Začneme modelem 5M určeným pro CPU, model 23M nasadíme jen tehdy, pokud to dovolí naměřená odezva. Engine má volby `Elo`, `SelfElo`, `OppoElo`, `Temperature`, `TopP` a `MultiPV` a používá historii pozic, proto mu server předává celou posloupnost tahů. Váhy budou součástí obrazu, aby se při studeném startu nestahovaly.
-- **Stockfish:** oficiální binární soubor se zapnutým `UCI_ShowWDL` a `MultiPV` pro rozbor. Případné oslabení pro roli soupeře určí kalibrace.
-- **Dvě skupiny procesů:** *hra* (Maia a Stockfish pro tahy soupeře, přednost) a *rozbor* (Stockfish s jedním vláknem a nižší prioritou, nejvýše jeden rozbor najednou). Každý výpočet má časový limit. Spadlý proces se automaticky restartuje.
-- **Zdroje:** výchozí velikost repliky 2 vCPU a 4 GiB, upraví se podle měření.
+- **Maia-3** běží v procesu API jako model PyTorch (port architektury z [CSSLab/maia3](https://github.com/CSSLab/maia3); váhy 5M z Hugging Face v pevné revizi se načítají striktně a jsou součástí obrazu, aby se při studeném startu nestahovaly). Soupeř používá `SelfElo`, `OppoElo`, `Temperature` a `TopP` a dostává historii pozic. Model 23M nasadíme jen tehdy, pokud to dovolí naměřená odezva.
+- **Stockfish 19:** oficiální binární soubor (Linux x86-64 universal, ověřený kontrolním součtem) se zapnutým `UCI_ShowWDL` a `MultiPV` pro rozbor. Případné oslabení pro roli soupeře určí kalibrace.
+- **Oddělené výpočty:** API obsluhuje tahy soupeře, živé hodnocení odboček a dotazy k pozici. Automatický rozbor celé partie má vlastní procesy enginů v ACA Job. Nesdílí jejich stav ani časové limity s rozehranou partií. Každý výpočet má časový limit; po selhání lze proces obnovit.
+- **Zdroje:** návrh pro repliku API je 2 vCPU a 4 GiB. Velikost a souběh úloh rozboru se posuzují zvlášť podle měření.
 
 ### 3.4 Úložiště
 
-| Kontejner | Klíč oddílu | Obsah |
-|---|---|---|
-| `users` | `/userId` | Vazba na Google `sub`, nastavení, rating, uživatelská jména pro import |
-| `games` | `/gameId` | Účastníci, tempo, tahy s časy, revize, hodiny, výsledek, zpracované požadavky |
-| `analyses` | `/gameId` | Výsledky enginů po pozicích, varianty, klíčové momenty, výklad a verze |
-| `training` | `/userId` | Položky k opakování, výsledky úloh, XP a odznaky |
-| `jobs` | `/userId` | Úlohy rozboru a importu se stavem a průběhem |
+Kontrakt pro Cosmos DB for NoSQL: databáze určená `COSMOS_DATABASE`, jediný kontejner `items`, klíč oddílu `/userId` (ověřené Google `sub`) a `defaultTtl: -1`. Položky standardně nevyprší; jen u dočasné položky lze zadat vlastní `ttl` v sekundách. Databázi a kontejner zakládá Bicep, nikoli aplikace za běhu. API a worker používají datová oprávnění přes Entra ID, bez klíčů.
 
-Zápisy partie používají optimistickou souběžnost přes ETag (`If-Match`). Přístup k datům je přes Entra ID a roli datové roviny, místní klíče jsou vypnuté.
+Typy položek rozliší prefix `id`. Jde o **logické záznamy v jednom kontejneru**, ne o další kontejnery:
+
+| Záznam | Ukládaný obsah |
+|---|---|
+| Profil | Nastavení, rating, údaje pro import |
+| Partie | Počáteční pozice a historie, účastníci, tempo, tahy, případné hodiny, revize, výsledek a zpracované požadavky |
+| Rozbor | Stav úlohy a průběh, výsledky po pozicích, varianty, klíčové momenty, výklad a verze |
+| Trénink | Položky k opakování, výsledky úloh, XP a odznaky |
+| Import | Zdroj, průběh a údaje pro deduplikaci |
+
+API odvodí `userId` z relace, nikoli z těla požadavku. Zápisy partie používají optimistickou souběžnost přes ETag (`If-Match`). Pro hru s přáteli bude třeba určit jeden autoritativní záznam a přístup obou účastníků; dvě nezávislé kopie hodin nejsou přípustné.
 
 ### 3.5 Výukový obsah
 
@@ -107,8 +115,10 @@ Zápisy partie používají optimistickou souběžnost přes ETag (`If-Match`). 
 
 ### 3.6 Jazykový model
 
-- Model GPT-6.2 Sol. Endpoint, název nasazení a region jsou jen v konfiguraci nasazení, ne v repozitáři. ACA poběží ve stejném regionu jako prostředek Foundry kvůli odezvě.
-- Spravovaná identita kontejnerové aplikace dostane na prostředku Foundry roli **Cognitive Services OpenAI User**. Ta [stačí k volání modelů OpenAI](https://learn.microsoft.com/azure/foundry/foundry-models/how-to/configure-entra-id) a nic dalšího nedovoluje.
+- Cílové nasazení v Azure AI Foundry je `gpt-6.2-sol` (model GPT-6.2 Sol, verze `2026-11-17`, typ nasazení `GlobalStandard`). API i worker načtou adresu a název nasazení z `AZURE_OPENAI_ENDPOINT` a `AZURE_OPENAI_DEPLOYMENT`. Adresa a identifikátory prostředku Foundry zůstanou mimo Git.
+- Volitelně `AZURE_OPENAI_FAST_DEPLOYMENT` (např. `gpt-6-luna`) pro krátké vypínatelné komentáře v tréninku a `AZURE_OPENAI_DEEP_DEPLOYMENT` (např. `gpt-6.3-astra`) jen pro vyžádané „Vysvětli víc“. Bez nich se použije hlavní nasazení. Pro všechny platí stejné ověřování šachových faktů a zákaz rad v ostré partii.
+- Volání jde přes rozhraní Responses (`/openai/v1`) s tokenem Entra ID ze spravované identity.
+- Spravovaná identita pro API a worker potřebuje na prostředku Foundry oprávnění pro [volání modelu bez klíčů](https://learn.microsoft.com/azure/foundry/foundry-models/how-to/configure-entra-id), například roli **Cognitive Services OpenAI User**.
 - Vstupem je JSON s ověřenými fakty, výstupem JSON podle schématu: odstavce s odkazy na `positionId` a `variantId` a typovaná tvrzení (šach, mat, materiál, hrozba) pro validaci.
 
 ## 4. Toky dat
@@ -121,19 +131,27 @@ sequenceDiagram
     participant G as Google
     participant A as API
     participant D as Cosmos DB
-    K->>G: přihlášení (Google Identity Services)
-    G-->>K: ID token
-    K->>A: POST /auth/google s tokenem
-    A->>A: ověří podpis, iss, aud, exp a email_verified
-    A->>A: je e-mail v seznamu povolených?
-    A->>D: najde nebo vytvoří hráče podle sub
-    A-->>K: relační cookie
+    K->>A: GET /auth/login
+    A-->>K: tlačítko Google Identity Services (redirect)
+    K->>G: přihlášení přes Google
+    G-->>K: formulář s credential a g_csrf_token
+    K->>A: POST /auth/google/callback
+    A->>A: ověří CSRF, ID token a povolenou adresu
+    alt ověření úspěšné
+        A->>D: najde nebo vytvoří hráče podle sub
+        A-->>K: relační cookie a návrat na FRONTEND_ORIGIN
+        K->>A: GET /api/me
+        A-->>K: přihlášený hráč
+    else neplatné údaje nebo nepovolená adresa
+        A-->>K: odmítnutí bez relace
+    end
 ```
 
-1. Server [ověří ID token](https://developers.google.com/identity/gsi/web/guides/verify-google-id-token) veřejnými klíči Google, které se ukládají do mezipaměti podle hlavičky `Cache-Control`. Kontroluje `aud` (identifikátor klienta OAuth aplikace), `iss` (`accounts.google.com` nebo `https://accounts.google.com`) a `exp`.
-2. E-mail musí být ověřený a v seznamu povolených. Při prvním přihlášení se hráč spáruje se svým `sub`. U adres, za které Google neručí (nejsou z Gmailu ani Google Workspace), potvrdí první spárování vlastník aplikace.
-3. Relační cookie má příznaky `HttpOnly`, `Secure` a `SameSite=Lax`. Web i API leží pod stejnou registrovanou doménou, cookie se tedy posílá i při volání `fetch` s `credentials: "include"`. CORS povolí jen původ `https://sachy.tomasonline.net` s pověřeními.
-4. Ochrana proti CSRF: `SameSite`, kontrola hlavičky `Origin` u každého měnícího požadavku a příjem jen typu `application/json`.
+1. Stránka `GET /auth/login` na původu API zobrazí tlačítko Google Identity Services (GIS) v režimu `redirect`, **bez Google client secretu** a bez výměny autorizačního kódu. Prohlížeč tak při návratu na stejný host může poslat i cookie `g_csrf_token`. Mezi povolenými JavaScript origins klienta OAuth musí být `https://api.sachy.tomasonline.net`. Přesné `login_uri` i povolené přesměrování je `https://api.sachy.tomasonline.net/auth/google/callback`.
+2. Callback je formulářový `POST`, nikoli běžný zápis JSON. Server vyžaduje neprázdný `g_csrf_token` v cookie i v těle formuláře a ověří jejich shodu. Teprve poté [ověří ID token](https://developers.google.com/identity/gsi/web/guides/verify-google-id-token) z pole `credential`: podpis, `iss`, `aud` vůči `GOOGLE_CLIENT_ID`, `exp` a `email_verified`.
+3. E-mail musí být v seznamu povolených. Při prvním přihlášení se hráč spáruje se svým `sub`. U adres, za které Google neručí (nejsou z Gmailu ani Google Workspace), návrh počítá s potvrzením prvního spárování vlastníkem aplikace.
+4. Po úspěchu API nastaví relační cookie `HttpOnly`, `Secure`, `SameSite=Lax` a přesměruje na `FRONTEND_ORIGIN`. Web volá API přes `fetch` s `credentials: "include"`. CORS povolí pouze `FRONTEND_ORIGIN` s pověřeními. U běžných zápisů do API server kontroluje `Origin` a vyžaduje JSON. Tyto podmínky nenahrazují samostatnou ochranu callbacku GIS.
+5. Po návratu klient ověří přihlášení přes `GET /api/me`. Odhlášení přes `POST /auth/logout` ukončí relaci TomChess.
 
 ### 4.2 Tah a hodiny
 
@@ -143,24 +161,26 @@ sequenceDiagram
     participant A as API
     participant D as Cosmos DB
     participant B as Soupeř (UCI)
-    K->>A: POST /games/{id}/moves (tah, revize, requestId)
+    K->>A: POST /api/games/{gameId}/moves
     A->>D: načte partii
     A->>A: ověří hráče, revizi, čas a legalitu
     A->>D: uloží tah, hodiny a revizi (If-Match)
-    A->>B: pozice a časový limit
-    B-->>A: bestmove
-    A->>A: ověří legalitu a odečte čas soupeře
-    A->>D: uloží tah soupeře (If-Match)
-    A-->>K: nový stav s oběma tahy a časy
+    opt partie pokračuje a bot je na tahu
+        A->>B: pozice a časový limit výpočtu
+        B-->>A: bestmove
+        A->>A: ověří tah a případné hodiny
+        A->>D: uloží tah soupeře (If-Match)
+    end
+    A-->>K: potvrzený stav partie
 ```
 
-**Hodiny.** Záznam partie obsahuje zbývající čas obou stran, stranu na tahu a serverový okamžik `turnStartedAt`, kdy jí začaly běžet hodiny.
+**Hodiny.** U hry bez času se neodečítá čas, nepřičítá přírůstek a nevyhodnocuje prohra na čas. Limit na výpočet tahu enginu platí i v tomto režimu. U časované partie server ukládá zbývající čas obou stran, stranu na tahu a okamžik `turnStartedAt`, kdy jí začaly běžet hodiny.
 
 - Aktuální zůstatek strany na tahu: `zbývá − (teď − turnStartedAt)`.
 - Při přijetí tahu: `spotřeba = teď − turnStartedAt`. Je-li spotřeba větší nebo rovna zbývajícímu času, partie skončila na čas. Jinak `zbývá = zbývá − spotřeba + přírůstek`, nastaví se nové `turnStartedAt` a hodiny se předají soupeři. Stejné pravidlo platí pro počítačového soupeře, jeho limit na výpočet se odvozuje od jeho zbývajícího času.
-- Vypršení času se vyhodnotí při každém čtení i zápisu a v běžící replice také časovačem. K vyhodnocení tedy není potřeba ani telefon, ani nepřetržitě běžící server. Remízu při nedostatku matovacího materiálu posoudí python-chess.
+- Vypršení času server vyhodnotí při dalším čtení nebo zápisu podle uložených časů. K vyhodnocení tedy není potřeba ani telefon, ani nepřetržitě běžící server. Remízu při nedostatku matovacího materiálu posoudí python-chess.
 
-**Revize a idempotence.** Klient posílá očekávanou revizi a jedinečné `requestId`. Opakovaný požadavek dostane uložený výsledek, i když je už na tahu soupeř. Zastaralá revize vrátí aktuální stav. Dva souběžné tahy ke stejné revizi nemohou oba uspět.
+**Revize a idempotence.** Klient načte stav přes `GET /api/games/{gameId}`. V těle `POST /api/games/{gameId}/moves` pošle jedinečné `requestId`, očekávanou revizi `expectedRevision` a tah `uci`. Opakovaný požadavek dostane uložený výsledek, i když je už na tahu soupeř. Zastaralá revize vrátí aktuální stav. Dva souběžné tahy ke stejné revizi nemohou oba uspět.
 
 **Obnova.** Pokud replika spadne po uložení tahu hráče, ale před tahem soupeře, další požadavek na partii zjistí chybějící tah a dopočítá ho. Opožděná odpověď enginu nesmí přepsat novější revizi ani ukončenou partii. Když engine selže, služba ohlásí chybu a hráči nepřipíše prohru.
 
@@ -168,47 +188,62 @@ sequenceDiagram
 
 ```mermaid
 flowchart TD
-    E["Konec partie"] --> J["Úloha rozboru<br/>v Cosmos DB"]
-    J --> S1["Stockfish: rychlý průchod"]
+    E["Konec partie"] --> J["API: uložit výsledek<br/>a stav rozboru"]
+    J --> Q["Storage Queue: analysis"]
+    Q --> W["Event-driven ACA Job<br/>tomchess.worker"]
+    W --> S1["Stockfish: rychlý průchod"]
     S1 --> S2["Hlubší výpočet<br/>u zlomů"]
     S2 --> M["Maia-3: tah člověka<br/>dané úrovně"]
     M --> F["Fakta: hodnocení, WDL,<br/>klasifikace, motivy, varianty"]
     F --> L["GPT-6.2 Sol:<br/>český výklad v JSON"]
     L --> V{"Validace kódem"}
-    V -->|"ověřeno"| S["Uložit a zobrazit"]
+    V -->|"ověřeno"| S["Uložit výsledek<br/>do Cosmos DB"]
     V -->|"neověřeno"| X["Vypustit větu"]
-    S --> P["Aktualizace profilu"]
+    X --> S
+    S --> P["Potvrdit zprávu<br/>ve frontě"]
 ```
 
-1. Po skončení partie se uloží úloha s klíčem `gameId`, konečná revize a verze enginů, modelu a zadání. Opakované doručení stejné úlohy nepřidá do profilu druhou chybu ani body.
-2. Stockfish projde všechny pozice. Graf a klasifikace se zobrazí ihned, výklad doplní později. U velkých změn hodnocení a nejasných pozic se výpočet prohloubí. Pokud zahraný tah chybí mezi hlavními variantami, propočítá se samostatně.
-3. Maia-3 doplní pravděpodobný tah člověka úrovně hráče. Jeho důsledky vyhodnotí Stockfish stejně jako ostatní tahy.
-4. Taktické motivy (nekrytá figura, vidlička, vazba, mat na poslední řadě a další) rozpoznají deterministické detektory nad pozicemi a variantami. Model je jen popisuje.
-5. Model dostane fakta s identifikátory a nezbytný anonymní souhrn dovedností. Validátor přehraje každou variantu z příslušné pozice a ověří každé typované tvrzení. Co nelze doložit, vypustí.
-6. Každý dokončený krok se ukládá. Po restartu repliky worker pokračuje nedokončenými úlohami. Tahy soupeře mají vždy přednost před rozborem.
+1. Jakmile server vyhodnotí konec partie, automaticky zařadí rozbor do Azure Storage Queue `analysis`. Hráč nemusí otevřít přehrávač ani žádat o analýzu. Zpráva potřebuje odkaz na uloženou partii v příslušném oddílu a konečnou revizi, ne celý zápis nebo jména hráčů.
+2. Zprávy ve frontě spustí [event-driven ACA Job](https://learn.microsoft.com/azure/container-apps/jobs). Škálovací pravidlo čte frontu přes spravovanou identitu. Úloha spustí `python -m tomchess.worker` ze stejného obrazu jako API, zpracuje čekající zprávy a po vyprázdnění fronty skončí. Souběh je omezený. Pro dokončení není nutná běžící replika API ani otevřená PWA.
+3. Worker načte partii z Cosmos DB. Stockfish projde všechny pozice. Graf a klasifikace všech tahů jsou dostupné před dokončením výkladu. U velkých změn a nejasných pozic se výpočet prohloubí. Chybí-li zahraný tah mezi hlavními variantami, propočítá se samostatně. Maia-3 doplní pravděpodobný lidský tah, jehož důsledky opět vyhodnotí Stockfish.
+4. Taktické motivy (nekrytá figura, vidlička, vazba, mat na poslední řadě a další) rozpozná kód nad pozicemi a variantami. Model dostane fakta s identifikátory a nezbytný anonymní souhrn dovedností. Validátor přehraje každou variantu a ověří typovaná tvrzení. Co nelze doložit, vypustí. Výpadek modelu neznepřístupní výsledky enginů.
+5. Výsledky se ukládají do Cosmos DB. Zprávu worker odstraní až po trvalém zápisu výsledku. Klient načítá průběh a výsledek přes API. Pokud byl mezitím zavřený, dostane při návratu poslední uložený stav.
 
-**Kdy rozbor oddělit:** pokud měření ukáže, že rozbor zpomaluje tahy soupeře, nebo pokud hromadné importy potřebují doběhnout bez otevřené aplikace, přesune se rozbor do [ACA Job spouštěného zprávou ve frontě](https://learn.microsoft.com/azure/container-apps/jobs).
+**Návrh obnovy:** zápis do Cosmos DB a odeslání zprávy nejsou jedna transakce. Konečný výsledek proto uložit se stavem čekajícího rozboru a při selhání odeslání umožnit jeho opětovné zařazení. Pro opakované doručení použít klíč odvozený z partie, konečné revize, verzí enginů, modelu a zadání. Po pádu pokračovat od uloženého kroku. Opakování nesmí zdvojit položky profilu ani odměny.
 
-### 4.4 Import partií
+### 4.4 Práce s konkrétní pozicí
+
+Tyto interakce vyřizuje API na vyžádání, ne automatická fronta celé partie. Server ověří přístup, režim hry a výchozí pozici. **U rozehrané ostré partie odmítne hodnocení i rady**, nestačí skrýt ovládání v klientovi.
+
+- **Analytická odbočka:** hráč zadává tahy obou barev. Ze zvoleného místa v historii server přehraje tahy odbočky, zkontroluje je a přes Stockfish vrátí živé hodnocení a nejlepší pokračování. Výsledek patří ke konkrétní pozici; opožděná odpověď nesmí přepsat novější hodnocení.
+- **Dohrát odsud:** API vytvoří novou tréninkovou partii proti botovi s vlastním identifikátorem. Zachová stranu na tahu a historii potřebnou pro pravidla i Maiu. Originální zápis, výsledek, hodiny, rating a rozbor se nemění.
+- **Trenér:** *Vysvětli víc*, volný dotaz i volitelný komentář po tahu v tréninku se vztahují k přesné pozici. U dotazu na jiný tah API nejprve ověří legalitu a získá propočet enginu. Pro odpověď platí stejná validace jako u celého rozboru. Vypnutí živých komentářů zastaví další automatická volání trenéra během hry.
+
+### 4.5 Import partií
 
 1. Hráč v aplikaci zadá své uživatelské jméno. Uloží se jen k jeho profilu.
 2. API stáhne veřejné partie. Chess.com [Published-Data API](https://www.chess.com/news/view/published-data-api) je jen pro čtení a člení partie po měsících. Pro Lichess se použije [export partií uživatele](https://lichess.org/api).
-3. Partie se deduplikují podle identifikátoru ve zdroji, zkontroluje se varianta, barva, tempo a dostupnost času. Rozbory se zařadí do fronty s nižší prioritou.
-4. Činnost uvnitř kontejneru repliku vzhůru neudrží. Když se API uspí, import i rozbor se při příštím spuštění obnoví z uloženého průběhu.
+3. Partie se deduplikují podle identifikátoru ve zdroji, zkontroluje se varianta, barva, tempo a dostupnost času. Importy se do `analysis` mají přidávat po omezených dávkách, aby nezahltily frontu čerstvě dohraných partií.
+4. Pokud se API uspí během importu, po probuzení jej obnoví z uloženého průběhu. Již zařazené rozbory zpracuje ACA Job nezávisle na API.
 
 ## 5. Nasazení
+
+**Volba regionu:** pro ACA (API i Job) a Cosmos DB je zvolen společný region **Germany West Central**, protože každý tah čte a zapisuje stav partie. API i worker se napojí na stávající hlavní prostředek Azure AI Foundry bez ohledu na jeho region. Foundry se kvůli tomu nepřesouvá ani nenahrazuje.
 
 | Prostředek | Poznámka |
 |---|---|
 | Static Web App, plán Free | Web a PWA, doména `sachy.tomasonline.net` |
-| Prostředí Container Apps (Consumption) a kontejnerová aplikace | API a enginy, doména `api.sachy.tomasonline.net`, spravovaná identita |
-| Cosmos DB for NoSQL, serverless | Přístup přes Entra ID, místní klíče vypnuté |
+| Prostředí Container Apps (Consumption) a kontejnerová aplikace | API a enginy, doména `api.sachy.tomasonline.net`, port 8000, `GET /healthz` |
+| Azure Storage Queue a ACA Job | Fronta `analysis`, úloha spouštěná podle fronty, příkaz `python -m tomchess.worker` |
+| Azure Container Registry (ACR) | Stejná verze obrazu pro API i worker, stažení přes spravovanou identitu |
+| Cosmos DB for NoSQL, serverless | Kontejner `items`, přístup přes Entra ID bez klíčů |
 | Application Insights a pracovní prostor Log Analytics | Telemetrie se vzorkováním |
-| Existující prostředek Foundry s nasazením GPT-6.2 Sol | Sdílený, tento projekt ho nevytváří, jen dostane roli pro volání |
+| Hlavní prostředek Foundry s nasazením GPT-6.2 Sol | Existující sdílená služba, projekt potřebuje jen právo volat model |
 
-- **Infrastruktura jako kód:** Bicep v repozitáři. Skutečné hodnoty parametrů jsou v souboru mimo Git, v repozitáři je jen vzor bez konkrétních hodnot.
-- **CI/CD:** GitHub Actions s federovaným přihlášením OIDC do Azure, bez hesel. Obraz se publikuje jako veřejný balíček v GitHub Container Registry, což usnadňuje i zpřístupnění zdroje podle AGPL. SWA se nasadí tokenem uloženým v GitHub Secrets.
-- **Obraz:** Python slim, binární Stockfish a váhy Maia-3 přímo v obrazu. Studený start ověří [průzkum](roadmap.md#otevřené-otázky-a-průzkumy); alternativou k PyTorch je ONNX Runtime.
+- **Infrastruktura jako kód:** Bicep definuje prostředky včetně databáze, kontejneru a oprávnění. Identifikátory prostředí se předávají mimo Git.
+- **CI/CD:** pro nasazení z `main` se GitHub Actions přihlásí do Azure přes OIDC. Sestaví obraz podle `backend/Dockerfile` s kontextem `backend/`, uloží ho do ACR a stejnou verzí aktualizují API i Job.
+- **Nasazení webu:** po přihlášení přes OIDC načte workflow až za běhu nasazovací token SWA z Azure Resource Manageru (ARM). Ihned jej zamaskuje v protokolu běhu a použije k nasazení `frontend/dist`. Token se neukládá do GitHub Secrets.
+- **Obraz:** návrh počítá s binárním Stockfishem a váhami Maia-3 přímo v obrazu. Studený start ověří [průzkum](roadmap.md#otevřené-otázky-a-průzkumy); alternativou k PyTorch je ONNX Runtime.
 
 ### DNS a certifikáty
 
@@ -222,20 +257,28 @@ Pro [spravovaný certifikát ACA](https://learn.microsoft.com/azure/container-ap
 
 ### Konfigurace
 
-Repozitář obsahuje jen názvy proměnných, nikdy hodnoty:
+Veřejný kontrakt určuje názvy proměnných a účel. Skutečné adresy prostředků, identifikátory a tajemství se předávají mimo Git. Proměnné s prefixem `VITE_` jsou po sestavení viditelné v prohlížeči.
 
 | Proměnná | Typ | Význam |
 |---|---|---|
-| `GOOGLE_CLIENT_ID` | Konfigurace | Identifikátor klienta OAuth |
-| `ALLOWED_EMAILS` | Tajemství | Seznam povolených adres |
-| `SESSION_SECRET` | Tajemství | Klíč pro podpis relací |
-| `FOUNDRY_ENDPOINT`, `FOUNDRY_DEPLOYMENT` | Konfigurace | Endpoint a název nasazení modelu |
-| `COSMOS_ENDPOINT` | Konfigurace | Endpoint databáze |
-| `PUBLIC_SOURCE_URL` | Konfigurace | Odkaz na zdrojový kód nasazené verze (AGPL čl. 13) |
+| `VITE_API_BASE`, `VITE_GOOGLE_CLIENT_ID` | Sestavení webu | Veřejná adresa API a identifikátor webového klienta OAuth |
+| `GOOGLE_CLIENT_ID`, `FRONTEND_ORIGIN` | API | Publikum ID tokenu, povolený původ webu a cíl návratu po přihlášení |
+| `ALLOWED_EMAILS` | Tajemství API | Seznam povolených adres oddělených čárkami |
+| `SESSION_SECRET` | Tajemství API | Klíč pro podpis relací TomChess, nikoli tajemství Google OAuth |
+| `AZURE_CLIENT_ID` | Azure | Výběr uživatelem přiřazené spravované identity |
+| `COSMOS_ENDPOINT`, `COSMOS_DATABASE` | API a worker | Adresa Cosmos DB a název databáze |
+| `STORAGE_ACCOUNT_URL`, `ANALYSIS_QUEUE` | API a worker | Endpoint služby **Queue** (nikoli Blob) a název fronty (`ANALYSIS_QUEUE=analysis`) |
+| `AZURE_OPENAI_ENDPOINT`, `AZURE_OPENAI_DEPLOYMENT` | API a worker | Endpoint a název nasazení modelu ve Foundry |
+| `AZURE_OPENAI_FAST_DEPLOYMENT`, `AZURE_OPENAI_DEEP_DEPLOYMENT` | API a worker (volitelné) | Rychlé nasazení pro komentáře v tréninku a hlubší pro „Vysvětli víc“; prázdné = hlavní nasazení |
+| `PUBLIC_API_URL` | API | Veřejná adresa API pro návrat z Google za TLS terminací |
+| `CHESSCOM_LINKS` | Tajemství API (volitelné) | `email=uživatel;…` předvyplní propojení profilu chess.com při prvním přihlášení |
+| `ANALYSIS_DEPTH`, `ANALYSIS_MAX_TIME_S`, `ANALYSIS_THREADS`, `WORKER_MAX_RUNTIME_S` | Worker (volitelné) | Hloubka a časový strop rozboru na pozici, vlákna Stockfishe (0 = všechna jádra) a strop běhu úlohy |
+
+**Ověření nasazení:** stejný obraz obsahuje `python -m tomchess.selftest [engines] [cosmos] [queue] [llm]`. Kontrola načte Maia-3 a Stockfish a zahraje tah, zapíše a smaže zkušební položku v Cosmos DB, přečte vlastnosti fronty a od každého nastaveného nasazení modelu vyžaduje neprázdnou českou odpověď. Vypisuje jeden řádek JSON na kontrolu a při chybě skončí nenulovým kódem.
 
 ## 6. Škálování a nečinnost
 
-Vlastník požaduje škálování na nulu, ale až po zhruba 20 minutách skutečné nečinnosti, ne během hry.
+Herní API se má škálovat na nulu až po zhruba 20 minutách skutečné nečinnosti, ne během aktivní hry. Toto pravidlo se nevztahuje na ACA Job: jeho spuštění řídí fronta `analysis`.
 
 - Pravidlo škálování HTTP s `minReplicas: 0` a `maxReplicas: 1`. Prodleva `cooldownPeriod: 1200` (výchozí hodnota je 300 s) je v [schématu ACA](https://learn.microsoft.com/azure/templates/microsoft.app/2025-07-01/containerapps#scale) k dispozici. Podle [dokumentace škálování](https://learn.microsoft.com/azure/container-apps/scale-app) se týká jen přechodu z poslední repliky na nulu.
 - Za aktivitu se počítají jen požadavky přes vstup ACA. Výpočet soupeře, rozbor, časovače ani volání `localhost` uvnitř kontejneru repliku vzhůru neudrží.
@@ -252,22 +295,22 @@ stateDiagram-v2
     Aktivni --> Aktivni: tah, heartbeat, dotaz
     Aktivni --> Dobihani: žádné požadavky
     Dobihani --> Aktivni: nový požadavek
-    Dobihani --> Nula: 1200 s bez požadavku
+    Dobihani --> Nula: cíl 1200 s bez požadavku
 ```
 
 ### Heartbeat a vnitřní kontrola
 
-Klient posílá heartbeat jen tehdy, když hráč skutečně něco dělá. Server pokaždé ověří, zda aktivita stále trvá, a jinak heartbeat ukončí. To je původní záměr „uvnitř koukat, jestli se ještě hraje“: o tom, zda má smysl zůstat vzhůru, rozhoduje server, signál ale musí přijít přes vstup.
+Při aktivní hře, rozboru nebo lekci posílá klient přibližně každých 60 s přes vstup ACA autentizovaný `POST /api/heartbeat`. Server ověří oprávnění hráče a stav příslušné partie, rozboru nebo lekce. Heartbeat sám není interakcí hráče, nenahrazuje tah a nepřidává čas.
 
 | Situace | Klient | Server |
 |---|---|---|
-| Otevření aplikace | Ihned zavolá `/ready`, čímž probudí API, a ukáže „Připravuji soupeře“. | Odpoví až po načtení enginů. Hodiny partie do té doby nestartují. |
-| Časovaná partie, stránka viditelná | `POST /activity` přibližně každých 60 s. | Ověří, že partie trvá a hodiny nevypršely. Jinak vrátí `continue: false`. |
-| Rozbor nebo lekce | Heartbeat jen při viditelné stránce a interakci v posledních 5 minutách. Průběh rozboru se načítá dotazy. | Ověří, že rozbor nebo lekce patří hráči a je otevřená. |
-| Domovská stránka, skrytá karta, dohraná partie | Nic. | Na případný heartbeat odpoví `continue: false`. |
-| Telefon uspaný uprostřed partie | Nic, Android stránku pozastaví. | Stav i hodiny jsou v databázi. Replika dobíhá nejméně 1 200 s od posledního požadavku. |
+| Otevření aplikace | Ihned zavolá `GET /api/ready` a ukáže „Připravuji soupeře“. | Vrátí připravenost enginů. Hodiny nové partie počkají na soupeře. `GET /healthz` ověřuje jen běh procesu, ne připravenost hrát. |
+| Časovaná partie, stránka viditelná | Heartbeat po celou dobu hry, i při delším přemýšlení. | Ověří, že partie trvá a hodiny nevypršely. |
+| Partie bez času, stránka viditelná | Heartbeat po zahájení či obnovení hry a dokud hráč v posledních 5 minutách pracoval s deskou (např. vybral figuru nebo zahrál tah). Při odložení ihned skončí. | Ověří, že partie je rozehraná a není odložená. Nečinnost není důvodem k ukončení partie. |
+| Rozbor nebo lekce | Heartbeat i dotazy na průběh jen při viditelné stránce a interakci v posledních 5 minutách. | Ověří, že hráč má k danému rozboru nebo lekci přístup. |
+| Domovská stránka, skrytá karta, uspaný telefon nebo konec hry | Žádný heartbeat pro hru. | Stav zůstává v databázi. Opožděný heartbeat nesmí obnovit odloženou ani ukončenou hru. |
 
-**Uspání Androidu nerozhoduje o partii.** Hodiny se počítají z uložených časových razítek, ne z běžícího časovače v telefonu. Hráč v partii 10+5 by musel nastřádat přírůstky z více než 120 velmi rychlých tahů, aby měl víc než 20 minut. Replika proto v praxi dobíhá déle, než může partie bez tahu trvat. I kdyby se uspala, výsledek se dopočítá při dalším požadavku.
+**Uspání Androidu nerozhoduje o partii.** Po návratu klient načte potvrzený stav ze serveru a obnoví heartbeat jen pro aktivní hru. V časované partii server dopočítá zbývající čas a případný výsledek z uložených časových razítek. Ve hře bez času lze i po uspání API pokračovat ze stejné uložené pozice. Pětiminutové okno interakce řídí jen odesílání požadavků; prodlevu ACA měříme od posledního požadavku na vstupu.
 
 **Proč server nepinguje sám sebe.** Kdyby server posílal požadavky na vlastní veřejnou adresu, nahradil by skutečný signál od hráče vlastním. Chyba v podmínce by pak službu udržovala vzhůru neomezeně. Server proto jen rozhoduje, zda heartbeat od klienta ještě platí.
 
@@ -298,7 +341,7 @@ Projekt je pod [AGPL-3.0](../LICENSE). Licence ověřené 20. 12. 2026:
 | Databáze Lichess a chess-openings | CC0 | Úlohy a zahájení |
 | Tabulky Syzygy, sady figur, zvuky | Ověřit | Každou sadu evidovat zvlášť |
 
-Kód pod GPL-3.0 lze s AGPL-3.0 kombinovat. Podle čl. 13 AGPL musí provozovatel upravené verze nabídnout jejím uživatelům přes síť odpovídající zdrojový kód. Proto aplikace odkazuje na přesnou nasazenou verzi (`PUBLIC_SOURCE_URL`) a obraz je veřejný.
+Kód pod GPL-3.0 lze s AGPL-3.0 kombinovat. Podle čl. 13 AGPL musí provozovatel upravené verze nabídnout uživatelům přes síť odpovídající zdrojový kód. Aplikace má proto odkazovat na přesnou nasazenou verzi zdroje. Odkaz na kontejnerový obraz v ACR není náhradou zdrojového kódu.
 
 ## 9. Odhad nákladů
 
@@ -314,16 +357,16 @@ Orientační ceny z veřejného ceníku Azure (Azure Retail Prices API, USD bez 
 | Log Analytics | Prvních 5 GB měsíčně bez poplatku, potom 2,99 USD za GB |
 | Static Web Apps Free | 0 USD |
 
-**Modelový měsíc:** 60 sezení po 45 minutách používání a 20 minutách dobíhání, tedy 65 minut a celkem 234 000 s běhu repliky 2 vCPU / 4 GiB.
+**Modelový měsíc pro herní API:** 60 sezení po 45 minutách používání a 20 minutách dobíhání, tedy 65 minut a celkem 234 000 s běhu repliky 2 vCPU / 4 GiB.
 
 | Položka | S grantem | Bez grantu |
 |---|---:|---:|
 | vCPU: 468 000 vCPU-s | 6,91 USD | 11,23 USD |
 | Paměť: 936 000 GiB-s | 1,73 USD | 2,81 USD |
 | Požadavky, Cosmos DB (pod 1 milion RU a pod 1 GB), logy | méně než 1 USD | méně než 1 USD |
-| **Celkem bez jazykového modelu** | **přibližně 9–10 USD** | **přibližně 15 USD** |
+| **Mezisoučet uvedených položek** | **přibližně 9–10 USD** | **přibližně 15 USD** |
 
-Dobíhání po každém sezení tvoří zhruba 30 % doby běhu. Je to cena za to, že se hráč při krátké pauze nedočká studeného startu. Cenu jazykového modelu tento odhad nezahrnuje: spotřebu tokenů na jeden rozbor změříme ve fázi F0 a omezíme limity podle LLM-7.
+Dobíhání po každém sezení tvoří zhruba 30 % doby běhu API. **Nejde o cenu celého nasazení.** Zvlášť připočteme provoz ACR, úložiště a operace fronty, dobu běhu úloh ACA podle jejich vCPU a paměti a spotřebu modelu. Worker nemá dvacetiminutové dobíhání API. Ve F0 změříme čas a tokeny na rozbor, dotaz a živý komentář. Při součtu neuplatníme sdílený grant dvakrát.
 
 ## 10. Pozorovatelnost
 
@@ -331,7 +374,7 @@ OpenTelemetry posílá data do Application Insights se vzorkováním. Sledujeme:
 
 - délku studeného startu a dobu do připravenosti enginů,
 - odezvu potvrzení tahu a tahu soupeře (p50 a p95),
-- délku rozboru a jeho fronty,
+- počet čekajících zpráv, dobu do spuštění úlohy, délku rozboru, opakování a selhání,
 - tokeny a odhad ceny jazykového modelu,
 - počet tvrzení odmítnutých validací,
 - počet replik v čase (metrika platformy) pro ověření škálování na nulu.
@@ -340,5 +383,4 @@ OpenTelemetry posílá data do Application Insights se vzorkováním. Sledujeme:
 
 - **Hra s přáteli:** WebSocket přes vstup ACA. S jednou replikou není potřeba sdílená zpráva mezi replikami. Při více replikách by bylo nutné doplnit službu pro publikování zpráv. Server bude zavírat nečinná spojení, aby otevřená karta nebránila uspání.
 - **Hra bez připojení:** [frontend maiachess.com](https://github.com/CSSLab/maia-platform-frontend) (GPL-3.0) ukazuje, že Maia (přes onnxruntime-web) i Stockfish (WebAssembly) mohou běžet přímo v prohlížeči. Je to možnost pro tréninkový režim bez připojení. Hodnocené partie a rating zůstanou na serveru.
-- **Rozbor jako ACA Job**, viz [kapitola 4.3](#43-rozbor-partie).
 - **Další jazyky** rozhraní a výkladu.

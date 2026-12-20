@@ -1,0 +1,70 @@
+import { useEffect, useState } from "react";
+
+export type Route =
+  | { name: "home" }
+  | { name: "setup"; mode?: "rated" | "training" }
+  | { name: "games" }
+  | { name: "game"; id: string }
+  | { name: "settings" }
+  | { name: "about" }
+  | { name: "notFound" };
+
+export function parseRoute(pathname: string, search = ""): Route {
+  const path = pathname.replace(/\/+$/, "") || "/";
+  if (path === "/") return { name: "home" };
+  if (path === "/nova") {
+    const mode = new URLSearchParams(search).get("druh");
+    return { name: "setup", mode: mode === "trenink" ? "training" : mode === "ostra" ? "rated" : undefined };
+  }
+  if (path === "/partie") return { name: "games" };
+  const game = /^\/partie\/([A-Za-z0-9_-]{4,64})$/.exec(path);
+  if (game) return { name: "game", id: game[1] };
+  if (path === "/nastaveni") return { name: "settings" };
+  if (path === "/o-aplikaci") return { name: "about" };
+  return { name: "notFound" };
+}
+
+export const paths = {
+  home: () => "/",
+  setup: (mode?: "rated" | "training") => (mode ? `/nova?druh=${mode === "training" ? "trenink" : "ostra"}` : "/nova"),
+  games: () => "/partie",
+  game: (id: string) => `/partie/${id}`,
+  settings: () => "/nastaveni",
+  about: () => "/o-aplikaci",
+};
+
+const listeners = new Set<() => void>();
+
+export function navigate(to: string, options: { replace?: boolean } = {}): void {
+  if (to === window.location.pathname + window.location.search) return;
+  if (options.replace) window.history.replaceState(null, "", to);
+  else window.history.pushState(null, "", to);
+  listeners.forEach((listener) => listener());
+  window.scrollTo({ top: 0 });
+}
+
+export function useRoute(): Route {
+  const [route, setRoute] = useState(() => parseRoute(window.location.pathname, window.location.search));
+  useEffect(() => {
+    const update = () => setRoute(parseRoute(window.location.pathname, window.location.search));
+    listeners.add(update);
+    window.addEventListener("popstate", update);
+    return () => {
+      listeners.delete(update);
+      window.removeEventListener("popstate", update);
+    };
+  }, []);
+  return route;
+}
+
+/** Same-origin link that navigates without a full reload. */
+export function linkProps(to: string) {
+  return {
+    href: to,
+    onClick: (event: React.MouseEvent<HTMLAnchorElement>) => {
+      if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      navigate(to);
+    },
+  };
+}

@@ -1,0 +1,17 @@
+{
+  "version": "provisional-2026-12-20",
+  "note": "Provisional ladder until the engine calibration study reports measured strength. Labels deliberately carry no rating numbers. provisionalRating is a placeholder used only for the rough TomChess rating estimate.",
+  "default": "maia-800",
+  "maiaModel": "maia3-5m",
+  "levels": [
+    {"id": "maia-0", "engine": "maia", "label": "Úplný začátek", "description": "Hraje jako člověk, který se teprve učí tahy.", "selfElo": 0, "oppoElo": 800, "temperature": 1.0, "topP": 1.0, "provisionalRating": 250, "enabled": true},
+    {"id": "maia-200", "engine": "maia", "label": "Nováček", "description": "Často přehlédne útok na figuru.", "selfElo": 200, "oppoElo": 800, "temperature": 1.0, "topP": 1.0, "provisionalRating": 350, "enabled": true},
+    {"id": "maia-400", "engine": "maia", "label": "Na rozehrání", "description": "Začátečník, který už zná základní pravidla.", "selfElo": 400, "oppoElo": 800, "temperature": 1.0, "topP": 1.0, "provisionalRating": 450, "enabled": true},
+    {"id": "maia-600", "engine": "maia", "label": "Mírně pokročilý", "description": "Rozvíjí figury a trestá hrubé chyby.", "selfElo": 600, "oppoElo": 800, "temperature": 1.0, "topP": 1.0, "provisionalRating": 600, "enabled": true},
+    {"id": "maia-800", "engine": "maia", "label": "Vyrovnaná hra", "description": "Výchozí soupeř pro většinu partií.", "selfElo": 800, "oppoElo": 800, "temperature": 1.0, "topP": 1.0, "provisionalRating": 750, "enabled": true},
+    {"id": "maia-1000", "engine": "maia", "label": "Výzva", "description": "Vidí jednoduché taktiky a hraje soustředěně.", "selfElo": 1000, "oppoElo": 800, "temperature": 1.0, "topP": 1.0, "provisionalRating": 900, "enabled": true},
+    {"id": "maia-1200", "engine": "maia", "label": "Silný soupeř", "description": "Trestá většinu nepřesností.", "selfElo": 1200, "oppoElo": 800, "temperature": 1.0, "topP": 1.0, "provisionalRating": 1050, "enabled": true},
+    {"id": "maia-1500", "engine": "maia", "label": "Klubový hráč", "description": "Na zkoušku, až budeš chtít víc.", "selfElo": 1500, "oppoElo": 800, "temperature": 1.0, "topP": 1.0, "provisionalRating": 1300, "enabled": true},
+    {"id": "stockfish-sparring", "engine": "stockfish", "label": "Stockfish sparing", "description": "Oslabený klasický engine. Zatím vypnuto do výsledků kalibrace.", "skillLevel": 0, "nodes": 500, "provisionalRating": 1300, "enabled": false}
+  ]
+}

@@ -20,9 +20,11 @@ Průzkumy z F0 mohou běžet souběžně se začátkem F1. Do produkce se ale MV
 | Kalibrace obtížnosti | Probíhá samostatně ve složce `spikes/engine-calibration/`. Výstupem je stupnice obtížnosti s nastavením Maia-3 (a případně Stockfishe) a odhadem síly s nejistotou. Současně rozhodne, zda nabízet Stockfish jako soupeře (BOT-2). |
 | Studený start ACA | Doba od prvního požadavku do připravenosti soupeře pro obraz s Maia-3 a Stockfishem. Porovnání PyTorch a ONNX Runtime a velikosti obrazu. Cíl je méně než 30 s (NF-2). |
 | Škálování na nulu | Změřené chování nastavení `cooldownPeriod: 1200` a heartbeatu ve scénářích níže. |
-| Google OAuth klient | Webový klient OAuth s povoleným původem `https://sachy.tomasonline.net` (a místním vývojovým původem), rozhodnutí o stavu publikování obrazovky souhlasu a ověřené přihlášení v nainstalované PWA na Androidu včetně návratu z prohlížeče. |
+| Google OAuth klient | Ověřit GIS v režimu `redirect` bez Google client secretu. V Google Console má být mezi **Authorized JavaScript origins** také `https://api.sachy.tomasonline.net`, odkud se načítá tlačítko. Do **Authorized redirect URIs** patří přesně `https://api.sachy.tomasonline.net/auth/google/callback`. Při formulářovém `POST /auth/google/callback` ověřit dostupnost cookie `g_csrf_token` i návrat do instalované PWA. |
 | DNS a certifikáty | Záznamy pro web a API a vydaný spravovaný certifikát pro `api.sachy.tomasonline.net`. |
-| Náklady modelu | Počet tokenů a cena jednoho rozboru na vzorku partií, z toho denní limity (LLM-7). |
+| Data a zpracování na pozadí | Porovnat Bicep s [kontraktem Cosmos DB](architecture.md#34-úložiště). Ověřit přístup API i workeru k `items` a frontě `analysis` bez klíčů. Ověřit, že zpráva ve frontě spustí ACA Job ze stejného obrazu jako API. |
+| Regiony a odezva | Ověřit společné umístění ACA a Cosmos DB v regionu Germany West Central. Změřit odezvu tahu včetně čtení a zápisu do databáze odděleně od délky volání trenéra. |
+| Nasazení a náklady modelu | Na stávajícím hlavním Foundry ověřit [model, verzi a typ nasazení](architecture.md#36-jazykový-model) i volání z API a workeru přes spravovanou identitu bez klíčů. Změřit počet tokenů a cenu jednoho rozboru na vzorku partií a stanovit denní limity (LLM-7). |
 | Licence | Potvrzená licence vah Maia-3, vybraných sad figur a zvuků. |
 
 ### Scénáře měření škálování
@@ -31,24 +33,30 @@ Při měření se zaznamenává poslední herní aktivita, poslední požadavek 
 
 | Scénář | Očekávaný výsledek |
 |---|---|
-| Aktivní partie delší než 20 minut | Po úvodním probuzení žádný studený start. Heartbeat chodí i při souběžném rozboru. |
-| Zamčený telefon uprostřed partie | Po návratu před vypršením času i po něm odpovídá pozice a čas uloženým tahům a uplynulé době. |
+| Časovaná partie delší než 20 minut | Po úvodním probuzení žádný studený start. Heartbeat chodí i při souběžném rozboru. |
+| Aktivní hra bez času: 30 minut na viditelné desce, každé 4 minuty vybrat figuru bez odeslání tahu | Na vstup chodí jen `POST /api/heartbeat` přibližně každých 60 s. Replika se neuspí, pozice a revize se nezmění a další tah nevyvolá studený start. |
+| Hru bez času ponechat otevřenou bez interakce, poté scénář zopakovat s výslovným odložením | Po 5 minutách bez interakce heartbeat ustane, při odložení ihned. Bez dalšího provozu změřit dobu od posledního požadavku do nuly replik vůči cíli 1 200 s. Po probuzení lze pokračovat z uložené pozice bez prohry na čas. |
+| Zamčený telefon uprostřed časované partie | Po návratu před vypršením času i po něm odpovídá pozice a čas uloženým tahům a uplynulé době. |
 | Konec partie, odložený trénink, zavřená karta | Heartbeat skončí. Skutečná doba do nuly replik se porovná s cílem 1 200 s a zaznamená se odchylka. |
 | Pád repliky během tahu soupeře | Žádný ztracený ani zdvojený tah, přírůstek se nepřičte dvakrát. |
-| Rozbor rozpracovaný při uspání | Po dalším spuštění rozbor pokračuje a doběhne. |
+| Zavření aplikace hned po partii a samostatný test se zprávou ve frontě při nule replik API | ACA Job načte partii, dokončí rozbor a uloží jej bez probuzení API. Výsledek je při příštím otevření dostupný. |
+| Přerušení workeru a opakované doručení stejné zprávy | Vznikne jeden rozbor konečné revize. Profil ani odměny se po opakování nezapočítají dvakrát. |
 
 ## F1: MVP – hra a rozbor
 
 **Cíl:** pozvaný hráč odehraje partii 10+5 proti Maie na telefonu i počítači a po partii pochopí jednu svou chybu z českého výkladu.
 
-**Rozsah:** AUTH-1 až AUTH-4, odhlášení z AUTH-5, HRA-1 až HRA-8 (části MVP), BOT-1, BOT-3, BOT-4, BOT-2 podle výsledku kalibrace, UI-1 až UI-7, UI-9, ROZ-1 až ROZ-6 (části MVP), LLM-1 až LLM-4, LLM-6, LLM-7 a všechny nefunkční požadavky.
+**Rozsah:** AUTH-1 až AUTH-4, odhlášení z AUTH-5, HRA-1 až HRA-8 (části MVP), BOT-1, BOT-3, BOT-4, BOT-2 podle výsledku kalibrace, UI-1 až UI-7, UI-9, ROZ-1 až ROZ-6 (části MVP), ROZ-9, ROZ-10, LLM-1 až LLM-8 a všechny nefunkční požadavky.
 
 **Hotovo, když:**
 
-- Pozvaný hráč se přihlásí přes Google na počítači i v PWA na Androidu. Nepozvaného aplikace odmítne. Cizí partie není dostupná ani přes přímý odkaz.
+- Pozvaný hráč se přihlásí přes Google na počítači i v PWA na Androidu. Nepovolená adresa, neplatný ID token, chybějící nebo neshodný CSRF token nevytvoří relaci. Cizí partie není dostupná ani přes přímý odkaz.
 - Partii 10+5 i bez času lze dohrát na telefonu šířky 360 CSS px i na počítači, včetně rošády, braní mimochodem a všech proměn, a to bez vodorovného posouvání.
 - Tah za 12 s na začátku partie ponechá 9:53. Duplicitní ani opožděný tah nepřidá čas. Po třech minutách zamčeného telefonu sedí čas a vypršení času během uspání dá správný výsledek.
-- Zápis a přehrávač jsou dostupné hned po partii, graf a klíčové momenty u partie o 40 tazích do 3 minut.
+- Po skončení partie se automaticky zařadí rozbor. Zápis a přehrávač jsou dostupné ihned, graf a klíčové momenty u partie o 40 tazích do 3 minut. Každý tah obou stran má hodnocení. Sada vzorových pozic pokryje všech deset známek z ROZ-3.
+- Na analytické desce lze hrát za obě barvy. Po každém tahu se zobrazí aktuální hodnocení a nejlepší pokračování. *Dohrát odsud* spustí samostatný trénink s botem. Zápis, výsledek i rozbor původní partie zůstanou beze změny.
+- Trenér odpovídá stručně, česky a hráči tyká. Po volbě *Vysvětli víc* i po volné otázce k vlastnímu tahu vychází z ověřených variant zvolené pozice. Výklad je textový, bez předčítání.
+- V tréninku lze živé komentáře po tahu vypnout i znovu zapnout. V ostré partii až do konce odmítne pomoc i samotné API.
 - Na sadě ručně zkontrolovaných partií se nezobrazí žádná nelegální varianta ani neověřené tvrzení. Při výpadku modelu funguje přehrávač, graf i varianty.
 - Během 30minutového sezení nenastane studený start. Měření škálování z F0 se zopakuje na produkční revizi.
 - Aplikace odkazuje na zdrojový kód nasazené verze. Repozitář neobsahuje osobní údaje ani hodnoty konfigurace.
@@ -57,14 +65,14 @@ Při měření se zaznamenává poslední herní aktivita, poslední požadavek 
 
 **Cíl:** aplikace hráče zná: ukáže jeho rating, slabá místa a vývoj, včetně starších partií z chess.com a Lichess.
 
-**Rozsah:** PROF-1, PROF-2, PROF-4 až PROF-6, IMP-1 až IMP-5, ROZ-6 (tah člověka mé úrovně), ROZ-7, ROZ-8, LLM-5, HRA-2 (další tempa), UI-8, AUTH-5 (export a smazání).
+**Rozsah:** PROF-1, PROF-2, PROF-4 až PROF-6, IMP-1 až IMP-5, ROZ-6 (úroveň podle ratingu), ROZ-7, ROZ-8, HRA-2 (další tempa), UI-8, AUTH-5 (export a smazání).
 
 **Hotovo, když:**
 
 - Rating Glicko-2 se po každé hodnocené partii aktualizuje a zobrazuje s nejistotou, odděleně podle tempa.
 - Opakovaný import nepřidá žádnou partii, chybu ani body podruhé. Chybějící časy jsou vedené jako neznámé.
 - Přehled slabých míst uvádí počet příležitostí a u malého vzorku to výslovně řekne.
-- Odpověď trenéra na otázku k pozici vychází z výpočtu enginu a projde validací.
+- U importovaných partií fungují tytéž odbočky, dotazy a kontroly jako u partií hraných v aplikaci.
 - Hráč si stáhne svá data a smaže účet včetně odvozeného profilu.
 
 ## F3: Výuka
@@ -107,7 +115,6 @@ Při měření se zaznamenává poslední herní aktivita, poslední požadavek 
 ## Později nebo ke zvážení
 
 - **Hra bez připojení:** Maia a Stockfish v prohlížeči podle vzoru maiachess.com pro trénink bez připojení.
-- **Rozbor jako samostatný ACA Job**, pokud to vyžádá měření (viz [architektura](architecture.md#43-rozbor-partie)).
 - **Další jazyky** rozhraní a výkladu.
 - **Nativní obal aplikace pro Android** jen v případě, že PWA narazí na zásadní omezení.
 
@@ -119,9 +126,9 @@ Při měření se zaznamenává poslední herní aktivita, poslední požadavek 
 | 2 | Jak dlouhý je studený start ACA s Maia-3 a Stockfishem? | Ovlivní první dojem i NF-2. | Měření různých obrazů (PyTorch a ONNX Runtime) | F0 |
 | 3 | Dodrží platforma prodlevu 1 200 s a počítá se otevřený WebSocket jako aktivita? | Na tom stojí úspora i hra s přáteli. | Scénáře měření v F0, WebSocket v F5 | F0, F5 |
 | 4 | Lze Maia-3 spustit v prohlížeči telefonu? | Možnost tréninku bez připojení a nižší zátěže serveru | Export do ONNX a test výkonu na telefonu | Po F3 |
-| 5 | Jak nastavit klienta Google OAuth a obrazovku souhlasu? | Bez toho se nikdo nepřihlásí, zvláště v nainstalované PWA. | Test v PWA na Androidu | F0 |
+| 5 | Vrátí se hráč z GIS do nainstalované PWA s platnou relací? | Tlačítko i callback běží na původu API, web na jiném původu. | Ověřit formulář, cookie a přesměrování na telefonu | F0 |
 | 6 | Kolik stojí jeden rozbor jazykovým modelem? | Rozhoduje o limitech a rozsahu výkladu. | Měření tokenů na vzorku partií | F0 |
-| 7 | Zpomaluje rozbor tahy soupeře v jedné replice? | Rozhodne o oddělení rozboru do ACA Job. | Zátěžový test souběhu partie a rozboru | F1 |
+| 7 | Jaký souběh úloh rozboru zvládne služba bez prodlev v živé hře? | API a samostatný ACA Job sdílejí datové služby a limity modelu. | Měřit odezvu tahů, délku fronty a čas do dokončení při více rozborech | F1 |
 | 8 | Hostovat tabulky Syzygy, nebo použít veřejnou službu? | Úložiště a jeho cena proti závislosti na cizí službě | Porovnání ceny, odezvy a podmínek použití | F3 |
 | 9 | Jak spolehlivě detektory rozpoznají motivy v partiích začátečníků? | Profil slabých míst musí být důvěryhodný. | Ruční kontrola vzorku partií | F2 |
 | 10 | Lze odhadnout vztah ratingu TomChess a rapidu na chess.com? | Hráči chtějí srovnání s tím, co znají. | Importované partie s ratingem v čase | F2 |
