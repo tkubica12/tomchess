@@ -52,6 +52,7 @@ Pravidla:
 - Šachy sám nepočítáš. Vycházíš jen z faktů v JSON, které spočítal engine; nic si nedomýšlej.
 - Tahy piš přesně tak, jak jsou ve faktech, v české notaci (K král, D dáma, V věž, S střelec, J jezdec, pěšec bez písmene). Žádný jiný tah ani variantu nepiš.
 - Mat, zisk či ztrátu materiálu nebo hrozbu zmiň jen tehdy, když vyplývá z faktů.
+- Netvrď, že tah něčemu zabrání, předejde nebo něco dovolí, pokud to přímo neukazují ověřené varianty; napiš raději, co tah udělá.
 - Čísla a procenta uváděj jen ta, která jsou ve faktech. Hodnocení enginu v pěšcích neuváděj.
 - Procenta „vyhlídky“ jsou očekávané skóre podle enginu (100 % jistá výhra, 50 % vyrovnaná pozice, 0 % jistá prohra). Nenazývej je šancí na výhru; piš třeba „vyhlídky 54 %“ nebo slovy, např. „vyrovnaná pozice“.
 - Používej správné české šachové výrazy (figura, pěšec, jezdec, střelec, věž, dáma, král, braní, šach, mat, vidlička, vazba, rošáda), nikdy „kámen“.
@@ -83,6 +84,7 @@ Rules:
 - You do not calculate chess yourself. Use only the facts in the JSON, which the engine computed; never invent anything.
 - Write moves exactly as they appear in the facts, in English algebraic notation (K king, Q queen, R rook, B bishop, N knight, pawns without a letter). Do not write any other move or line.
 - Mention mate, winning or losing material, or a threat only when it follows from the facts.
+- Do not claim that a move prevents, avoids or allows something unless the verified lines show it; say what the move does instead.
 - Quote only numbers and percentages that are in the facts. Do not give engine evaluations in pawns.
 - The "outlook" percentages are the engine's expected score (100 % a certain win, 50 % an equal position, 0 % a certain loss). Do not call them a chance of winning; write e.g. "outlook 54%" or in words, e.g. "an equal position".
 - Use correct English chess terms (piece, pawn, knight, bishop, rook, queen, king, capture, check, checkmate, fork, pin, castling).
@@ -204,11 +206,11 @@ def _numbered(board: chess.Board, cz: list[str]) -> str:
     return " ".join(out)
 
 
-def _variant_facts(var: dict | None, facts: Facts) -> dict | None:
+def _variant_facts(var: dict | None, facts: Facts, endorse_from: int | None = None) -> dict | None:
     if not var or not var.get("moves"):
         return None
     cz = notation.czech_line(chess.Board(var["fen"]), var["moves"])
-    facts.add_line(cz, chess.Board(var["fen"]))
+    facts.add_line(cz, chess.Board(var["fen"]), endorse_from)
     return {"id": var["id"], "tahy": cz}
 
 
@@ -232,6 +234,7 @@ def move_facts(analysis: dict, game: dict, ply: int) -> tuple[dict, Facts, list[
         a = analysis["moves"][ply]
         san_cz = notation.to_czech(a["san"])
         facts.add_move(san_cz)
+        facts.grade(san_cz, a["cls"], board)
         before, after = _pct(a["epBefore"]), _pct(a["epAfter"])
         numbers += [before, after]
         data["zahranýTah"] = {
@@ -247,23 +250,28 @@ def move_facts(analysis: dict, game: dict, ply: int) -> tuple[dict, Facts, list[
             data["zahranýTah"]["přehlédnutýMatVTazích"] = a["missedMate"]
         if a.get("best"):
             data["nejlepšíTah"] = notation.to_czech(a["best"]["san"])
+            facts.add_line([data["nejlepšíTah"]], board, endorse_from=0)
         swing = a.get("materialChange") or {}
         facts.material = max(facts.material, abs(swing.get("played", 0)), abs(swing.get("best", 0)))
-        for key, label in (("better", "lepšíPokračování"), ("refutation", "nejlepšíOdpověďSoupeře"),
-                           ("human", "běžnýTahHráčůTvéÚrovně"), ("mine", "pokračováníVPartii")):
+        # The engine's own lines are endorsed; the usual move at the player's level and the game's own
+        # continuation are not.
+        for key, label, endorse_from in (("better", "lepšíPokračování", 0), ("refutation", "nejlepšíOdpověďSoupeře", 0),
+                                         ("human", "běžnýTahHráčůTvéÚrovně", None),
+                                         ("mine", "pokračováníVPartii", None)):
             var = a.get(key)
-            vf = _variant_facts(var, facts)
+            vf = _variant_facts(var, facts, endorse_from)
             if vf:
                 data[label] = vf
                 variants.append(var)
         refutation = a.get("refutation")
         if refutation and refutation.get("moves"):
             # "5. Jf3 5… Jc6": the played move followed by the reply that punishes it is one verified line.
-            facts.add_line([san_cz] + notation.czech_line(chess.Board(refutation["fen"]), refutation["moves"]), board)
+            facts.add_line([san_cz] + notation.czech_line(chess.Board(refutation["fen"]), refutation["moves"]), board,
+                           endorse_from=1)
     others = []
-    for line in pos.get("lines", [])[:3]:
+    for index, line in enumerate(pos.get("lines", [])[:3]):
         cz = notation.czech_line(board, line["pv"][:6])
-        facts.add_line(cz, board)
+        facts.add_line(cz, board, endorse_from=0 if index == 0 else 1)
         if line.get("mate"):
             facts.mate = True
         others.append({"tahy": cz, "vyhlídkyTáhnoucího%": _pct(ep(line, pos["turn"]))})
@@ -364,6 +372,34 @@ class Coach:
             log.warning("coach model call failed: %s", type(exc).__name__)
             raise CoachError(503, "coach_unavailable") from exc
 
+    async def _checked(self, raw: str, facts: Facts, lang: str) -> str:
+        """``check``, with Stockfish asked about moves claimed prevented that stay legal: a claim holds when the
+        move became clearly worse (a mistake or more) after the alternative, otherwise its clause is cut."""
+        asked: set[tuple[str, str]] = set()
+        for _ in range(3):
+            result = check(raw, facts, lang)
+            fresh = [key for key in result.pending if key not in asked][:4]
+            if not fresh or self.engines is None:
+                return result.text
+            for key in fresh:
+                asked.add(key)
+                if await self._clearly_worse(*key):
+                    facts.refuted.add(key)
+        return check(raw, facts, lang).text
+
+    async def _clearly_worse(self, fen: str, uci: str) -> bool:
+        board = chess.Board(fen)
+        mover = "white" if board.turn == chess.WHITE else "black"
+        try:
+            top = [ln for ln in await self.engines.quick_eval(board, multipv=1, time_s=0.2) if ln.pv]
+            own = [ln for ln in await self.engines.quick_eval(board, multipv=1, time_s=0.2,
+                                                               root_moves=[chess.Move.from_uci(uci)]) if ln.pv]
+        except Exception:  # noqa: BLE001 - without the engine the claim stays unverified
+            return False
+        if not top or not own:
+            return False
+        return ep(line_dict(board, top[0]), mover) - ep(line_dict(board, own[0]), mover) >= MISTAKE
+
     # ------------------------------------------------------------------ review
 
     async def review(self, game: dict, analysis: dict, lang: str = "cs") -> dict:
@@ -406,13 +442,13 @@ class Coach:
         except (CoachError, ValueError) as exc:
             log.warning("coach review failed: %s", exc)
             return {"status": "error", "at": self.now(), "lang": lang}
-        summary = check(str(parsed.get("summary", "")), summary_facts, lang).text
+        summary = await self._checked(str(parsed.get("summary", "")), summary_facts, lang)
         moments = {}
         for key, text in (parsed.get("moments") or {}).items():
             key = str(key)
             if key not in moment_facts:
                 continue
-            checked = check(str(text), moment_facts[key], lang).text or fallback_text(moments_data[key], lang)
+            checked = await self._checked(str(text), moment_facts[key], lang) or fallback_text(moments_data[key], lang)
             moments[key] = {"text": checked, "variants": _referenced(checked, all_variants[key], True),
                             "tier": "main"}
         return {"status": "done", "summary": {"text": summary, "variants": []}, "moments": moments,
@@ -454,7 +490,7 @@ class Coach:
         await self._spend(user_id)
         tier = "deep" if more else "main"
         raw = await self._complete("more" if more else "short", data, tier, max_tokens=2500 if more else 1200, lang=lang)
-        text = check(raw, facts, lang).text or fallback_text(data, lang)
+        text = await self._checked(raw, facts, lang) or fallback_text(data, lang)
         result = {"text": text, "variants": _referenced(text, variants, more), "tier": tier}
         cache["explain"][key] = result
         await self._store(cache, etag)
@@ -490,7 +526,7 @@ class Coach:
         top = await self.engines.deep_eval(board, depth=16, max_time_s=1.5, multipv=min(2, board.legal_moves.count()))
         best = line_dict(board, top[0])
         best_cz = notation.czech_line(board, best["pv"][:8])
-        facts.add_line(best_cz, board)
+        facts.add_line(best_cz, board, endorse_from=0)
         best_ep = ep(best, mover)
         if best.get("mate"):
             facts.mate = True
@@ -514,16 +550,19 @@ class Coach:
             facts.add_move(san_cz)
             checked = {"san": board.san(asked), "uci": asked.uci(), "legal": True}
             if line is best:
+                facts.grade(san_cz, "best", board)
                 data["dotazovanýTah"] = {"tah": san_cz, "hodnocení": "nejlepší tah podle enginu",
                                          "variantaPoNěm": best_cz, "vyhlídkyTáhnoucího%": _pct(best_ep)}
             elif line is not None:
                 asked_cz = notation.czech_line(board, line["pv"][:8])
-                facts.add_line(asked_cz, board)
+                facts.add_line(asked_cz, board, endorse_from=1)
                 asked_ep = ep(line, mover)
                 loss = max(0.0, best_ep - asked_ep)
-                verdict = ("stejně dobrý jako nejlepší" if loss <= BEST_EPS or line["uci"] == best["uci"] else
-                           "výborný" if loss < EXCELLENT else "dobrý" if loss < INACCURACY else
-                           "nepřesnost" if loss < MISTAKE else "chyba" if loss < BLUNDER else "hrubá chyba")
+                graded = ("best" if loss <= BEST_EPS or line["uci"] == best["uci"] else
+                          "excellent" if loss < EXCELLENT else "good" if loss < INACCURACY else
+                          "inaccuracy" if loss < MISTAKE else "mistake" if loss < BLUNDER else "blunder")
+                facts.grade(san_cz, graded, board)
+                verdict = "stejně dobrý jako nejlepší" if graded == "best" else CLASS_CZ[graded]
                 if line.get("mate"):
                     facts.mate = True
                 data["dotazovanýTah"] = {"tah": san_cz, "variantaPoNěm": asked_cz,
@@ -539,7 +578,7 @@ class Coach:
         facts.numbers = _number_forms(numbers)
         await self._spend(user_id)
         raw = await self._complete("ask", data, "main", max_tokens=1500, lang=lang)
-        text = check(raw, facts, lang).text
+        text = await self._checked(raw, facts, lang)
         if not text and lang == "en":
             text = ("I can't answer that reliably from the verified calculation. "
                     f"The engine recommends {notation.english_text(best_cz[0])} here.") if best_cz else \
@@ -599,13 +638,14 @@ class Coach:
                    else "good" if loss < INACCURACY else "inaccuracy" if loss < MISTAKE
                    else "mistake" if loss < BLUNDER else "blunder")
             data["zahranýTah"]["známka"] = CLASS_CZ[cls]
+            facts.grade(notation.to_czech(played["san"]), cls, board)
             reply = notation.czech_line(board, same["pv"][:3])
-            facts.add_line(reply, board)
+            facts.add_line(reply, board, endorse_from=1)
             if len(reply) > 1:
                 data["zahranýTah"]["pravděpodobnéPokračování"] = _numbered(board, reply)
             if cls in BAD and best["uci"] != same["uci"]:
                 better = notation.czech_line(board, best["pv"][:3])
-                facts.add_line(better, board)
+                facts.add_line(better, board, endorse_from=0)
                 data["lepšíTah"] = _numbered(board, better[:1])
                 data["lepšíPokračování"] = _numbered(board, better)
                 # Another move about as good as the best: the advice is "for example", not the one right move.
@@ -613,7 +653,7 @@ class Coach:
                              and ep(best, mover) - ep(ln, mover) < EXCELLENT), None)
                 if peer is not None:
                     alt = notation.czech_line(board, peer["pv"][:1])
-                    facts.add_line(alt, board)
+                    facts.add_line(alt, board, endorse_from=0)
                     data["stejněDobrýJeTaké"] = _numbered(board, alt)
             if best.get("mate") or same.get("mate"):
                 facts.mate = True
@@ -625,7 +665,7 @@ class Coach:
         await self._spend(user_id)
         tier = "fast"
         raw = await self._complete("comment", data, tier, max_tokens=300, lang=lang)
-        text = check(raw, facts, lang).text
+        text = await self._checked(raw, facts, lang)
         if not text and lang == "en":
             grade = VALUE_EN.get(data["zahranýTah"].get("známka", ""), "played")
             text = f"{notation.english_text(label)}: {grade}."

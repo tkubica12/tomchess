@@ -1,3 +1,4 @@
+import asyncio
 import math
 import re
 import time
@@ -7,6 +8,9 @@ import pytest
 
 from tomchess.analysis.classify import CLASSES, WIN_K, ep, move_accuracy, summarise
 from tomchess.coach import notation
+from tomchess.coach.service import Coach
+from tomchess.engines.core import EvalLine
+from tomchess.storage import MemoryRepository
 from tomchess.analysis.recovery import QUEUED_STALE_MS
 from tomchess.coach.validate import MOVE_NUMBER_TIGHT, Facts, check
 from tomchess.review import COACH_PENDING_STALE_MS
@@ -127,7 +131,8 @@ def test_czech_and_english_notation_are_both_understood():
 
 
 def test_validator_drops_unverified_moves_and_claims():
-    facts = Facts(moves={"Jf3", "Sc4", "e5", "Jxe5"}, material=3, mate=False, numbers={"62%"})
+    facts = Facts(moves={"Jf3", "Sc4", "e5", "Jxe5"}, material=3, mate=False, numbers={"62%"},
+                  endorsed={("e5", "")}, grades={("Sc4", ""): {"inaccuracy"}})
     text = ("Zahrál jsi Jf3. Lepší bylo Nc3. Po Sc4 dáš mat. Získáš dámu. Ztratíš jezdce. "
             "Šance klesla na 62 %. Šance je 40 %. Pole f7 je slabé. Hraj d4. Příště zahraj Nf3.")
     assert check(text, facts).text == ("Zahrál jsi Jf3. Ztratíš jezdce. Šance klesla na 62 %. "
@@ -192,6 +197,77 @@ def test_english_text_gets_the_same_checks_and_english_notation():
     assert check("The knight on d4 defends the pawn.", line, "en").dropped == 1
     assert check("You win a pawn.", line, "en").dropped == 0
     assert check("You win a knight.", line, "en").dropped == 1
+
+
+SICILIAN = "rnbqkbnr/pp1ppppp/8/2p5/3PP3/8/PPP2PPP/RNBQKBNR b KQkq - 0 2"  # 1. e4 c5 2. d4, Black to move
+
+
+class ScriptedEngines:
+    """Stockfish-like lines for chosen positions, scores from White's side."""
+
+    def __init__(self, lines):
+        self.lines = lines
+
+    async def quick_eval(self, board, multipv=2, time_s=0.25, root_moves=None):
+        key = (board.fen(), root_moves[0].uci() if root_moves else None)
+        return [EvalLine(pv=pv, cp=cp, mate=None, wdl=(0, 1000, 0)) for pv, cp in self.lines.get(key, [])][:multipv]
+
+
+class OneReply:
+    enabled = True
+
+    def __init__(self, text):
+        self.text = text
+
+    async def complete(self, instructions, prompt, tier="main", max_output_tokens=1500, effort="low"):
+        return self.text
+
+
+def comment_on_nc6(reply, lang, d5_after_e6=40):
+    """The live comment on 2… Nc6: 2… cxd4 is best, 2… e6 as good, and the engine's reply to 2… e6 is 3. d5."""
+    after_e6 = chess.Board(SICILIAN)
+    after_e6.push_san("e6")
+    lines = {(SICILIAN, None): [(["c5d4", "g1f3", "b8c6"], 30), (["e7e6", "g1f3"], 40)],
+             (SICILIAN, "b8c6"): [(["b8c6", "d4d5", "c6e5"], 120)],
+             (after_e6.fen(), None): [(["d4d5", "e6d5"], 40)] if d5_after_e6 == 40 else [(["g1f3", "d7d5"], 40)],
+             (after_e6.fen(), "d4d5"): [(["d4d5", "e6d5"], d5_after_e6)]}
+    game = {"gameId": "g-sicilian", "mode": "training", "status": "active", "coachComments": True,
+            "moves": [{"by": "bot", "uci": "e2e4", "san": "e4"}, {"by": "human", "uci": "c7c5", "san": "c5"},
+                      {"by": "bot", "uci": "d2d4", "san": "d4"}, {"by": "human", "uci": "b8c6", "san": "Nc6"}]}
+    coach = Coach(MemoryRepository(), OneReply(reply), ScriptedEngines(lines), make_settings())
+    return asyncio.run(coach.comment("user-1", game, 3, lang))
+
+
+def test_a_move_claimed_to_prevent_another_must_make_it_impossible_or_clearly_worse():
+    # EN-01: after 2… e6 the push 3. d5 stays legal and is the engine's first choice; only 2… cxd4 removes it.
+    english = comment_on_nc6("2… Nc6 lets White push 3. d5 and chase your knight. "
+                             "2… cxd4 or 2… e6 was better; both avoid that push.", "en")
+    assert english["cls"] == "inaccuracy"
+    assert english["text"].replace("\u00a0", " ") == ("2… Nc6 lets White push 3. d5 and chase your knight. "
+                                                      "2… cxd4 or 2… e6 was better.")
+    czech = comment_on_nc6("2… Jc6 pustí bílého do 3. d5 a ten vyžene jezdce. "
+                           "Lepší bylo 2… cxd4 nebo 2… e6, oba tahy tomu postupu zabrání.", "cs")
+    assert czech["text"].replace("\u00a0", " ") == ("2… Jc6 pustí bílého do 3. d5 a ten vyžene jezdce. "
+                                                    "Lepší bylo 2… cxd4 nebo 2… e6.")
+
+    true_en = "2… Nc6 lets White push 3. d5. Only 2… cxd4 avoids that push. Only 2… cxd4 takes the pawn on d4."
+    assert comment_on_nc6(true_en, "en")["text"].replace("\u00a0", " ") == true_en
+    true_cs = "2… Jc6 pustí bílého do 3. d5. Postupu 3. d5 zabrání jen 2… cxd4. Pěšce na d4 odstraní jen 2… cxd4."
+    assert comment_on_nc6(true_cs, "cs")["text"].replace("\u00a0", " ") == true_cs
+
+    wrong = comment_on_nc6("2… Nc6 lets White push 3. d5. 2… e6 takes the pawn. 2… e6 avoids 3. d5. "
+                           "3. d5 attacks your bishop. 2… Nc6 was best.", "en")
+    assert wrong["text"].replace("\u00a0", " ") == "2… Nc6 lets White push 3. d5."
+    wrong_cs = comment_on_nc6("2… Jc6 pustí bílého do 3. d5. Pěšce odstraní 2… e6. Po 2… e6 už 3. d5 není možné. "
+                              "2… cxd4 je chyba. Místo 2… cxd4 bylo lepší 2… Jc6.", "cs")
+    assert wrong_cs["text"].replace("\u00a0", " ") == "2… Jc6 pustí bílého do 3. d5."
+
+    # When the engine finds the push clearly worse after 2… e6, the same claim holds.
+    held = comment_on_nc6("2… cxd4 or 2… e6 was better; both avoid that push.", "en", d5_after_e6=-150)
+    assert "both avoid" not in held["text"], "without the push named earlier there is nothing to check"
+    held = comment_on_nc6("2… Nc6 lets White push 3. d5. 2… cxd4 or 2… e6 was better; both avoid that push.", "en",
+                          d5_after_e6=-150)
+    assert held["text"].endswith("both avoid that push.")
 
 
 def test_english_questions_name_squares_and_moves():
