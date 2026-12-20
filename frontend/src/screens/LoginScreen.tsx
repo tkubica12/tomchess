@@ -6,11 +6,14 @@ export function LoginScreen({ forbidden }: { forbidden?: boolean }) {
   const next = window.location.pathname + window.location.search;
   return (
     <main className="login">
+      <p className="login__brand">
+        <Logo className="login__logo" />
+        <span>{t("app.name")}</span>
+      </p>
       <div className="login__card card">
-        <span className="card__tab">{t("app.name")}</span>
+        <span className="card__tab">{t("login.tab")}</span>
         <div className="card__head">
           <h1 className="card__title login__title">{t("login.title")}</h1>
-          <Logo className="login__logo" />
         </div>
         <div className="card__body login__body">
           <p className="login__lead">{t("login.lead")}</p>

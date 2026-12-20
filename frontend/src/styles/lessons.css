@@ -144,18 +144,16 @@
   background: var(--card-raised);
   color: var(--card-ink);
   text-decoration: none;
-  transition: transform 140ms var(--ease-out), border-color 140ms var(--ease-out), box-shadow 140ms var(--ease-out);
+  transition: border-color 140ms var(--ease-out);
 }
 
 .ls-tile:hover {
   border-color: var(--card-ink-2);
-  transform: translateY(-2px);
-  box-shadow: 0 4px 0 var(--card-rule);
 }
 
+/* The recommended lesson is marked like a training card in the file: a green spine, no raised edge. */
 .ls-tile.is-next {
-  border-color: var(--card-ink);
-  box-shadow: 0 3px 0 var(--card-ink);
+  border-left: 4px solid var(--tab-train);
 }
 
 .ls-tile.is-complete {
@@ -224,14 +222,13 @@
   border: 1.5px solid color-mix(in srgb, var(--card-ink) 30%, transparent);
   border-radius: var(--radius-card);
   background: var(--card-raised);
-  box-shadow: 0 2px 0 color-mix(in srgb, var(--card-ink) 22%, transparent);
   color: var(--card-ink);
   text-decoration: none;
-  transition: transform 140ms var(--ease-out);
+  transition: border-color 140ms var(--ease-out);
 }
 
 .ls-entry__next:hover {
-  transform: translateY(-2px);
+  border-color: var(--card-ink-2);
 }
 
 .ls-entry__label {
@@ -395,11 +392,9 @@
 }
 
 .ls-step[aria-current="step"] {
-  border-color: var(--card-ink);
-  background: var(--tab-play);
-  color: var(--tab-play-ink);
-  box-shadow: 0 3px 0 var(--card-ink);
-  transform: translateY(-2px);
+  border-color: var(--choice-on-line);
+  background: var(--choice-on-fill);
+  color: var(--card-ink);
 }
 
 .ls-step__mark {
@@ -623,11 +618,11 @@
 }
 
 .solve--lesson.is-won .solve__board .board {
-  box-shadow: 0 0 0 4px var(--cls-best), var(--shadow-card);
+  --board-frame: var(--cls-best);
 }
 
 .solve--lesson.is-failed .solve__board .board {
-  box-shadow: 0 0 0 4px var(--cls-mistake), var(--shadow-card);
+  --board-frame: var(--cls-mistake);
 }
 
 /* ------------------------------------------------------------ repertoire */
@@ -660,10 +655,9 @@
 }
 
 .ls-mode[aria-pressed="true"] {
-  border-color: var(--card-ink);
-  background: var(--tab-play);
-  color: var(--tab-play-ink);
-  box-shadow: 0 2px 0 var(--card-ink);
+  border-color: var(--choice-on-line);
+  background: var(--choice-on-fill);
+  color: var(--card-ink);
 }
 
 .ls-path {
@@ -774,6 +768,11 @@
 .ls-reply:hover {
   border-color: var(--card-ink-2);
   transform: translateX(2px);
+}
+
+/* The reply whose arrow is on the board is outlined in the arrow's blue. */
+.ls-reply.is-shown {
+  border-color: #2f6fbf;
 }
 
 .ls-reply__san {
@@ -1120,10 +1119,7 @@ button.ls-human__row:hover {
     transition: none;
   }
 
-  .ls-tile:hover,
-  .ls-entry__next:hover,
-  .ls-reply:hover,
-  .ls-step[aria-current="step"] {
+  .ls-reply:hover {
     transform: none;
   }
 

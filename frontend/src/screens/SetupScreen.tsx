@@ -109,14 +109,16 @@ export function SetupScreen({ mode }: { mode?: "rated" | "training" }) {
                     <span className="ladder__n" aria-hidden="true">
                       {index + 1}
                     </span>
-                    <span className="ladder__bar" style={{ "--h": `${30 + (index / Math.max(1, levels.length - 1)) * 70}%` } as React.CSSProperties} />
+                    <span className="ladder__bar" style={{ "--t": index / Math.max(1, levels.length - 1) } as React.CSSProperties} />
                   </label>
                 ))}
               </div>
-              <div className="ladder__ends ink-2" aria-hidden="true">
-                <span>{t("setup.level.easier")}</span>
-                <span>{t("setup.level.harder")}</span>
-              </div>
+              <span className="ladder__end ladder__end--easy ink-2" aria-hidden="true">
+                {t("setup.level.easier")}
+              </span>
+              <span className="ladder__end ladder__end--hard ink-2" aria-hidden="true">
+                {t("setup.level.harder")}
+              </span>
               {level && (
                 <p className="ladder__current" aria-live="polite">
                   <strong>{opponentName(level)}</strong>

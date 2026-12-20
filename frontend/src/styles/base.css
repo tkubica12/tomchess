@@ -525,15 +525,12 @@ button:disabled {
 }
 
 .choice__item input:checked + .choice__face {
-  border-color: var(--card-ink);
-  background: var(--tab-play);
-  color: var(--tab-play-ink);
-  transform: translateY(-2px);
-  box-shadow: 0 3px 0 var(--card-ink);
+  border-color: var(--choice-on-line);
+  background: var(--choice-on-fill);
 }
 
 .choice__item input:checked + .choice__face .choice__hint {
-  color: var(--tab-play-ink);
+  color: var(--card-ink);
 }
 
 .choice__item input:focus-visible + .choice__face {

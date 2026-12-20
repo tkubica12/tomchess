@@ -580,6 +580,7 @@ export function ReviewScreen({ gameId, initialPly }: { gameId: string; initialPl
           tab={t("review.moveTab", { n: movePrefix(fens[mode.anchorPly] ?? startFen).replace(/\.$/, "") })}
           gameId={game.id}
           anchorPly={mode.anchorPly}
+          anchorMove={mode.anchorPly > 0 ? moveName(fens[mode.anchorPly - 1], sans[mode.anchorPly - 1]) : undefined}
           startFen={fens[mode.anchorPly] ?? startFen}
           fen={fen}
           branch={mode.branch}

@@ -8,13 +8,15 @@ import { linkProps, navigate, paths } from "../lib/router";
 import { t, tCode } from "../i18n";
 import { Dots } from "./SummaryCard";
 import { numberedLine, type Branch } from "./branch";
-import { formatEval } from "./evalFormat";
+import { evalWords, formatEval } from "./evalFormat";
 import type { LiveEval } from "./useLiveEval";
 
 interface AnalysisPanelProps {
   tab: string;
   gameId: string;
   anchorPly: number;
+  /** "1. ♘f3": the game move the branch starts after; none from the starting position. */
+  anchorMove?: string;
   /** Position the branch starts from and the one shown now. */
   startFen: string;
   fen: string;
@@ -29,7 +31,7 @@ interface AnalysisPanelProps {
 const other = (color: Color): Color => (color === "white" ? "black" : "white");
 
 /** Free analysis: both sides move, the engine follows, and any position can become a new game. */
-export function AnalysisPanel({ tab, gameId, anchorPly, startFen, fen, branch, live, loading, error, onSeek, onBack }: AnalysisPanelProps) {
+export function AnalysisPanel({ tab, gameId, anchorPly, anchorMove, startFen, fen, branch, live, loading, error, onSeek, onBack }: AnalysisPanelProps) {
   const app = useApp();
   const line = numberedLine(startFen, branch.moves, branch.sans);
   const toMove: Color = fen.split(" ")[1] === "b" ? "black" : "white";
@@ -94,7 +96,10 @@ export function AnalysisPanel({ tab, gameId, anchorPly, startFen, fen, branch, l
       </div>
       <div className="rv-analysis__body">
         {branch.moves.length === 0 ? (
-          <p className="rv-practice__sub">{t("review.analysisEmpty")}</p>
+          <p className="rv-practice__sub">
+            {anchorMove ? t("review.analysisFrom", { move: anchorMove }) : t("review.analysisFromStart")}{" "}
+            {t(toMove === "white" ? "review.sideToMove.white" : "review.sideToMove.black")}
+          </p>
         ) : (
           <ol className="rv-line" aria-label={t("review.analysis")}>
             <li>
@@ -116,7 +121,14 @@ export function AnalysisPanel({ tab, gameId, anchorPly, startFen, fen, branch, l
 
         <div className="rv-engine" aria-live="polite">
           <div className="rv-engine__score">
-            <span className="rv-engine__value">{live ? formatEval(live.eval) : "–"}</span>
+            {live ? (
+              <>
+                <span className="rv-engine__words">{evalWords(live.eval)}</span>
+                <span className="rv-engine__value">({formatEval(live.eval)})</span>
+              </>
+            ) : (
+              <span className="rv-engine__value">–</span>
+            )}
             {loading && (
               <span className="rv-engine__busy">
                 <Dots />

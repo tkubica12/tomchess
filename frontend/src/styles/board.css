@@ -5,8 +5,20 @@
   width: 100%;
   aspect-ratio: 1;
   border-radius: 4px;
-  box-shadow: 0 0 0 4px var(--drawer-3), 0 18px 40px -18px rgba(0, 0, 0, 0.8);
   touch-action: none;
+}
+
+/* The dark theme mutes the squares; lift the arrows by the same step so they keep their weight. */
+[data-theme="dark"] .board cg-container svg.cg-shapes {
+  filter: brightness(1.2) saturate(1.25);
+}
+
+/* Chessground sizes its squares to whole pixels, up to 7 px smaller than the box. The frame sits on that
+   container, so it always hugs the squares; screens only choose its colour with --board-frame. */
+.board cg-container {
+  border-radius: 4px;
+  box-shadow: 0 0 0 4px var(--board-frame, var(--drawer-3)), 0 18px 40px -18px rgba(0, 0, 0, 0.8);
+  transition: box-shadow 160ms var(--ease-out);
 }
 
 /* Keyboard cursor: shown only while the board has keyboard focus. */
@@ -79,18 +91,20 @@
   filter: drop-shadow(0 10px 8px rgba(0, 0, 0, 0.35));
 }
 
+/* Small and tucked into the corner of the edge squares, clear of the pieces. */
 .board .cg-wrap coords {
   font-family: var(--font-display);
   font-weight: 800;
   font-stretch: 80%;
-  font-size: clamp(11px, 1.7vmin, 13px);
+  font-size: clamp(10px, 1.4vmin, 12px);
+  line-height: 1;
   opacity: 1;
 }
 
 .board .cg-wrap coords.ranks {
   left: auto;
-  right: 2px;
-  top: 2px;
+  right: 1px;
+  top: 1px;
   width: auto;
 }
 
@@ -100,8 +114,8 @@
 }
 
 .board .cg-wrap coords.files {
-  left: 3px;
-  bottom: 2px;
+  left: 2px;
+  bottom: 1px;
   height: auto;
   text-transform: none;
 }
@@ -132,8 +146,11 @@
 }
 
 .board--mini {
-  box-shadow: 0 0 0 3px var(--drawer-3);
   pointer-events: none;
+}
+
+.board--mini cg-container {
+  box-shadow: 0 0 0 3px var(--drawer-3);
 }
 
 .board--mini .cg-wrap coords {

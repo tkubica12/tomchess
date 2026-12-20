@@ -80,11 +80,20 @@
 
   /* Rubber-stamp inks one step lighter, so they keep AA on night card stock. */
   --stamp-win: #5cc489;
+  --stamp-win-ink: #0d2a0c;
   --stamp-loss: #ff7b6b;
   --stamp-draw: #93abc8;
   --stamp-void: #a1abb7;
   --stamp-live: #e6bd4f;
   --com: #5cc4d8;
+
+  /* A chosen option is outlined and tinted; solid yellow is kept for the one action that starts something. */
+  --choice-on-line: var(--tab-play);
+  --choice-on-fill: color-mix(in srgb, var(--tab-play) 18%, var(--card-raised));
+  --ladder-bar: #3a4553;
+  --ladder-bar-line: rgba(255, 255, 255, 0.12);
+  --ladder-bar-hover: #4a5869;
+  --clock-ink: var(--ink-3);
 
   /* The board stays the brightest surface, but no longer the brightest thing in a dark room. */
   --sq-light: #b9c4cf;
@@ -125,11 +134,20 @@
   --card-stack-1: #b9c3ce;
   --card-stack-2: #97a3b1;
   --stamp-win: #1f7a45;
+  --stamp-win-ink: #fff;
   --stamp-loss: #c23a2c;
   --stamp-draw: #3e5674;
   --stamp-void: #6b7480;
   --stamp-live: #8a6a00;
   --com: #1b6f80;
+  /* Tab yellow on white is ~1.6:1; this deeper gold keeps the outline of a chosen option at 3:1. */
+  --choice-on-line: #b38510;
+  --choice-on-fill: color-mix(in srgb, var(--tab-play) 28%, var(--card-raised));
+  --ladder-bar: var(--card-rule);
+  --ladder-bar-line: transparent;
+  --ladder-bar-hover: #9fb5cd;
+  /* A waiting clock in the grey drawer still reads at a glance. */
+  --clock-ink: var(--ink-2);
   --sq-light: #dde4ea;
   --sq-dark: #7e93ab;
   --side-white: #f6f8fa;

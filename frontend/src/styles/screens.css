@@ -260,7 +260,7 @@
   border-radius: var(--radius-card);
   background: var(--drawer-1);
   box-shadow: var(--shadow-recess);
-  color: var(--ink-3);
+  color: var(--clock-ink);
   font-family: var(--font-display);
   font-weight: 760;
   font-stretch: 120%;
@@ -317,7 +317,8 @@
 .moves {
   list-style: none;
   margin: 0;
-  padding: 0 0 var(--space-3);
+  /* At least one line of slack, so the last moves can sit on whole lines. */
+  padding: 0 0 var(--touch);
   overflow: auto;
   flex: 1;
   overscroll-behavior: contain;
@@ -421,6 +422,12 @@
 }
 
 /* The review leads across the full width; the other ways on share the row beneath it. */
+.result__conflict {
+  margin: var(--space-2) 0 0;
+  color: var(--card-ink);
+  font-weight: 600;
+}
+
 .result__actions {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -637,15 +644,15 @@
   padding: var(--space-1) var(--space-1) var(--space-3);
 }
 
+/* The drawer's label takes its section's tab colour, like every other tab in the file. */
 .drawer__plate {
   margin: 0;
   padding: 0.2rem 0.8rem;
   border-radius: 3px;
-  background: linear-gradient(180deg, #dde3ea, #a3afbc);
-  color: #17202a;
+  background: var(--tab-games);
+  color: var(--tab-games-ink);
   font-size: var(--step-0);
   font-stretch: 84%;
-  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.7), 0 1px 2px rgba(0, 0, 0, 0.5);
 }
 
 .drawer .empty {
@@ -850,7 +857,29 @@
 /* Difficulty as a ladder of index-card edges rising left to right. */
 .ladder {
   display: grid;
+  grid-template-areas: "rungs rungs" "easy hard" "current current";
   gap: var(--space-2);
+}
+
+.ladder__rungs {
+  grid-area: rungs;
+}
+
+.ladder__end {
+  font-size: var(--step--1);
+}
+
+.ladder__end--easy {
+  grid-area: easy;
+}
+
+.ladder__end--hard {
+  grid-area: hard;
+  justify-self: end;
+}
+
+.ladder__current {
+  grid-area: current;
 }
 
 .ladder__rungs {
@@ -881,20 +910,20 @@
 .ladder__bar {
   display: block;
   width: 100%;
-  height: var(--h);
+  height: calc(30% + var(--t) * 70%);
   border-radius: 6px 6px 2px 2px;
-  background: var(--card-rule);
-  transition: background-color 140ms var(--ease-out), transform 140ms var(--ease-out);
+  background: var(--ladder-bar);
+  box-shadow: inset 0 0 0 1px var(--ladder-bar-line);
+  transition: background-color 140ms var(--ease-out);
 }
 
 .ladder__rung:hover .ladder__bar {
-  background: #9fb5cd;
+  background: var(--ladder-bar-hover);
 }
 
 .ladder__rung input:checked ~ .ladder__bar {
-  background: var(--tab-play);
-  box-shadow: inset 0 0 0 2px var(--card-ink);
-  transform: translateY(-4px);
+  background: var(--choice-on-fill);
+  box-shadow: inset 0 0 0 2px var(--choice-on-line);
 }
 
 .ladder__rung input:focus-visible ~ .ladder__bar {
@@ -906,8 +935,13 @@
   display: none;
 }
 
-/* Eight rungs of 44 px do not fit a phone in one row: two rows of four, numbered. */
+/* Eight rungs of 44 px do not fit a phone in one row: two rows of four, numbered, still one rising ladder
+   (8 px at 1 to 36 px at 8) from "easier" above the first rung to "harder" below the last. */
 @media (max-width: 30rem) {
+  .ladder {
+    grid-template-areas: "easy" "rungs" "hard" "current";
+  }
+
   .ladder__rungs {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -917,13 +951,14 @@
   .ladder__rung {
     flex-direction: column;
     justify-content: flex-end;
-    height: 3.25rem;
+    align-items: stretch;
+    height: 3.5rem;
     min-width: 0;
   }
 
   .ladder__n {
     display: block;
-    margin-bottom: 2px;
+    margin-bottom: 4px;
     font-size: var(--step--1);
     font-weight: 700;
     line-height: 1;
@@ -937,14 +972,8 @@
   }
 
   .ladder__bar {
-    height: calc(var(--h) * 0.66);
+    height: calc(8px + var(--t) * 28px);
   }
-}
-
-.ladder__ends {
-  display: flex;
-  justify-content: space-between;
-  font-size: var(--step--1);
 }
 
 .ladder__current {
@@ -975,9 +1004,26 @@
 
 .login {
   min-height: 100dvh;
-  display: grid;
-  place-items: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-5);
   padding: var(--space-5) var(--space-4);
+}
+
+/* The one brand mark on the page sits on the drawer, outside the card. */
+.login__brand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-stretch: 112%;
+  font-size: var(--step-3);
+  letter-spacing: -0.02em;
+  line-height: 1;
 }
 
 .login__card {
@@ -990,8 +1036,8 @@
 }
 
 .login__logo {
-  width: 3rem;
-  height: 3rem;
+  width: 3.5rem;
+  height: 3.5rem;
   flex: none;
 }
 
@@ -1237,6 +1283,13 @@
     height: 2.75rem;
     flex: none;
     gap: 2px;
+  }
+
+  /* Slack after the last move: the mate is never clipped by the edge. */
+  .score .moves::after {
+    content: "";
+    flex: none;
+    width: var(--space-2);
   }
 
   .score .moves__no {

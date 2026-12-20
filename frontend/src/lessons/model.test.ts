@@ -19,6 +19,7 @@ import {
   resumeStep,
   stepForward,
   turnAt,
+  withoutOverlaps,
 } from "./model";
 
 function node(id: string, parent: string | null, san: string, uci: string, mover: "white" | "black", children: string[], opening: RepertoireNode["opening"] = null): RepertoireNode {
@@ -135,5 +136,18 @@ describe("run moves", () => {
   it("numbers moves from the start position", () => {
     expect(numberedMoves(INITIAL_FEN, [{ san: "e4" }, { san: "e5" }, { san: "Nf3" }]).map((m) => m.prefix)).toEqual(["1.", "", "2."]);
     expect(numberedMoves("8/8/8/8/8/8/8/8 b - - 0 7", [{ san: "Kd6" }, { san: "Qc5" }]).map((m) => m.prefix)).toEqual(["7…", "8."]);
+  });
+});
+
+describe("withoutOverlaps", () => {
+  it("keeps one arrow per square and direction, so e7–e6 does not hide under e7–e5", () => {
+    const shapes = [
+      { orig: "e7", dest: "e5", brush: "line" },
+      { orig: "e7", dest: "e6", brush: "human" },
+      { orig: "c7", dest: "c5", brush: "human" },
+      { orig: "g8", dest: "f6", brush: "human" },
+      { orig: "e7", dest: "d6", brush: "human" },
+    ] as const;
+    expect(withoutOverlaps([...shapes]).map((s) => `${s.orig}${s.dest}`)).toEqual(["e7e5", "c7c5", "g8f6", "e7d6"]);
   });
 });

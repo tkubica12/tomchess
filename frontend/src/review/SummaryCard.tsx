@@ -147,7 +147,7 @@ function CoachSummary({
           <p>{t("review.coachError")}</p>
           <button type="button" className="btn btn--quiet" onClick={onRetry}>
             <IconRetry />
-            {t("review.retry")}
+            {t("review.coachRetry")}
           </button>
         </div>
       ) : (
