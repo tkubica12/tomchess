@@ -398,11 +398,11 @@
       ],
       "steps": [
         {"id": "sixth-rank", "title": "Šestá řada", "type": "goal", "goal": "promote", "fen": "4k3/8/4K3/4P3/8/8/8/8 w - - 0 1", "maxMoves": 8,
-         "prompt": "Tvůj král stojí před pěšcem na šesté řadě. Doveď pěšce do dámy.",
+         "prompt": "Tvůj král stojí před pěšcem na šesté řadě. Proměň pěšce a udrž výhru.",
          "tip": "Nepouštěj krále zpátky – jdi vedle soupeřova krále a drž šestou řadu.",
          "explain": "Král vedle pěšce kryl pole, kudy pěšec šel, a soupeřův král musel ustoupit."},
         {"id": "tempo", "title": "Opozice", "type": "goal", "goal": "promote", "fen": "8/8/4k3/8/4K3/8/4P3/8 w - - 0 1", "maxMoves": 15,
-         "prompt": "Králové stojí proti sobě a táhneš ty. Doveď pěšce do dámy.",
+         "prompt": "Králové stojí proti sobě a táhneš ty. Proměň pěšce a udrž výhru.",
          "tip": "Kdo musí táhnout, když stojí králové proti sobě, ten ustupuje. Pomůže tah pěšcem, který opozici otočí, nebo obchvat králem.",
          "explain": "Pokaždé, když soupeřův král uhnul, tvůj král šel dopředu a nakonec se postavil před pěšce."},
         {"id": "defend", "title": "Obrana", "type": "goal", "goal": "hold", "fen": "8/4k3/8/8/4K3/4P3/8/8 b - - 0 1", "holdMoves": 6,
@@ -423,7 +423,7 @@
       ],
       "steps": [
         {"id": "classic", "title": "Průlom", "type": "goal", "goal": "promote", "fen": "6k1/ppp5/8/PPP5/8/8/8/6K1 w - - 0 1", "maxMoves": 10,
-         "prompt": "Králové jsou daleko. Proraz a udělej si dámu.",
+         "prompt": "Králové jsou daleko. Proraz, proměň pěšce a udrž výhru.",
          "tip": "Začni prostředním pěšcem. Ať černý bere jakkoli, další obětí si otevřeš cestu.",
          "explain": "b6! je jediný vítězný tah. Po axb6 přijde c6 a po cxb6 a6 – jeden z tvých pěšců vždy proklouzne."}
       ]
@@ -440,9 +440,9 @@
       ],
       "steps": [
         {"id": "bridge", "title": "Most", "type": "goal", "goal": "promote", "fen": "1K1k4/1P6/8/8/8/8/r7/2R5 w - - 0 1", "maxMoves": 20,
-         "prompt": "Doveď pěšce do dámy nejvýš ve 20 tazích.",
+         "prompt": "Proměň pěšce a udrž výhru nejvýš ve 20 tazích.",
          "tip": "Nejdřív odřízni krále šachem po sloupci, pak dej věž na čtvrtou řadu. Až král vyjde, věž ho zakryje.",
-         "explain": "Most stojí: věž zakryla šachy a pěšec došel do dámy."}
+         "explain": "Most stojí: věž zakryla šachy a pěšec se proměnil."}
       ]
     },
     {

@@ -1,5 +1,9 @@
 import uuid
 
+import chess
+
+from tomchess.games.rules import timeout_result
+
 from .conftest import Harness
 
 
@@ -79,12 +83,34 @@ def test_human_flag_falls_lazily_while_server_idle(player):
     assert player.queue.sent and player.queue.sent[0]["gameId"] == game["id"]
 
 
+def test_a_flag_fall_ends_the_game_for_home_a_new_game_and_the_review_alike(player):
+    game = player.new_game()
+    player.wait_bot(player.move(game, "e2e4").json())
+    player.clock.advance(606_000)
+    assert player.client.get("/api/games/active").json() == {"game": None}
+    evaluated = player.post(f"/api/games/{game['id']}/evaluate", {"ply": 1, "moves": []})
+    assert evaluated.status_code == 200, evaluated.text
+    fresh = player.post("/api/games", {"mode": "rated", "levelId": "maia-800", "timeControl": "10+5", "color": "white"})
+    assert fresh.status_code == 201, fresh.text
+    ended = player.client.get(f"/api/games/{game['id']}").json()
+    assert ended["status"] == "finished" and ended["result"]["reason"] == "timeout"
+    assert [m["gameId"] for m in player.queue.sent] == [game["id"]], "the finished game is reviewed once"
+
+
 def test_timeout_is_draw_when_opponent_cannot_mate(player):
     game = player.new_game(initialFen="4k3/8/8/8/8/8/8/R3K3 w - - 0 1")
     player.clock.advance(700_000)
     after = player.client.get(f"/api/games/{game['id']}").json()
     assert after["result"]["reason"] == "timeout_insufficient"
     assert after["result"]["winner"] is None
+
+
+def test_timeout_is_draw_when_every_legal_sequence_removes_the_mating_material():
+    forced = chess.Board("8/8/8/8/8/8/r1k5/K7 w - - 0 1")
+    assert timeout_result(forced, "white", 0)["score"] == "1/2-1/2"
+    free = chess.Board("8/8/8/8/8/8/8/K1k4r w - - 0 1")
+    assert timeout_result(free, "white", 0)["winner"] == "black"
+    assert timeout_result(chess.Board(), "white", 0)["winner"] == "black"
 
 
 def test_bot_is_not_charged_for_server_downtime(player):

@@ -9,7 +9,7 @@ export interface LiveEval {
 }
 
 export interface LiveEvalState {
-  /** Latest evaluation; kept while a newer one is computed so the bar does not blink. */
+  /** Latest evaluation; it may still belong to the previous position (see ``evalFor``). */
   result: LiveEval | null;
   /** Key of the position ``result`` belongs to. */
   forKey: string | null;
@@ -18,6 +18,12 @@ export interface LiveEvalState {
 }
 
 export const EVAL_DEBOUNCE_MS = 200;
+
+/** The evaluation of the position ``key``: never the previous position's score or lines while a new one is computed. */
+export function evalFor(state: Pick<LiveEvalState, "result" | "forKey">, key: string | null, stored: LiveEval | null): LiveEval | null {
+  if (stored) return stored;
+  return key !== null && state.forKey === key ? state.result : null;
+}
 
 /**
  * Engine evaluation for a position off the game path (branch played on the analysis board).

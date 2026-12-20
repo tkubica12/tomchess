@@ -36,8 +36,8 @@ from .config import Settings
 from .engines import opponents
 from .engines.core import EngineManager
 from .games.service import TIME_CONTROLS, GameError, GameService
+from .games.settle import settle_game
 from .jobqueue import LocalQueue
-from .learning import rating as ratings
 from .learning.api import register_learning
 from .learning.imports import ChessCom, Importer
 from .platform import Platform
@@ -131,26 +131,12 @@ def create_app(
         await queue.send({"kind": "analysis", "userId": user_id, "gameId": doc["gameId"], "revision": doc["revision"]})
 
     async def game_finished(user_id: str, doc: dict) -> None:
-        await enqueue_analysis(user_id, doc)
+        # Rating, XP and the analysis message are independent: one failing never skips the others.
+        await settle_game(repo, progress_store, user_id, doc)
         try:
-            await ratings.record_game(repo, user_id, doc)
-        except Exception:  # noqa: BLE001 - the rating can be recomputed; never fail the game
-            log.exception("rating update failed")
-        try:
-            await award_game(user_id, doc)
-        except Exception:  # noqa: BLE001 - XP must never fail the game
-            log.exception("game XP failed")
-
-    async def award_game(user_id: str, doc: dict) -> None:
-        result = ratings.outcome(doc)
-        if result is None or doc.get("mode") not in ("rated", "training"):
-            return
-        won = result == "win"
-        amount = (10 if doc["mode"] == "rated" else 5) + (5 if won else 0)
-        counters = {"games": 1}
-        if won and (doc.get("result") or {}).get("reason") == "checkmate":
-            counters["mates"] = 1
-        await progress_store.award(user_id, f"game:{doc['gameId']}", "game", amount=amount, counters=counters)
+            await enqueue_analysis(user_id, doc)
+        except Exception:  # noqa: BLE001 - stays queued; reopening the review re-enqueues it
+            log.exception("could not enqueue analysis")
 
     service_kwargs = {"now": now} if now else {}
     if sleep:
@@ -163,7 +149,8 @@ def create_app(
     chesscom = chesscom or ChessCom()
     tablebase = tablebase or LichessTablebase(settings.tablebase_url)
     importer = Importer(repo, chesscom, enqueue_analysis, games.now)
-    local_worker = AnalysisWorker(repo, engines, settings, coach=coach) if isinstance(queue, LocalQueue) else None
+    local_worker = (AnalysisWorker(repo, engines, settings, coach=coach, **({"now": now} if now else {}))
+                    if isinstance(queue, LocalQueue) else None)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):

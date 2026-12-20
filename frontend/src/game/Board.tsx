@@ -1,10 +1,12 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { Chessground } from "chessground";
 import type { Api } from "chessground/api";
 import type { Config } from "chessground/config";
 import type { DrawBrush, DrawBrushes, DrawShape } from "chessground/draw";
 import type { Key } from "chessground/types";
 import type { Color } from "../api/types";
+import { t, tMaybe } from "../i18n";
+import { ARROWS, cellOf, startSquare, stepCursor } from "./boardKeys";
 
 /** Arrow inks for review shapes: tuned to read on the slate squares in both themes. */
 export const BOARD_BRUSHES: Record<string, DrawBrush> = {
@@ -54,6 +56,11 @@ export function Board(props: BoardProps) {
   const wasInteractive = useRef(false);
   const documentBound = useRef(false);
   const boardBound = useRef(false);
+  /** Keyboard play (UI-6): one tab stop, arrows move a cursor, Enter or Space picks up and puts down a piece. */
+  const keyboard = Boolean(props.onMove) && !props.mini;
+  const hintId = useId();
+  const [cursor, setCursor] = useState<Key | null>(null);
+  const [said, setSaid] = useState("");
 
   const config = (): Config => {
     const interactive = Boolean(props.movableColor) && !props.mini;
@@ -139,9 +146,67 @@ export function Board(props: BoardProps) {
     if (!props.movableColor) api.current?.cancelPremove();
   }, [props.movableColor]);
 
+  const describe = (key: Key): string => {
+    const cg = api.current;
+    const piece = cg?.state.pieces.get(key);
+    const what = piece ? tMaybe(`board.piece.${piece.color}.${piece.role}`, piece.role) : t("board.empty");
+    return cg?.state.selected === key ? `${key}, ${what}, ${t("board.picked")}` : `${key}, ${what}`;
+  };
+
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    const cg = api.current;
+    if (!keyboard || !cg || event.target !== event.currentTarget || event.altKey || event.ctrlKey || event.metaKey) return;
+    const at = cursor ?? startSquare(props.orientation);
+    const step = ARROWS[event.key];
+    if (step) {
+      const next = cursor ? stepCursor(at, step, props.orientation) : at;
+      setCursor(next);
+      setSaid(describe(next));
+    } else if (event.key === "Enter" || event.key === " ") {
+      setCursor(at);
+      if (cg.state.selected === at) cg.selectSquare(null);
+      else cg.selectSquare(at, true);
+      setSaid(describe(at));
+    } else if (event.key === "Escape" && cg.state.selected) {
+      cg.selectSquare(null);
+      setSaid(describe(at));
+    } else {
+      return;
+    }
+    // The board keeps its arrows: screens use them for the move history only outside the board.
+    event.preventDefault();
+    event.stopPropagation();
+  };
+
+  const cell = keyboard && cursor ? cellOf(cursor, props.orientation) : null;
+
   return (
-    <div className={props.mini ? "board board--mini" : "board"} role={props.mini ? "img" : "group"} aria-label={props.label}>
+    <div
+      className={props.mini ? "board board--mini" : "board"}
+      role={props.mini ? "img" : "group"}
+      aria-label={props.label}
+      tabIndex={keyboard ? 0 : undefined}
+      aria-describedby={keyboard ? hintId : undefined}
+      onKeyDown={keyboard ? onKeyDown : undefined}
+    >
       <div ref={element} />
+      {cell && (
+        <span
+          className="board__cursor"
+          aria-hidden="true"
+          style={{ left: `${cell.col * 12.5}%`, top: `${cell.row * 12.5}%` }}
+        />
+      )}
+      {keyboard && (
+        <>
+          <span id={hintId} className="sr-only">
+            {t("board.keys")}
+          </span>
+          <span className="sr-only" aria-live="polite">
+            {said}
+          </span>
+        </>
+      )}
     </div>
   );
 }

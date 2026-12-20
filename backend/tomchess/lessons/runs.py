@@ -2,10 +2,15 @@
 
 A run is one attempt, stored as ``lessonrun:{id}``. Goal runs judge every player move by the endgame tablebase:
 a move that spoils the promised result ends the run and shows the move that would have kept it. The opponent plays
-the toughest tablebase move. Only an exact tablebase verdict or a fact on the board (mate, stalemate, the move limit)
-ends a run as failed. A bound from 8-piece tables or a Stockfish estimate (tablebase unavailable, ``verifiedBy``
-"engine") only steers the defender: a win in the evaluation is no proof of mate within the limit, and a loss in the
-evaluation is no proof the player spoiled the result.
+the toughest tablebase move. Only an exact tablebase verdict or a fact on the board ends a run: mate, stalemate, the
+move limit, an attacker left without mating material, a pawn the lone defending king can no longer catch (the rule
+of the square) or a new queen or rook it cannot take. A bound from 8-piece tables or a Stockfish estimate
+(tablebase unavailable) only steers the defender: a win in the evaluation is no proof of the result, and a loss is
+no proof the player spoiled it. A promotion or the end of a hold therefore counts as success only on an exact
+tablebase verdict; without one the run ends ``undecided`` and earns nothing.
+
+``verifiedBy`` says what judged the attempt so far: "tablebase" only when every verdict was an exact tablebase
+answer, "engine" once Stockfish stood in, None before the first verdict or when the tables gave only a bound.
 """
 
 from __future__ import annotations
@@ -64,7 +69,7 @@ def new_goal_run(run_id: str, user_id: str, lesson: Lesson, step: dict, now: int
             "side": step["side"], "moves": [], "status": "running", "reason": None, "goal": step["goal"],
             "maxMoves": step.get("maxMoves"), "holdMoves": step.get("holdMoves"), "playerMoves": 0,
             "opponentMoves": 0, "lineId": None, "lineTitle": None, "mistakes": 0, "hints": 0,
-            "verifiedBy": "tablebase", "createdAt": now, "last": None, "ttl": RUN_TTL_S}
+            "verifiedBy": None, "judgedBy": [], "promoted": None, "createdAt": now, "last": None, "ttl": RUN_TTL_S}
 
 
 def new_practice_run(run_id: str, user_id: str, lesson: Lesson, line_id: str, now: int) -> dict:
@@ -88,7 +93,7 @@ def public(run: dict) -> dict:
             "moves": run["moves"], "status": run["status"], "reason": run["reason"], "goal": run["goal"],
             "maxMoves": run["maxMoves"], "holdMoves": run["holdMoves"], "movesLeft": left, "lineId": run["lineId"],
             "lineTitle": run["lineTitle"], "mistakes": run["mistakes"], "hints": run["hints"],
-            "verifiedBy": run["verifiedBy"]}
+            "verifiedBy": run["verifiedBy"], "promoted": run.get("promoted")}
 
 
 def _record(run: dict, board: chess.Board, move: chess.Move, by: str, purpose: str | None = None) -> dict:
@@ -105,61 +110,135 @@ def _finish(run: dict, status: str, reason: str) -> None:
     run["status"], run["reason"] = status, reason
 
 
+def evidence(judged: Judged) -> str:
+    if judged.source == "engine":
+        return "engine"
+    return "tablebase" if judged.exact else "bound"
+
+
+def _note(run: dict, judged: Judged) -> str:
+    kind = evidence(judged)
+    seen = set(run.get("judgedBy") or ()) | {kind}
+    run["judgedBy"] = sorted(seen)
+    run["verifiedBy"] = "engine" if "engine" in seen else "tablebase" if seen == {"tablebase"} else None
+    return kind
+
+
+def _lone_king(board: chess.Board, color: chess.Color) -> bool:
+    return chess.popcount(board.occupied_co[color]) == 1
+
+
+def runaway_pawn(board: chess.Board, attacker: chess.Color) -> bool:
+    """A pawn on a free file that the lone defending king can no longer catch (the rule of the square)."""
+    defender = not attacker
+    if not _lone_king(board, defender):
+        return False
+    king = board.king(defender)
+    forward = 1 if attacker == chess.WHITE else -1
+    last_rank, start_rank = (7, 1) if attacker == chess.WHITE else (0, 6)
+    tempo = 1 if board.turn == defender else 0
+    for pawn in board.pieces(chess.PAWN, attacker):
+        file, rank = chess.square_file(pawn), chess.square_rank(pawn)
+        path = [chess.square(file, r) for r in range(rank + forward, last_rank + forward, forward)]
+        if any(board.piece_at(square) for square in path):
+            continue
+        moves = len(path) - (1 if rank == start_rank else 0)
+        if chess.square_distance(king, path[-1]) > moves + tempo:
+            return True
+    return False
+
+
+def heavy_piece_kept(board: chess.Board, attacker: chess.Color) -> bool:
+    """The lone defending king, on move, cannot take away every queen and rook: queen or rook against a bare
+    king wins."""
+    defender = not attacker
+    if board.turn != defender or not _lone_king(board, defender):
+        return False
+    heavy = board.pieces(chess.QUEEN, attacker) | board.pieces(chess.ROOK, attacker)
+    if not heavy:
+        return False
+    takes = any(move.to_square in heavy for move in board.legal_moves)
+    return len(heavy) - (1 if takes else 0) >= 1
+
+
 async def goal_move(run: dict, move: chess.Move, tablebase, engines) -> dict:
     board = chess.Board(run["fen"])
-    required = GOAL_RESULT[run["goal"]]
+    goal = run["goal"]
+    required = GOAL_RESULT[goal]
     player_color = board.turn
+    attacker = not player_color if goal == "hold" else player_color
     before = await judge(board, tablebase, engines)
-    sources = {before.source}
+    _note(run, before)
     player = _record(run, board, move, "player")
     run["playerMoves"] += 1
     result = {"ok": True, "reason": None, "player": {"uci": player["uci"], "san": player["san"]}, "reply": None,
-              "best": None}
+              "best": None, "promoted": None}
 
     def fail(reason: str) -> None:
         _finish(run, "failed", reason)
         result["ok"], result["reason"] = False, reason
         best = before.moves[0]
-        if best.uci != move.uci():
+        if evidence(before) == "tablebase" and best.uci != move.uci():
             result["best"] = {"uci": best.uci, "san": best.san}
 
     def win(reason: str) -> None:
         _finish(run, "won", reason)
         result["reason"] = reason
 
-    if board.is_checkmate():
-        win("mate")
-    elif board.is_game_over(claim_draw=False):
-        if run["goal"] == "hold":
+    def undecided() -> None:
+        _finish(run, "undecided", "unverified")
+        result["reason"] = "unverified"
+
+    def board_over() -> None:
+        if goal == "hold":
             win("held")
         else:
             fail("stalemate" if board.is_stalemate() else "lost_win")
+
+    if move.promotion:
+        run["promoted"] = result["promoted"] = chess.piece_symbol(move.promotion)
+    if board.is_checkmate():
+        win("mate")
+    elif board.is_game_over(claim_draw=False):
+        board_over()
+    elif goal == "hold" and board.has_insufficient_material(attacker):
+        win("held")
+    elif goal == "hold" and runaway_pawn(board, attacker):
+        fail("unstoppable")
     else:
         after = await judge(board, tablebase, engines)
-        sources.add(after.source)
+        exact = _note(run, after) == "tablebase"
         spoiled = -after.wdl < required
-        if spoiled and after.exact:
+        if spoiled and exact:
             fail("lost_win" if required == 1 else "lost_draw")
-        elif run["goal"] == "promote" and move.promotion and not spoiled:
-            win("promoted")
-        elif run["goal"] != "hold" and run["playerMoves"] >= run["maxMoves"]:
+        elif goal == "promote" and move.promotion:
+            if exact:
+                win("promoted")
+            else:
+                undecided()
+        elif goal != "hold" and run["playerMoves"] >= run["maxMoves"]:
             fail("too_slow")
         else:
             reply = await choose_reply(board, after, engines)
             result["reply"] = _record(run, board, reply, "opponent")
             run["opponentMoves"] += 1
-            attacker = not player_color
             if board.is_checkmate():
                 fail("mated")
             elif board.is_game_over(claim_draw=False):
-                if run["goal"] == "hold":
+                board_over()
+            elif goal == "hold":
+                if board.has_insufficient_material(attacker):
                     win("held")
-                else:
-                    fail("stalemate" if board.is_stalemate() else "lost_win")
-            elif run["goal"] == "hold" and (run["opponentMoves"] >= run["holdMoves"]
-                                             or not board.pieces(chess.PAWN, attacker)):
-                win("held")
-    run["verifiedBy"] = "engine" if "engine" in sources else "tablebase"
+                elif heavy_piece_kept(board, attacker):
+                    fail("lost_promotion")
+                elif runaway_pawn(board, attacker):
+                    fail("unstoppable")
+                elif run["opponentMoves"] >= run["holdMoves"]:
+                    # The exact verdict before the reply proves the draw; the reply cannot improve on it.
+                    if exact:
+                        win("held")
+                    else:
+                        undecided()
     return result
 
 
@@ -200,9 +279,11 @@ def practice_move(run: dict, move: chess.Move, lesson: Lesson) -> dict:
 async def hint(run: dict, lesson: Lesson, tablebase, engines) -> dict:
     if run["kind"] == "practice":
         node = _line_nodes(run, lesson)[len(run["moves"])]
-        return {"uci": node.uci, "san": node.san, "purpose": node.purpose}
-    best = (await judge(chess.Board(run["fen"]), tablebase, engines)).moves[0]
-    return {"uci": best.uci, "san": best.san, "purpose": None}
+        return {"uci": node.uci, "san": node.san, "purpose": node.purpose, "source": "repertoire"}
+    judged = await judge(chess.Board(run["fen"]), tablebase, engines)
+    source = _note(run, judged)
+    best = judged.moves[0]
+    return {"uci": best.uci, "san": best.san, "purpose": None, "source": source}
 
 
 def player_to_move(run: dict) -> bool:

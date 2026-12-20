@@ -196,6 +196,44 @@ def test_goal_run_promote_needs_the_promotion_within_the_limit():
     assert result["reason"] == "too_slow" and slow["status"] == "failed"
 
 
+def test_goal_run_promote_names_the_piece_and_counts_only_on_an_exact_verdict():
+    fen = "8/4P3/8/8/8/2k5/8/K7 w - - 0 1"
+    rook = goal_run(fen, "promote", maxMoves=1)
+    assert rook["verifiedBy"] is None, "nothing has been judged before the first move"
+    result = run_async(runs.goal_move(rook, chess.Move.from_uci("e7e8r"), FakeTablebase(), fake_engines()))
+    assert result["reason"] == "promoted" and result["promoted"] == "r" and rook["status"] == "won"
+    assert runs.public(rook)["promoted"] == "r" and rook["verifiedBy"] == "tablebase"
+
+    down = FakeTablebase()
+    down.down = True
+    guess = goal_run(fen, "promote", maxMoves=1)
+    result = run_async(runs.goal_move(guess, chess.Move.from_uci("e7e8q"), down, fake_engines()))
+    assert guess["status"] == "undecided" and result["reason"] == "unverified" and result["promoted"] == "q"
+    assert guess["verifiedBy"] == "engine" and result["best"] is None
+
+
+def test_goal_run_hold_fails_on_a_runaway_pawn_or_a_new_queen_without_any_verdict():
+    assert runs.runaway_pawn(chess.Board("8/4P3/k2K4/8/8/8/8/8 b - - 0 7"), chess.WHITE)
+    assert not runs.runaway_pawn(chess.Board("3k4/4P3/3K4/8/8/8/8/8 b - - 0 1"), chess.WHITE)
+    assert not runs.runaway_pawn(chess.Board("4r3/4P3/k2K4/8/8/8/8/8 b - - 0 1"), chess.WHITE), "not a lone king"
+    assert runs.heavy_piece_kept(chess.Board("4Q3/8/k2K4/8/8/8/8/8 b - - 0 1"), chess.WHITE)
+    assert not runs.heavy_piece_kept(chess.Board("3kQ3/8/8/3K4/8/8/8/8 b - - 0 1"), chess.WHITE), "Kxe8 draws"
+
+    down = FakeTablebase()
+    down.down = True
+    run = goal_run("8/1k6/3KP3/8/8/8/8/8 b - - 0 1", "hold", holdMoves=6)
+    result = run_async(runs.goal_move(run, chess.Move.from_uci("b7a6"), down, fake_engines()))
+    assert run["status"] == "failed" and result["reason"] == "unstoppable" and result["reply"] is None
+    assert result["best"] is None, "a Stockfish guess is not shown as the move that held"
+
+
+def test_goal_run_hold_counts_as_held_only_when_the_attacker_cannot_win():
+    gone = goal_run("8/8/8/8/8/2K5/3p4/6k1 w - - 0 1", "hold", holdMoves=6)
+    assert chess.Move.from_uci("c3d2") in chess.Board(gone["fen"]).legal_moves
+    result = run_async(runs.goal_move(gone, chess.Move.from_uci("c3d2"), FakeTablebase(), fake_engines()))
+    assert gone["status"] == "won" and result["reason"] == "held", "the last pawn is gone: a fact, not a guess"
+
+
 # ----------------------------------------------------------------- API
 
 
@@ -246,6 +284,48 @@ def test_goal_run_over_the_api_is_idempotent_and_records_the_step(player):
     again = player.post(f"/api/lesson-runs/{other['id']}/move", {"uci": "h1h8", "ply": 0}).json()
     assert again["reason"] == "mate" and again["xp"] is None
 
+
+
+def test_goal_run_credits_once_after_a_crash_and_never_overwrites_a_newer_write(player):
+    h, repo = player, player.repo
+    real_create, real_replace = repo.create, repo.replace
+    fault = {"progress_down": True, "other_tab_hint": False}
+
+    async def create(doc):
+        if doc.get("type") == "progress" and fault["progress_down"]:
+            raise RuntimeError("progress write failed")
+        return await real_create(doc)
+
+    async def replace(doc, etag):
+        if doc.get("type") == "progress" and fault["progress_down"]:
+            raise RuntimeError("progress write failed")
+        new_etag = await real_replace(doc, etag)
+        if doc.get("type") == "lessonrun" and fault["other_tab_hint"] and not doc["last"].get("complete"):
+            fault["other_tab_hint"] = False  # another tab writes right after this move was saved
+            other, other_etag = await repo.get(doc["userId"], doc["id"])
+            other["hints"] += 1
+            await real_replace(other, other_etag)
+        return new_etag
+
+    repo.create, repo.replace = create, replace
+    xp_before = h.client.get("/api/progress").json()["xp"]
+    run = h.post("/api/lessons/rook-mate/steps/finish/run").json()
+    body = {"uci": "h1h8", "ply": 0}
+    with pytest.raises(RuntimeError):
+        h.post(f"/api/lesson-runs/{run['id']}/move", body)
+    assert h.client.get(f"/api/lesson-runs/{run['id']}").json()["status"] == "won"
+
+    fault["progress_down"] = False
+    retried = h.post(f"/api/lesson-runs/{run['id']}/move", body).json()
+    assert retried["run"]["status"] == "won" and retried["step"]["done"] and retried["xp"]["amount"] == 5
+    assert h.post(f"/api/lesson-runs/{run['id']}/move", body).json() == retried
+    assert h.client.get("/api/progress").json()["xp"] == xp_before + 5
+
+    fault["other_tab_hint"] = True
+    other = h.post("/api/lessons/rook-mate/steps/finish/run").json()
+    assert h.post(f"/api/lesson-runs/{other['id']}/move", body).json()["run"]["status"] == "won"
+    assert h.client.get(f"/api/lesson-runs/{other['id']}").json()["hints"] == 1, "the other tab's write survives"
+    assert h.client.get("/api/progress").json()["xp"] == xp_before + 5
 
 def play_line(h, lesson: dict, run: dict, wrong_first: bool = False) -> dict:
     nodes = {n["id"]: n for n in lesson["repertoire"]["nodes"]}
@@ -317,6 +397,21 @@ def test_human_moves_mark_repertoire_coverage(player):
         assert move["node"] == children.get(move["uci"]) and 0 < move["p"] <= 1
     assert player.client.get("/api/lessons/rep-white-e4/human", params={"node": "n999"}).status_code == 404
     assert player.client.get("/api/lessons/back-rank/human").status_code == 404
+
+
+def test_endgame_goal_without_tables_never_claims_the_hold_or_awards_xp(player):
+    player.tablebase.down = True
+    run = player.post("/api/lessons/opposition/steps/defend/run").json()
+    assert run["verifiedBy"] is None
+    hint = player.post(f"/api/lesson-runs/{run['id']}/hint").json()
+    assert hint["source"] == "engine" and hint["verifiedBy"] == "engine"
+    result = None
+    for ply, target in zip(range(0, 12, 2), ["d8", "c8", "b8", "a8", "a7", "a6"]):
+        board = chess.Board(player.client.get(f"/api/lesson-runs/{run['id']}").json()["fen"])
+        move = chess.Move(board.king(chess.BLACK), chess.parse_square(target))
+        result = player.post(f"/api/lesson-runs/{run['id']}/move", {"uci": move.uci(), "ply": ply}).json()
+    assert result["run"]["status"] == "undecided" and result["reason"] == "unverified"
+    assert result["xp"] is None and result["step"]["done"] is False
 
 
 def test_endgame_goal_through_the_api_reports_the_tablebase_verdict(player):

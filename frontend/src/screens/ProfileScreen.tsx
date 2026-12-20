@@ -98,7 +98,11 @@ export function ProfileScreen() {
 
 function sampleLine(data: ProfileResponse): string {
   const { games, analysed, since } = data.sample;
-  return since ? t("profile.sample", { games, analysed, since: formatDate(since) }) : t("profile.sampleNoDate", { games, analysed });
+  const count =
+    analysed === games
+      ? tPlural("profile.sample.all", games)
+      : t("profile.sample.some", { games: tPlural("profile.sample.games", games), analysed: tPlural("profile.sample.analysed", analysed) });
+  return since ? t("profile.sample", { count, since: formatDate(since) }) : t("profile.sampleNoDate", { count });
 }
 
 // ------------------------------------------------------------------------------------------------ rating
@@ -130,10 +134,14 @@ function RatingCard({ profile }: { profile: ProfileResponse }) {
           <>
             <div className="pf-rating__figure">
               <span className="pf-rating__number">{main.rating}</span>
-              <span className="pf-rating__rd" aria-label={t("profile.rating.rdLabel", { rd: main.rd })}>
-                {t("profile.rating.rd", { rd: main.rd })}
-              </span>
-              {main.provisional && <span className="stamp stamp--void pf-rating__stamp">{t("profile.rating.provisional")}</span>}
+              {/* A provisional estimate says so in words; the ± uncertainty is shown once it has settled. */}
+              {main.provisional ? (
+                <span className="stamp stamp--void pf-rating__stamp">{t("profile.rating.provisional")}</span>
+              ) : (
+                <span className="pf-rating__rd" aria-label={t("profile.rating.rdLabel", { rd: main.rd })}>
+                  {t("profile.rating.rd", { rd: main.rd })}
+                </span>
+              )}
             </div>
             <p className="pf-rating__games">{tPlural("profile.rating.games", main.games)}</p>
             {main.history.length > 1 && (
@@ -160,7 +168,9 @@ function RatingCard({ profile }: { profile: ProfileResponse }) {
                 <dt>{t(`tc.${r.timeClass}`)}</dt>
                 <dd>
                   {r.rating}
-                  <span className="pf-rating__more-rd"> ± {r.rd}</span>
+                  <span className="pf-rating__more-rd">
+                    {r.provisional ? ` · ${t("profile.rating.provisional").toLowerCase()}` : ` ± ${r.rd}`}
+                  </span>
                 </dd>
               </div>
             ))}

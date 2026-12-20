@@ -306,13 +306,37 @@ def register_lessons(app: FastAPI, repo, engines, store: ProgressStore, now, tra
 
         return await store.update(user_id, fn)
 
+    async def complete_move(user_id: str, run: dict, etag: str, lesson: Lesson) -> dict:
+        """Credit a finished run (idempotent per run id) and remember the full answer for replays.
+
+        The remembered answer is written only over the run's own write; if another tab moved or asked for a
+        hint meanwhile, that newer state wins and this answer is simply not cached.
+        """
+        last = run["last"]
+        if run["status"] != "running":
+            doc, xp = await record_result(user_id, run, lesson)
+        else:
+            doc, xp = await store.load(user_id), None
+        response = {**last["response"], "lesson": summary(lesson, doc), "xp": xp, "step": None}
+        if run["stepId"]:
+            response["step"] = step_public(lesson, lesson.step(run["stepId"]), doc)
+        run["last"] = {**last, "response": response, "complete": True}
+        try:
+            await repo.replace(run, etag)
+        except (Conflict, NotFound):
+            pass
+        return response
+
     @app.post("/api/lesson-runs/{raw_id}/move")
     async def run_move(raw_id: str, body: RunMoveIn, user: SessionUser = Depends(require_user)):
         for _ in range(4):
             run, etag = await load_run(user.user_id, raw_id)
             last = run.get("last")
             if last and last["ply"] == body.ply and last["uci"] == body.uci:
-                return last["response"]
+                if last.get("complete"):
+                    return last["response"]
+                # The earlier attempt stopped before crediting progress (crash, lost connection): finish it.
+                return await complete_move(user.user_id, run, etag, get_lesson(run["lessonId"]))
             if run["status"] != "running":
                 raise GameError(409, "run_finished", detail={"run": runs.public(run)})
             if body.ply != len(run["moves"]) or not runs.player_to_move(run):
@@ -329,25 +353,12 @@ def register_lessons(app: FastAPI, repo, engines, store: ProgressStore, now, tra
                 result = runs.practice_move(run, move, lesson)
                 result["best"] = None
             response = {**result, "run": runs.public(run), "step": None, "lesson": None, "xp": None}
-            run["last"] = {"ply": body.ply, "uci": body.uci, "response": response}
+            run["last"] = {"ply": body.ply, "uci": body.uci, "response": response, "complete": False}
             try:
-                await repo.replace(run, etag)
+                etag = await repo.replace(run, etag)
             except (Conflict, NotFound):
                 continue
-            if run["status"] != "running":
-                doc, xp = await record_result(user.user_id, run, lesson)
-            else:
-                doc, xp = await store.load(user.user_id), None
-            response.update(lesson=summary(lesson, doc), xp=xp)
-            if run["stepId"]:
-                response["step"] = step_public(lesson, lesson.step(run["stepId"]), doc)
-            if xp is not None or response["step"] is not None:
-                run["last"]["response"] = response
-                try:
-                    await repo.replace(run, (await repo.get(user.user_id, run["id"]))[1])
-                except (Conflict, NotFound):
-                    pass
-            return response
+            return await complete_move(user.user_id, run, etag, lesson)
         raise GameError(409, "conflict")
 
     @app.post("/api/lesson-runs/{raw_id}/hint")
@@ -362,7 +373,7 @@ def register_lessons(app: FastAPI, repo, engines, store: ProgressStore, now, tra
                 await repo.replace(run, etag)
             except (Conflict, NotFound):
                 continue
-            return answer
+            return {**answer, "verifiedBy": run["verifiedBy"]}
         raise GameError(409, "conflict")
 
     # ------------------------------------------------------------ human moves
