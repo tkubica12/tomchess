@@ -9,12 +9,13 @@
 | Klient | Jedna PWA v Reactu a TypeScriptu pro web i Android | Jeden kód a instalace na plochu. Hra s enginem stejně potřebuje připojení, nativní aplikace by teď nic podstatného nepřinesla. |
 | Web | Azure Static Web Apps, plán Free, na `sachy.tomasonline.net` | Statické soubory a bezplatný certifikát. Plán Free podporuje [dvě vlastní domény](https://learn.microsoft.com/azure/static-web-apps/plans). |
 | Přístup k API | Přímo na vstup Azure Container Apps (ACA) na `api.sachy.tomasonline.net` se spravovaným certifikátem | [Propojení ACA se SWA](https://learn.microsoft.com/azure/static-web-apps/apis-container-apps) vyžaduje plán Standard a směruje jen cestu `/api`. Pro API ve SWA [platí](https://learn.microsoft.com/azure/static-web-apps/apis-overview): jen HTTP, bez WebSocketu a nejvýše 45 s na požadavek. To by blokovalo hru s přáteli. [Vstup ACA](https://learn.microsoft.com/azure/container-apps/ingress-overview) WebSocket podporuje a má limit požadavku 240 s. ACA Express zatím nepodporuje vlastní doménu. |
-| Backend | Jeden obraz pro dvě úlohy: herní API ve FastAPI a samostatný proces pro rozbor v Azure Container Apps Job | API obsluhuje interaktivní požadavky. Rozbor celé partie běží nezávisle na klientovi a replikách API. Oba procesy používají python-chess a enginy přes UCI. |
+| Backend | Jeden obraz pro dvě úlohy: herní API ve FastAPI a samostatný proces pro rozbor v Azure Container Apps Job | API obsluhuje interaktivní požadavky. Rozbor celé partie běží nezávisle na klientovi a replikách API. Oba procesy používají python-chess, Stockfish přes UCI a Maia-3 přímo jako model PyTorch. |
 | Škálování | API: `minReplicas: 0`, `maxReplicas: 1`, `cooldownPeriod: 1200`. Rozbory: spuštění podle zpráv v Azure Storage Queue `analysis`. | Cílem je nízká odezva při hře a škálování API na nulu při nečinnosti. Souběh úloh rozboru se řídí samostatně. |
 | Data | Azure Cosmos DB for NoSQL v režimu serverless | Platba za požadavky bez minimální kapacity a podmíněné zápisy přes ETag. |
+| Síť | Vyhrazené prostředí ACA Consumption ve vlastní virtuální síti, z internetu je dostupné jen API. Cosmos DB a fronta jsou dostupné jen přes privátní endpointy, veřejný přístup a klíče mají vypnuté. | Data nejsou dosažitelná z internetu ani s uniklým klíčem. Cenou je pevný měsíční poplatek za load balancer a veřejné IP adresy prostředí, privátní endpointy a DNS zóny ([kapitola 9](#9-odhad-nákladů)). |
 | Jazykový model | GPT-6.2 Sol v Azure AI Foundry, volání přes spravovanou identitu | Požadavek vlastníka. Bez klíčů v konfiguraci. |
 | Komunikace hry | V MVP HTTPS příkazy a stav s revizí. WebSocket až pro hru s přáteli. | Hra proti počítači nepotřebuje okamžité doručení změn od serveru. Obnova po uspání telefonu je jednodušší. WebSocket přidáme, až změříme jeho vliv na škálování. |
-| Monitoring | Application Insights přes OpenTelemetry | Odezva, studené starty a cena modelu na jednom místě. |
+| Monitoring | Plán: Application Insights přes OpenTelemetry | Odezva, studené starty a cena modelu na jednom místě. Zatím není zavedeno: šablony ho nezakládají a aplikace telemetrii neodesílá ([kapitola 10](#10-pozorovatelnost)). |
 
 ## 2. Přehled
 
@@ -23,17 +24,20 @@ flowchart LR
     U["Prohlížeč / Android PWA"]
     G["Google Identity"]
     SWA["Static Web Apps<br/>sachy.tomasonline.net"]
-    subgraph ACA["Container Apps: api.sachy.tomasonline.net"]
-        API["FastAPI<br/>pravidla, hodiny, relace"]
-        MAIA["Maia-3 (UCI)"]
-        SF["Stockfish (UCI)"]
-        CON["Úlohy, zahájení,<br/>koncovky"]
+    subgraph NET["Virtuální síť, Germany West Central"]
+        subgraph ACA["Container Apps: api.sachy.tomasonline.net"]
+            API["FastAPI<br/>pravidla, hodiny, relace"]
+            MAIA["Maia-3<br/>PyTorch v procesu"]
+            SF["Stockfish (UCI)"]
+            CON["Úlohy, zahájení,<br/>koncovky"]
+        end
+        JOB["ACA Job<br/>worker s enginy"]
+        PE["Privátní endpointy<br/>a DNS zóny"]
     end
     DB[("Cosmos DB<br/>items")]
     Q["Storage Queue<br/>analysis"]
-    JOB["ACA Job<br/>worker s enginy"]
     LLM["Hlavní Foundry<br/>GPT-6.2 Sol"]
-    AI["Application Insights"]
+    AI["Application Insights<br/>(plán)"]
     EXT["chess.com / Lichess"]
     U -->|"stažení aplikace"| SWA
     U -->|"přihlášení"| G
@@ -41,19 +45,20 @@ flowchart LR
     U -->|"Tahy a POST /api/heartbeat"| API
     API --> MAIA
     API --> SF
-    API <-->|"hra a rozbor"| DB
-    API -->|"po skončení partie"| Q
-    Q -->|"spuštění podle fronty"| JOB
-    JOB <-->|"partie a výsledky"| DB
+    API -->|"hra, rozbor, fronta"| PE
+    JOB -->|"partie a výsledky"| PE
+    PE <--> DB
+    PE <--> Q
+    Q -.->|"spuštění podle fronty"| JOB
     JOB -->|"výklad partie"| LLM
     API -->|"dotaz nebo trénink"| LLM
     API --> CON
-    API -->|"import partií"| EXT
-    API -.->|"telemetrie"| AI
+    API -->|"import partií, tablebase koncovek"| EXT
+    API -.->|"plánovaná telemetrie"| AI
     JOB -.-> AI
 ```
 
-API i úloha rozboru přistupují k prostředkům Azure přes spravovanou identitu. Klient nečte databázi ani frontu a nevolá Foundry přímo.
+API i úloha rozboru přistupují k prostředkům Azure přes spravovanou identitu. Klient nečte databázi ani frontu a nevolá Foundry přímo. Diagram ukazuje produkční prostředí podle šablon v `infra/` ([kapitola 5](#5-nasazení)): Cosmos DB a frontu obě úlohy dosáhnou jen přes privátní endpointy uvnitř virtuální sítě, z internetu je dostupné jen API na vstupu ACA (podrobnosti v [kapitole 5](#síť-a-přístup-k-datům)). Čárkovaně vedené Application Insights šablony nezakládají a aplikace do nich zatím nic neposílá.
 
 ## 3. Komponenty
 
@@ -63,7 +68,7 @@ API i úloha rozboru přistupují k prostředkům Azure přes spravovanou identi
 - **PWA:** manifest s `display: standalone` a ikonami. Service worker ukládá jen statické soubory aplikace, nikdy odpovědi API s osobními daty.
 - **Stav:** klient zobrazuje poslední potvrzený stav ze serveru. Nepotvrzený tah po obnovení spojení odešle znovu se stejným identifikátorem požadavku a očekávanou revizí; server duplicitu pozná.
 - **Hodiny:** odpočet v klientovi je jen zobrazení. Vychází ze serverového stavu a lokálních monotónních hodin a každá odpověď ho opraví.
-- **Další:** katalog překladů (čeština), zvuky přes Web Audio, haptika přes Vibration API tam, kde je k dispozici.
+- **Další:** katalog překladů (čeština, angličtina je plán podle UI-10), zvuky přes Web Audio, haptika přes Vibration API tam, kde je k dispozici.
 
 ### 3.2 API
 
@@ -84,12 +89,12 @@ Navržené rozdělení odpovědností ve společném kódu API a úlohy rozboru:
 
 ### 3.3 Enginy
 
-**Proč Maia.** Rodina Maia z University of Toronto se netrénuje na nejsilnější tah, ale na předpověď tahu, který by zahrál člověk určité úrovně. Maia-1 tvoří sítě Lc0 pro rating 1100–1900 na Lichess, Maia-2 je jednotný model pro všechny úrovně (MIT). Volíme [Maia-3](https://github.com/CSSLab/maia3) (AGPL-3.0): podle [karty modelu](https://huggingface.co/UofTCSSLab/Maia3-5M) dosahuje 57,1% shody s lidskými tahy a nabízí modely 5M, 23M a 79M s rozhraním UCI. Její hlava WDL předpovídá výsledek lidské partie, ne objektivní hodnocení, proto je podkladem pro praktickou šanci (ROZ-7). Modely obvykle hrají o něco silněji než rating, na kterém byly trénovány. Proto se síla stupňů musí změřit, ne odvodit z nastavení.
+**Proč Maia.** Rodina Maia z University of Toronto se netrénuje na nejsilnější tah, ale na předpověď tahu, který by zahrál člověk určité úrovně. Maia-1 tvoří sítě Lc0 pro rating 1100–1900 na Lichess, Maia-2 je jednotný model pro všechny úrovně (MIT). Volíme [Maia-3](https://github.com/CSSLab/maia3) (AGPL-3.0): podle [karty modelu](https://huggingface.co/UofTCSSLab/Maia3-5M) dosahuje 57,1% shody s lidskými tahy a nabízí modely 5M, 23M a 79M s vlastním rozhraním UCI (TomChess ho nepoužívá a volá model přímo, viz níže). Její hlava WDL předpovídá výsledek lidské partie, ne objektivní hodnocení, proto je podkladem pro praktickou šanci (ROZ-7). Modely obvykle hrají o něco silněji než rating, na kterém byly trénovány. Proto se síla stupňů musí změřit, ne odvodit z nastavení.
 
 - **Maia-3** běží v procesu API jako model PyTorch (port architektury z [CSSLab/maia3](https://github.com/CSSLab/maia3); váhy 5M z Hugging Face v pevné revizi se načítají striktně a jsou součástí obrazu, aby se při studeném startu nestahovaly). Soupeř používá `SelfElo`, `OppoElo`, `Temperature` a `TopP` a dostává historii pozic. Model 23M nasadíme jen tehdy, pokud to dovolí naměřená odezva.
 - **Stupně obtížnosti** (`backend/tomchess/engines/opponents.json`, jediné místo pro předvolby) podle kalibrace: Maia-3 5M s `Temperature` 1, `TopP` 1, skutečnou historií partie a `OppoElo` 800, stupně `SelfElo` 400 / 500 / 600 / 700 / 800 / 1000 / 1500 / 1800, výchozí 800. Mezistupně 500 a 700 zjemňují velké skoky mezi 400, 600 a 800. Vyřazená ID starších verzí (`maia-0`, `maia-200`, `maia-1200`) se při nové partii nebo pokračování převedou na nejbližší stupeň (`replacedBy`); rozehrané partie hrají dál s nastavením uloženým v partii.
 - **Stockfish 19:** oficiální binární soubor (Linux x86-64 universal, ověřený kontrolním součtem) se zapnutým `UCI_ShowWDL` a `MultiPV` pro rozbor. Kalibrace ukázala, že ani nejslabší nastavení (`Skill Level` 0, tedy `UCI_Elo` 1320) nejde na úroveň začátečníků a je silnější než Maia 1500. Stockfish proto slouží hlavně k rozboru; „nelidský sparing“ (`Skill Level` 0, 2 000 uzlů) je v žebříčku připravený, ale vypnutý (BOT-2).
-- **Oddělené výpočty:** API obsluhuje tahy soupeře, živé hodnocení odboček a dotazy k pozici. Automatický rozbor celé partie má vlastní procesy enginů v ACA Job. Nesdílí jejich stav ani časové limity s rozehranou partií. Každý výpočet má časový limit; po selhání lze proces obnovit.
+- **Oddělené výpočty:** API obsluhuje tahy soupeře, živé hodnocení odboček a dotazy k pozici. Automatický rozbor celé partie má v ACA Job vlastní instance enginů. Nesdílí jejich stav ani časové limity s rozehranou partií. Každý výpočet má časový limit; po selhání lze proces obnovit.
 - **Zdroje:** návrh pro repliku API je 2 vCPU a 4 GiB. Velikost a souběh úloh rozboru se posuzují zvlášť podle měření.
 
 ### 3.4 Úložiště
@@ -112,7 +117,8 @@ API odvodí `userId` z relace, nikoli z těla požadavku. Zápisy partie použí
 
 - **Úlohy:** předzpracovaná podmnožina [databáze úloh Lichess](https://database.lichess.org/) (CC0) jako součást obrazu (`backend/tomchess/data/puzzles.tsv.gz`, asi 7 900 úloh s ratingem 400–1999, zdroj a datum v hlavičce). Výběr vytváří `backend/scripts/build_puzzles.py`: jen oblíbené a často hrané úlohy s nízkou nejistotou ratingu, vyvážené podle hlavního tématu a stobodových pásem ratingu, aby začátečník měl dost matů, vidliček a visících figur.
 - **Zahájení:** [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings) (CC0) jako součást obrazu (`backend/tomchess/data/openings.tsv`, zdroj a commit v hlavičce souboru). Slouží k označení tahů „teorie“ a názvu zahájení v rozboru.
-- **Koncovky:** tabulky Syzygy pro 3–5 kamenů (zhruba 1 GB) na připojeném úložišti, nebo veřejná služba. Rozhodne se ve fázi F3.
+- **Koncovky:** veřejná [tablebase Lichess](https://tablebase.lichess.ovh/) (tabulky Syzygy do 7 kamenů a Op1 pro 8 kamenů s blokovanými pěšci), adresa v `TABLEBASE_URL`. Odchází jen FEN učebnicové pozice, nikdy údaje hráče. Odpovědi drží API v paměti (LRU 4 096 pozic). Když služba neodpoví, vede obránce Stockfish a pokus se označí `verifiedBy: "engine"`. Vlastní tabulky by i jen pro věžovky s pěšcem znamenaly desítky MB až jednotky GB v obraze nebo na připojeném úložišti, a lekce potřebují jen pár pozic.
+- **Lekce:** autorský český obsah v `backend/tomchess/data/lessons.json` (repertoár, maty, koncovky). Katalog se při startu validuje (legální tahy, účel každého tahu repertoáru, jednoznačná odpověď hráče, platné pozice) a `backend/scripts/verify_lessons.py` ověří obsah proti Stockfishi a tablebase: každý tah repertoáru ztrácí méně než 0,05 očekávaného výsledku (hranice nepřesnosti), kroky „najdi tah“ mají správná řešení a cíle koncovek jsou v tablebase vyhrané, resp. remízové.
 
 ### 3.6 Jazykový model
 
@@ -122,6 +128,7 @@ API odvodí `userId` z relace, nikoli z těla požadavku. Zápisy partie použí
 - Spravovaná identita pro API a worker potřebuje na prostředku Foundry oprávnění pro [volání modelu bez klíčů](https://learn.microsoft.com/azure/foundry/foundry-models/how-to/configure-entra-id), například roli **Cognitive Services OpenAI User**.
 - Vstupem jsou ověřená fakta z enginu (klasifikace, důvody, hodnocení, WDL a varianty v české notaci). Výstupem je krátký český text, u souhrnu partie JSON se souhrnem a texty klíčových momentů.
 - Validátor (`tomchess.coach.validate`) prochází výstup po větách. Vypustí větu, která zmiňuje tah mimo ověřené varianty, tvrdí mat bez matu ve faktech, uvádí větší materiální zisk či ztrátu než fakta nebo cituje procento či desetinné číslo, které ve faktech není. Anglickou notaci přepíše na českou, Markdown odstraní. Uložené a zobrazené varianty jsou vždy ty spočítané enginem, ne text modelu.
+- **Plánovaná angličtina (UI-10), zatím neimplementovaná:** jazyk z nastavení profilu určí jazyk zadání pro model i zobrazenou notaci. Fakta, varianty a známky z enginu na jazyku nezávisí. Validátor musí stejná pravidla uplatnit i na anglické věty a notaci převádět do jazyka profilu, ne vždy do češtiny. Souhrn rozboru, komentáře a odpovědi se ukládají a v mezipaměti drží odděleně podle jazyka. Chybí-li výklad v jazyce profilu, vznikne až na vyžádání, bez hromadného přepočtu starších partií.
 - Výklad, dotazy, „Vysvětli víc“ a živé komentáře počítá denní limit `LLM_DAILY_LIMIT` na hráče (výchozí 200, včetně neúspěšných volání). Automatický souhrn po partii do limitu nespadá. Výpadek modelu vrátí `503 coach_unavailable`, hodnocení enginem zůstává dostupné.
 
 ## 4. Toky dat
@@ -163,14 +170,14 @@ sequenceDiagram
     participant K as Klient
     participant A as API
     participant D as Cosmos DB
-    participant B as Soupeř (UCI)
+    participant B as Soupeř (Maia-3)
     K->>A: POST /api/games/{gameId}/moves
     A->>D: načte partii
     A->>A: ověří hráče, revizi, čas a legalitu
     A->>D: uloží tah, hodiny a revizi (If-Match)
     opt partie pokračuje a bot je na tahu
-        A->>B: pozice a časový limit výpočtu
-        B-->>A: bestmove
+        A->>B: pozice, historie a časový limit výpočtu
+        B-->>A: tah
         A->>A: ověří tah a případné hodiny
         A->>D: uloží tah soupeře (If-Match)
     end
@@ -321,24 +328,76 @@ Odznaky: první rozbor, první úloha, první mat, 10 opravených karet, 50 úlo
 | `drill:{gameId}:{ply}` | Karta vlastní chyby a její termín |
 | `rush:{id}` | Průběh závodu (TTL 2 dny) |
 
+### 4.8 Lekce (VYU-3, VYU-4, VYU-5)
+
+Katalog má tři kurzy: **Zahájení** (repertoár bílými 1.e4 s italskou hrou, černými 1…e5 proti 1.e4 a 1…d5 proti 1.d4, anglické a Rétiho hře), **Maty** (mat jedním a dvěma tahy, poslední řada, slabá pole f7 a f2, mat dámou a věží) a **Koncovky** (opozice, pěšcový průlom, Lucenova pozice, Philidorova obrana). Každý tah repertoáru nese účel, odbočky soupeře nesou názvy z chess-openings.
+
+| Krok | Jak se hodnotí |
+|---|---|
+| Najdi tah (`find`) | Stockfish (hloubka 18, nejvýš 3 s, MultiPV 5, výsledek v paměti procesu) a stejné hodnocení jako „Zkusit znovu“. Kroky s `mate` uznají jen mat. Vysvětlení se ukáže po odpovědi. |
+| Úlohy (`puzzles`) | Úlohy z databáze Lichess na témata kroku kolem ratingu hráče, se stejným ratingem a body jako běžné úlohy. Krok je hotový po stanoveném počtu vyřešených. |
+| Cíl (`goal`) | Partie proti tablebase: dát mat, proměnit pěšce nebo udržet remízu. Server po každém tahu ověří, že hráč neprohospodařil výsledek (výhru, resp. remízu); soupeř hraje nejlepší obranu, mezi remízovými tahy vybere Stockfish ten nejtěžší. Neúspěch určí jen přesný verdikt tablebase nebo fakt na šachovnici (mat, pat, mrtvá remíza, vyčerpaný limit tahů). Odhad Stockfishe ani hranice z osmikamenových tabulek pokus neukončí, jen vedou obránce: výhra v hodnocení není důkazem matu v limitu. Mat a proměna mají limit tahů, obrana počet tahů soupeře. |
+| Repertoár | „Projít“ ukáže každou linii s účelem tahů. „Procvičit“ (`practice`) vybere linii s nejmenším počtem čistých průchodů; chybný tah se nezapočítá a ukáže očekávaný tah. Panel Maia ukáže nejčastější lidské tahy (Maia-3, stupeň 800) a zda je repertoár pokrývá. |
+
+Pokus o cíl nebo procvičení je `lessonrun:{id}` (TTL 2 dny). Tah `{uci, ply}` je idempotentní: stejný tah na stejném půltahu vrátí uloženou odpověď, jiný půltah `409 stale_run`, ukončený pokus `409 run_finished`. Nápověda ukáže nejlepší tah z tablebase, resp. očekávaný tah repertoáru, a zapíše se do pokusu. Dokončení kroku a lekce se zapisuje do `progress.lessons` idempotentně podle identifikátoru pokusu.
+
+Body: krok 5 XP (`lessonStep:{lekce}:{krok}`), lekce 20 XP a zvládnutý repertoár 30 XP (`lesson:{lekce}`, repertoár je zvládnutý po čistém průchodu všemi liniemi). Odznaky „první lekce“ a „zvládnuté zahájení“.
+
+| Endpoint | Účel |
+|---|---|
+| `GET /api/lessons`, `GET /api/lessons/{id}` | Katalog s pokrokem a detail lekce (kroky, linie, strom repertoáru) |
+| `POST /api/lessons/{id}/steps/{step}/move` | Odpověď `{uci}` v kroku „najdi tah“ |
+| `GET /api/lessons/{id}/steps/{step}/puzzle`, `POST /api/lessons/{id}/steps/{step}/puzzles/{pid}/move` | Další úloha kroku a tah `{moves, uci}` |
+| `POST /api/lessons/{id}/steps/{step}/run`, `POST /api/lessons/{id}/practice` | Nový pokus o cíl a nové procvičení repertoáru |
+| `GET /api/lesson-runs/{id}`, `POST /api/lesson-runs/{id}/move`, `POST /api/lesson-runs/{id}/hint` | Stav pokusu, tah `{uci, ply}` a nápověda |
+| `GET /api/lessons/{id}/human?node=` | Nejčastější lidské tahy v uzlu repertoáru |
+
 ## 5. Nasazení
 
-**Volba regionu:** pro ACA (API i Job) a Cosmos DB je zvolen společný region **Germany West Central**, protože každý tah čte a zapisuje stav partie. API i worker se napojí na stávající hlavní prostředek Azure AI Foundry bez ohledu na jeho region. Foundry se kvůli tomu nepřesouvá ani nenahrazuje.
+**Volba regionu:** pro ACA (API i Job), Cosmos DB, frontu a registr je zvolen společný region **Germany West Central**, protože každý tah čte a zapisuje stav partie. API i worker se napojí na stávající hlavní prostředek Azure AI Foundry bez ohledu na jeho region. Foundry se kvůli tomu nepřesouvá ani nenahrazuje. Static Web Apps obsah distribuuje globálně.
+
+**Stav:** šablony v `infra/` a workflow `.github/workflows/deploy.yml` popsané v této kapitole jsou v `main` od #9 (původně commit `0b074d4` relace Azure nasazení). První vydání z `main` podle nového workflow 20. 12. 2026 prošlo. Šablony do Azure nasazuje správce. Že prostředí takto skutečně běží, ověřují kontroly v [roadmapě](roadmap.md#f0-průzkumy-a-příprava). Názvy proměnných prostředí aplikace a schéma Cosmos DB se proti předchozímu prostředí nezměnily.
 
 | Prostředek | Poznámka |
 |---|---|
 | Static Web App, plán Free | Web a PWA, doména `sachy.tomasonline.net` |
-| Prostředí Container Apps (Consumption) a kontejnerová aplikace | API a enginy, doména `api.sachy.tomasonline.net`, port 8000, `GET /healthz` |
-| Azure Storage Queue a ACA Job | Fronta `analysis`, úloha spouštěná podle fronty, příkaz `python -m tomchess.worker` |
-| Azure Container Registry (ACR) | Stejná verze obrazu pro API i worker, stažení přes spravovanou identitu |
-| Cosmos DB for NoSQL, serverless | Kontejner `items`, přístup přes Entra ID bez klíčů |
-| Application Insights a pracovní prostor Log Analytics | Telemetrie se vzorkováním |
+| Virtuální síť | Podsíť delegovaná pro prostředí Container Apps a podsíť pro privátní endpointy |
+| Vyhrazené prostředí Container Apps (Consumption, externí vstup) a kontejnerová aplikace | API a enginy, doména `api.sachy.tomasonline.net`, port 8000, `GET /healthz` |
+| Azure Storage Queue a ACA Job | Fronta `analysis`, úloha spouštěná podle fronty bez vlastního vstupu, příkaz `python -m tomchess.worker` |
+| Azure Container Registry (ACR), Basic | Privátní registr s ověřením a bez administrátorského účtu. API i worker stahují stejnou verzi obrazu přes spravovanou identitu. Registr není za privátním endpointem. |
+| Cosmos DB for NoSQL, serverless | Kontejner `items`, přístup jen přes Entra ID, klíče vypnuté |
+| Dva privátní endpointy a privátní DNS zóny | Cosmos DB (skupina `Sql`, zóna `privatelink.documents.azure.com`) a fronta (skupina `queue`, zóna `privatelink.queue.core.windows.net`). Zóny jsou propojené s virtuální sítí. |
+| Spravované síťové prostředky ACA | Nejsou v šablonách. Platforma je zakládá ve vlastní spravované skupině prostředků a nemají se měnit. Pro externí prostředí typu workload profiles ve vlastní síti se [podle dokumentace](https://learn.microsoft.com/azure/container-apps/custom-virtual-networks#managed-resources) účtuje jeden Standard Load Balancer a dvě statické veřejné IPv4 Standard (vstup a výstup). Podle ARM je ve spravované skupině vidět load balancer se dvěma pravidly a jedna příchozí statická IP. |
 | Hlavní prostředek Foundry s nasazením GPT-6.2 Sol | Existující sdílená služba, projekt potřebuje jen právo volat model |
 
-- **Infrastruktura jako kód:** Bicep definuje prostředky včetně databáze, kontejneru a oprávnění. Identifikátory prostředí se předávají mimo Git.
-- **CI/CD:** pro nasazení z `main` se GitHub Actions přihlásí do Azure přes OIDC. Sestaví obraz podle `backend/Dockerfile` s kontextem `backend/`, uloží ho do ACR a stejnou verzí aktualizují API i Job.
-- **Nasazení webu:** po přihlášení přes OIDC načte workflow až za běhu nasazovací token SWA z Azure Resource Manageru (ARM). Ihned jej zamaskuje v protokolu běhu a použije k nasazení `frontend/dist`. Token se neukládá do GitHub Secrets.
+Application Insights a pracovní prostor Log Analytics jsou zatím jen plán ([kapitola 10](#10-pozorovatelnost)). Šablony v `infra/` je nezakládají a prostředí ACA v nich nemá nastavený cíl logů.
+
+### Síť a přístup k datům
+
+- **Vstup:** prostředí Container Apps je vyhrazené pro TomChess a napojené do vlastní virtuální sítě. Vstup je externí, z internetu je dostupné jen API. ACA Job vstup nemá.
+- **Data:** Cosmos DB i účet úložiště s frontou mají vypnutý veřejný síťový přístup i místní ověření (klíče Cosmos DB, sdílený klíč úložiště). Pracovat s nimi lze jen přes Entra ID a jen z virtuální sítě přes privátní endpoint. Pravidlo škálování ACA Job čte délku fronty také spravovanou identitou, bez připojovacího řetězce.
+- **Překlad názvů:** aplikace a SDK používají běžné názvy služeb (`*.documents.azure.com`, `*.queue.core.windows.net`). Uvnitř sítě je privátní DNS zóna přeloží na adresu endpointu. Názvy `privatelink` do konfigurace nepatří.
+- **Veřejné služby:** Foundry a ACR zůstávají na veřejných endpointech a ověřují spravovanou identitu. Na veřejném endpointu bude i plánované Application Insights. API navíc odchozím HTTPS volá veřejné API chess.com (import partií) a tablebase Lichess (lekce koncovek), proto výstup do internetu nesmí být omezený jen na Azure.
+- **Důsledek pro provoz:** data nejde číst z vlastního počítače přes internet. Připojení ověřuje `python -m tomchess.selftest` uvnitř prostředí (viz [Konfigurace](#konfigurace)).
+- **Návrat:** předchozí prostředí bez vlastní sítě zůstává zachované pro případný návrat. Původní proměnné `ACR_NAME` a `AZURE_CLIENT_ID` zůstávají vedle nových, aby se na něj dalo vrátit. Názvy a adresy obou prostředí jsou mimo Git.
+
+### Infrastruktura a vydání
+
+- **Infrastruktura jako kód:** Bicep definuje prostředky včetně sítě, databáze, kontejneru a oprávnění. Šablony nasazuje správce, ne CI: workflow nesmí měnit přiřazení rolí ani DNS a šablony jen překládá kvůli kontrole. Identifikátory prostředí se předávají mimo Git.
+- **Proměnné GitHub Actions:** jen proměnné repozitáře bez přihlašovacích údajů. Workflow `deploy.yml` čte `AZURE_DEPLOY_CLIENT_ID` (nasazovací identita pro OIDC, odlišná od běhové identity aplikace), `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, `AZURE_RESOURCE_GROUP`, `AZURE_ACR_NAME`, `API_BASE` a `GOOGLE_CLIENT_ID`. Federované přihlášení přes OIDC platí jen pro větev `main`.
 - **Obraz:** návrh počítá s binárním Stockfishem a váhami Maia-3 přímo v obrazu. Studený start ověří [průzkum](roadmap.md#otevřené-otázky-a-průzkumy); alternativou k PyTorch je ONNX Runtime.
+
+**Postup vydání** po pushi do `main` (`deploy.yml`):
+
+1. Workflow počká, až pro stejný commit (SHA) projde `ci.yml`. Jinak vydání skončí.
+2. Sestaví web s `VITE_API_BASE` a `VITE_GOOGLE_CLIENT_ID` z proměnných a obraz podle `backend/Dockerfile` s kontextem `backend/`, označený SHA commitu.
+3. Pokud mezitím `main` postoupil, vydání odmítne, takže starší commit nepřepíše novější. Souběžná vydání se řadí za sebe.
+4. Přihlásí se přes OIDC, nahraje obraz do ACR a stejnou verzi nasadí nejdřív do ACA Job, potom do API.
+5. Počká na připravenou novou revizi API a ověří, že zůstalo škálování `minReplicas: 0`, `maxReplicas: 1` a `cooldownPeriod: 1200`.
+6. Na vygenerované doméně aplikace i na `api.sachy.tomasonline.net` ověří `GET /healthz` a připravenost enginů přes `GET /api/ready?wait=25` (`ready: true`, `state: ready`).
+7. Teprve potom načte nasazovací token SWA z Azure Resource Manageru (ARM), ihned jej zamaskuje v protokolu běhu a nahraje `frontend/dist`. Token se neukládá do GitHub Secrets.
+
+Když kontrola v krocích 5 nebo 6 selže, web zůstane na předchozí verzi. Revizi API workflow automaticky nevrací.
 
 ### DNS a certifikáty
 
@@ -369,8 +428,9 @@ Veřejný kontrakt určuje názvy proměnných a účel. Skutečné adresy prost
 | `CHESSCOM_LINKS` | Tajemství API (volitelné) | `email=uživatel;…` předvyplní propojení profilu chess.com při prvním přihlášení |
 | `ANALYSIS_DEPTH`, `ANALYSIS_MAX_TIME_S`, `ANALYSIS_THREADS`, `WORKER_MAX_RUNTIME_S` | Worker (volitelné) | Hloubka a časový strop rozboru na pozici, vlákna Stockfishe (0 = všechna jádra) a strop běhu úlohy |
 | `LLM_DAILY_LIMIT` | API (volitelné) | Denní počet volání trenéra na hráče (výchozí 200) |
+| `TABLEBASE_URL` | API (volitelné) | Služba tablebase pro lekce koncovek (výchozí `https://tablebase.lichess.ovh/standard`); API potřebuje odchozí HTTPS |
 
-**Ověření nasazení:** stejný obraz obsahuje `python -m tomchess.selftest [engines] [cosmos] [queue] [llm]`. Kontrola načte Maia-3 a Stockfish a zahraje tah, zapíše a smaže zkušební položku v Cosmos DB, přečte vlastnosti fronty a od každého nastaveného nasazení modelu vyžaduje neprázdnou českou odpověď. Vypisuje jeden řádek JSON na kontrolu a při chybě skončí nenulovým kódem.
+**Ověření nasazení:** stejný obraz obsahuje `python -m tomchess.selftest [engines] [cosmos] [queue] [llm] [tablebase]`. Kontrola načte Maia-3 a Stockfish a zahraje tah, zapíše a smaže zkušební položku v Cosmos DB, přečte vlastnosti fronty, od každého nastaveného nasazení modelu vyžaduje neprázdnou českou odpověď a z tablebase načte známou koncovku s očekávanými vyhrávajícími tahy. Vypisuje jeden řádek JSON na kontrolu a při chybě skončí nenulovým kódem.
 
 ## 6. Škálování a nečinnost
 
@@ -415,6 +475,8 @@ Při aktivní hře, rozboru, lekci nebo tréninku (`kind: training`) posílá kl
 ## 7. Bezpečnost a soukromí
 
 - **Oprávnění:** každý dotaz na partii, rozbor, profil nebo lekci ověří, že patří přihlášenému hráči (u hry s přáteli účastníkovi).
+- **Síť a data:** z internetu je dostupné jen API. Cosmos DB a fronta mají vypnutý veřejný přístup i klíče a obsluhují jen spravovanou identitu přes privátní endpoint ve virtuální síti ([kapitola 5](#síť-a-přístup-k-datům)).
+- **Nasazení:** GitHub Actions nemá uložená tajemství Azure. Přihlašuje se přes OIDC jen z `main`, samostatnou nasazovací identitou bez práva měnit role nebo DNS.
 - **Vstupy:** tahy ve formátu UCI ověřuje python-chess. Klient nemůže zadat libovolný výpočet ani přímo ovládat enginy. Rozhraní pro jazykový model mají limity podle LLM-7.
 - **Hlavičky webu:** Content Security Policy v `staticwebapp.config.json` povolí `connect-src` jen pro API a služby Google pro přihlášení.
 - **Veřejný repozitář:** zapnutý secret scanning s ochranou při pushi a Dependabot. Seznam povolených adres, jména, uživatelská jména a identifikátory prostředků Azure jsou jen v konfiguraci.
@@ -435,23 +497,45 @@ Projekt je pod [AGPL-3.0](../LICENSE). Licence ověřené 20. 12. 2026:
 | [python-chess](https://github.com/niklasf/python-chess) | GPL-3.0 | Pravidla na serveru |
 | [FastAPI](https://github.com/fastapi/fastapi) | MIT | Webový framework |
 | Databáze Lichess a chess-openings | CC0 | Úlohy a zahájení |
-| Tabulky Syzygy, sady figur, zvuky | Ověřit | Každou sadu evidovat zvlášť |
+| [Tablebase Lichess](https://github.com/lichess-org/lila-tablebase) | Veřejná služba (kód AGPL-3.0) | Volá se za běhu, tabulky nejsou součástí obrazu |
+| Sady figur, zvuky | Ověřit | Každou sadu evidovat zvlášť |
 
 Kód pod GPL-3.0 lze s AGPL-3.0 kombinovat. Podle čl. 13 AGPL musí provozovatel upravené verze nabídnout uživatelům přes síť odpovídající zdrojový kód. Aplikace má proto odkazovat na přesnou nasazenou verzi zdroje. Odkaz na kontejnerový obraz v ACR není náhradou zdrojového kódu.
 
 ## 9. Odhad nákladů
 
-Orientační ceny z veřejného ceníku Azure (Azure Retail Prices API, USD bez daně, region v EU, 20. 12. 2026). Ceny se mohou změnit, před nasazením je ověřte v cenové kalkulačce.
+**Jde o model, ne o vyúčtování.** Sazby jsou maloobchodní ceny z [Azure Retail Prices API](https://learn.microsoft.com/rest/api/cost-management/retail-prices/azure-retail-prices) v USD bez slev, závazků a daní, ověřené 20. 12. 2026. Regionální sazby platí pro Germany West Central, globální pro všechny regiony. Skutečnou částku ukáže až Cost Management po celém měsíci provozu. Spotřebu (data přes load balancer a privátní endpointy, dotazy DNS, logy a tokeny modelu) model počítá jen tam, kde to výslovně uvádí. Ceny se mohou změnit, před rozhodnutím je ověřte znovu.
 
-| Položka | Cena |
+| Položka | Sazba |
 |---|---|
 | ACA, aktivní vCPU | 0,000024 USD za vCPU-s |
 | ACA, aktivní paměť | 0,000003 USD za GiB-s |
 | ACA, požadavky | 0,40 USD za milion |
 | ACA, [bezplatný grant](https://learn.microsoft.com/azure/container-apps/billing) | 180 000 vCPU-s a 360 000 GiB-s měsíčně na předplatné, sdílené s ostatními aplikacemi v něm |
 | Cosmos DB serverless | 0,305 USD za milion RU, úložiště 0,25 USD za GB měsíčně |
-| Log Analytics | Prvních 5 GB měsíčně bez poplatku, potom 2,99 USD za GB |
+| Log Analytics (jen pro plánovanou telemetrii) | Prvních 5 GB měsíčně bez poplatku, potom 2,99 USD za GB |
 | Static Web Apps Free | 0 USD |
+| [Load Balancer](https://azure.microsoft.com/pricing/details/load-balancer/) Standard | 0,025 USD za hodinu (měřič „Included LB Rules and Outbound Rules“, prvních pět pravidel), zpracovaná data 0,005 USD za GB |
+| [Statická veřejná IPv4](https://azure.microsoft.com/pricing/details/ip-addresses/) Standard | 0,005 USD za hodinu za adresu |
+| [Privátní endpoint](https://azure.microsoft.com/pricing/details/private-link/) Standard | 0,01 USD za hodinu, zpracovaná data 0,01 USD za GB na vstupu i výstupu |
+| [Privátní DNS zóna](https://azure.microsoft.com/pricing/details/dns/) | 0,50 USD za zónu měsíčně, dotazy 0,40 USD za milion |
+| [ACR](https://azure.microsoft.com/pricing/details/container-registry/) Basic | 0,1666 USD za den (Basic Registry Unit) |
+
+**Pevné měsíční náklady cílového prostředí i při nule replik** (730 hodin):
+
+| Položka | Výpočet | USD měsíčně |
+|---|---|---:|
+| Standard Load Balancer prostředí ACA | 730 × 0,025 | 18,25 |
+| Dvě statické veřejné IPv4 prostředí ACA (vstup a výstup) | 2 × 730 × 0,005 | 7,30 |
+| Dva privátní endpointy | 2 × 730 × 0,01 | 14,60 |
+| Dvě privátní DNS zóny | 2 × 0,50 | 1,00 |
+| **Mezisoučet sítě** | | **41,15** |
+| Registr ACR Basic | 0,1666 × 730 / 24 | 5,07 |
+| **Celkem pevně** | | **přibližně 46,22** |
+
+Load balancer a obě IP vycházejí z [dokumentace spravovaných prostředků ACA](https://learn.microsoft.com/azure/container-apps/custom-virtual-networks#managed-resources), ne z faktury. Virtuální síť sama poplatek nemá.
+
+**Mimo model:** ponechané předchozí prostředí pro návrat se účtuje zvlášť, dokud se nezruší. Dočasně k tomu patří druhý registr ACR Basic za přibližně 5,07 USD za celý měsíc. Ostatní jeho náklady model nepočítá.
 
 **Modelový měsíc pro herní API:** 60 sezení po 45 minutách používání a 20 minutách dobíhání, tedy 65 minut a celkem 234 000 s běhu repliky 2 vCPU / 4 GiB.
 
@@ -462,11 +546,11 @@ Orientační ceny z veřejného ceníku Azure (Azure Retail Prices API, USD bez 
 | Požadavky, Cosmos DB (pod 1 milion RU a pod 1 GB), logy | méně než 1 USD | méně než 1 USD |
 | **Mezisoučet uvedených položek** | **přibližně 9–10 USD** | **přibližně 15 USD** |
 
-Dobíhání po každém sezení tvoří zhruba 30 % doby běhu API. **Nejde o cenu celého nasazení.** Zvlášť připočteme provoz ACR, úložiště a operace fronty, dobu běhu úloh ACA podle jejich vCPU a paměti a spotřebu modelu. Worker nemá dvacetiminutové dobíhání API. Ve F0 změříme čas a tokeny na rozbor, dotaz a živý komentář. Při součtu neuplatníme sdílený grant dvakrát.
+Dobíhání po každém sezení tvoří zhruba 30 % doby běhu API. **Nejde o cenu celého nasazení.** S pevnými náklady sítě a registru vychází modelový měsíc na **přibližně 55–61 USD**. K tomu přibude úložiště a operace fronty, doba běhu úloh ACA podle jejich vCPU a paměti, zpracovaná data přes load balancer a privátní endpointy a spotřeba modelu. Worker nemá dvacetiminutové dobíhání API. Ve F0 změříme čas a tokeny na rozbor, dotaz a živý komentář. Při součtu neuplatníme sdílený grant dvakrát. Tento model překračuje původní nákladový cíl [NF-10](requirements.md#4-nefunkční-požadavky). Nový rozpočet zatím schválený není.
 
 ## 10. Pozorovatelnost
 
-OpenTelemetry posílá data do Application Insights se vzorkováním. Sledujeme:
+**Plán, zatím nezavedený:** OpenTelemetry bude posílat data do Application Insights se vzorkováním. Šablony v `infra/` Application Insights ani Log Analytics nezakládají a aplikace telemetrii zatím neodesílá. Do té doby jsou k dispozici jen metriky platformy Azure, například počet replik. Sledovat chceme:
 
 - délku studeného startu a dobu do připravenosti enginů,
 - odezvu potvrzení tahu a tahu soupeře (p50 a p95),
@@ -479,4 +563,4 @@ OpenTelemetry posílá data do Application Insights se vzorkováním. Sledujeme:
 
 - **Hra s přáteli:** WebSocket přes vstup ACA. S jednou replikou není potřeba sdílená zpráva mezi replikami. Při více replikách by bylo nutné doplnit službu pro publikování zpráv. Server bude zavírat nečinná spojení, aby otevřená karta nebránila uspání.
 - **Hra bez připojení:** [frontend maiachess.com](https://github.com/CSSLab/maia-platform-frontend) (GPL-3.0) ukazuje, že Maia (přes onnxruntime-web) i Stockfish (WebAssembly) mohou běžet přímo v prohlížeči. Je to možnost pro tréninkový režim bez připojení. Hodnocené partie a rating zůstanou na serveru.
-- **Další jazyky** rozhraní a výkladu.
+- **Angličtina** jako volitelný jazyk rozhraní a výkladu je schválená (UI-10), zatím jen jako plán. Další jazyky později.

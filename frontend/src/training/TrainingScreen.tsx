@@ -7,13 +7,14 @@ import { percent } from "../review/evalFormat";
 import { figurine } from "../lib/chess";
 import { linkProps, paths } from "../lib/router";
 import { formatDate, t, tMaybe, tPlural } from "../i18n";
+import { LessonsCard } from "../lessons/LessonsCard";
 import { ShareBar, Spark } from "../screens/ProfileCharts";
 import { badgeName, errorText, motifName, planPath, tabStyle } from "./common";
 import { nextDailyItem, planProgress, xpShare } from "./model";
 
 type Load = { kind: "loading" } | { kind: "error"; message: string } | { kind: "ready"; value: TrainingState };
 
-export const BADGES: BadgeCode[] = ["first_review", "first_puzzle", "first_mate", "drills_10", "puzzles_50", "streak_7", "daily_10", "rush_10"];
+export const BADGES: BadgeCode[] = ["first_review", "first_puzzle", "first_mate", "drills_10", "puzzles_50", "streak_7", "daily_10", "rush_10", "first_lesson", "opening_mastered"];
 
 const DUE_SHOWN = 6;
 
@@ -67,6 +68,7 @@ export function TrainingScreen() {
           <div className="training__grid">
             <div className="training__col training__col--a">
               <DailyCard data={data} />
+              <LessonsCard />
               <DailyPuzzleCard data={data} />
               <RushCard rush={data.rush} />
           <RatingCard rating={data.puzzleRating} />

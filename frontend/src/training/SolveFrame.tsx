@@ -12,14 +12,17 @@ interface SolveFrameProps {
   side: ReactNode;
   className?: string;
   busy?: boolean;
+  /** Where the back arrow leads (the training page by default). */
+  back?: string;
+  backLabel?: string;
 }
 
 /** Board on the left, one card beside it; on a phone the card follows the board. */
-export function SolveFrame({ pill, meta, strip, board, side, className = "", busy }: SolveFrameProps) {
+export function SolveFrame({ pill, meta, strip, board, side, className = "", busy, back = paths.training(), backLabel = t("training.back") }: SolveFrameProps) {
   return (
     <div className={`solve ${className}`} aria-busy={busy || undefined}>
       <header className="solve__bar">
-        <a className="btn btn--quiet btn--icon" aria-label={t("training.back")} {...linkProps(paths.training())}>
+        <a className="btn btn--quiet btn--icon" aria-label={backLabel} {...linkProps(back)}>
           <IconBack />
         </a>
         <div className="solve__title">

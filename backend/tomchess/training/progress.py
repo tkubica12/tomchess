@@ -24,7 +24,7 @@ PUZZLE_START, PUZZLE_RD = 800.0, 350.0
 PUZZLE_PROVISIONAL_GAMES = 10
 
 XP = {"game": 10, "win": 5, "training_game": 5, "review": 15, "fix": 10, "drill": 10, "drill_try": 2,
-      "puzzle": 8, "puzzle_fail": 2, "daily": 25, "dailyPuzzle": 10}
+      "puzzle": 8, "puzzle_fail": 2, "daily": 25, "dailyPuzzle": 10, "lesson_step": 5, "lesson": 20, "opening": 30}
 
 BADGES = (
     ("first_review", lambda d: d["counters"].get("reviews", 0) >= 1),
@@ -35,6 +35,8 @@ BADGES = (
     ("streak_7", lambda d: d["streak"].get("best", 0) >= 7),
     ("daily_10", lambda d: d["counters"].get("dailies", 0) >= 10),
     ("rush_10", lambda d: max(d.get("rush", {}).values(), default=0) >= 10),
+    ("first_lesson", lambda d: d["counters"].get("lessonsDone", 0) >= 1),
+    ("opening_mastered", lambda d: d["counters"].get("openingsMastered", 0) >= 1),
 )
 
 # Lichess puzzle themes that train each profile motif (a puzzle counts for every motif it matches).
