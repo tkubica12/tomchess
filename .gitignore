@@ -14,3 +14,7 @@ frontend/dev-dist/
 .env
 .env.local
 *.local.json
+
+# Design tooling cache
+.impeccable/
+*.tsbuildinfo
