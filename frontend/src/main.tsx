@@ -11,6 +11,7 @@ import "./styles/screens.css";
 import "./styles/review.css";
 import "./styles/profile.css";
 import "./styles/training.css";
+import "./styles/lessons.css";
 import { App } from "./app/App";
 
 createRoot(document.getElementById("root")!).render(

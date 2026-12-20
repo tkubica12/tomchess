@@ -384,7 +384,7 @@ export interface LiveComment {
 /** XP awarded for one event; repeated events never award again (GAM-6). */
 export interface XpGain {
   amount: number;
-  /** "game" | "review" | "fix" | "drill" | "puzzle" | "daily" | "dailyPuzzle" | "rush" */
+  /** "game" | "review" | "fix" | "drill" | "puzzle" | "daily" | "dailyPuzzle" | "rush" | "lesson_step" | "lesson" | "opening" */
   reason: string;
   total: number;
   level: number;
@@ -401,7 +401,9 @@ export type BadgeCode =
   | "puzzles_50"
   | "streak_7"
   | "daily_10"
-  | "rush_10";
+  | "rush_10"
+  | "first_lesson"
+  | "opening_mastered";
 
 export interface Progress {
   xp: number;
@@ -467,7 +469,7 @@ export interface PuzzleView {
   color: Color;
   /** Player moves in the solution. */
   plies: number;
-  mode: "training" | "daily" | "rush";
+  mode: "training" | "daily" | "rush" | "lesson";
   /** The weakness this puzzle trains, when chosen for one (label "Trénuješ: …"). */
   motif: MotifCode | null;
   /** Hidden until the puzzle ends (no hints). */
@@ -485,6 +487,8 @@ export interface PuzzleOutcome {
   xp: XpGain | null;
   rating: number;
   themes: string[];
+  /** Lesson puzzles only: progress of the lesson step. */
+  lesson?: LessonPuzzleInfo;
 }
 
 export interface PuzzleMoveResult {
@@ -541,3 +545,216 @@ export interface TrainingState {
   rush: { best3: number | null; best5: number | null };
 }
 
+
+// --------------------------------------------------- lessons (stage 3c)
+
+export type LessonKind = "repertoire" | "steps";
+export type LessonCourseId = "openings" | "mates" | "endgames";
+
+export interface LessonSummary {
+  id: string;
+  course: LessonCourseId;
+  kind: LessonKind;
+  title: string;
+  summary: string;
+  /** Repertoire: the player's colour. */
+  side: Color | null;
+  /** Steps, or repertoire lines. */
+  total: number;
+  /** Steps done, or lines played cleanly at least once. */
+  done: number;
+  /** Lesson finished (repertoire: every line played once without a mistake). */
+  complete: boolean;
+}
+
+export interface LessonCourse {
+  id: LessonCourseId;
+  title: string;
+  summary: string;
+  lessons: LessonSummary[];
+}
+
+export interface LessonsResponse {
+  courses: LessonCourse[];
+}
+
+export type LessonStepType = "find" | "puzzles" | "goal";
+export type LessonGoal = "mate" | "promote" | "hold";
+
+export interface LessonStep {
+  id: string;
+  type: LessonStepType;
+  /** Short authored label for the stepper. */
+  title: string;
+  prompt: string;
+  done: boolean;
+  /** find, goal: start position (player to move). */
+  fen?: string;
+  /** find, goal: the player's colour = side to move in ``fen``. */
+  side?: Color;
+  /** find: only a checkmating move counts. */
+  mate?: boolean;
+  goal?: LessonGoal;
+  /** goal mate/promote: the player's move limit. */
+  maxMoves?: number;
+  /** goal hold: opponent moves to survive. */
+  holdMoves?: number;
+  /** goal: technique hint shown before starting. */
+  tip?: string;
+  themes?: string[];
+  /** puzzles: how many to solve, and how many are solved. */
+  count?: number;
+  solved?: number;
+  /** After the step is done (null until then). */
+  explain?: string | null;
+}
+
+/** Lichess chess-openings name (English), shown as-is. */
+export interface OpeningName {
+  eco: string;
+  name: string;
+}
+
+export interface RepertoireNode {
+  id: string;
+  /** null = first move from the initial position. */
+  parent: string | null;
+  san: string;
+  uci: string;
+  /** Position after the move. */
+  fen: string;
+  /** Why this move (player's moves) / what the opponent wants (opponent's moves). */
+  purpose: string;
+  mover: Color;
+  opening: OpeningName | null;
+  children: string[];
+}
+
+export interface RepertoireLine {
+  id: string;
+  title: string;
+  nodes: string[];
+  clean: number;
+}
+
+export interface Repertoire {
+  side: Color;
+  roots: string[];
+  nodes: RepertoireNode[];
+  lines: RepertoireLine[];
+}
+
+export interface LessonDetail extends LessonSummary {
+  intro: string[];
+  steps?: LessonStep[];
+  repertoire?: Repertoire;
+}
+
+export interface FindResult {
+  accepted: boolean;
+  /** Mate task and the move is not mate: the engine class can still be good, so show this instead. */
+  notMate: boolean;
+  cls: "best" | "excellent" | "good" | "inaccuracy" | "mistake" | "blunder";
+  san: string;
+  best: { uci: string; san: string };
+  /** After the tried move. */
+  line: Variant;
+  bestLine: Variant;
+  /** Authored explanation: shown after success or on "Ukázat řešení". */
+  explain: string;
+  step: LessonStep;
+  lesson: LessonSummary;
+  xp: XpGain | null;
+}
+
+/** ``puzzle.mode === "lesson"``. */
+export interface LessonPuzzle {
+  puzzle: PuzzleView;
+  solved: number;
+  count: number;
+}
+
+export interface LessonPuzzleInfo {
+  solved: number;
+  count: number;
+  stepDone: boolean;
+  step: LessonStep;
+  lesson: LessonSummary;
+}
+
+export interface RunMove {
+  uci: string;
+  san: string;
+  by: "player" | "opponent";
+  purpose?: string;
+}
+
+export type RunStatus = "running" | "won" | "failed";
+export type RunReason =
+  | "wrong_move"
+  | "lost_win"
+  | "lost_draw"
+  | "stalemate"
+  | "too_slow"
+  | "mated"
+  | "mate"
+  | "promoted"
+  | "held"
+  | "line_done";
+
+export interface LessonRun {
+  id: string;
+  lessonId: string;
+  stepId: string | null;
+  kind: "goal" | "practice";
+  startFen: string;
+  /** Current position. */
+  fen: string;
+  side: Color;
+  /** Everything played since ``startFen`` (practice for Black starts with White's move). */
+  moves: RunMove[];
+  status: RunStatus;
+  reason: RunReason | null;
+  goal: LessonGoal | null;
+  maxMoves: number | null;
+  holdMoves: number | null;
+  /** Goal: player moves left (mate/promote) or opponent moves left to survive (hold). */
+  movesLeft: number | null;
+  lineId: string | null;
+  lineTitle: string | null;
+  mistakes: number;
+  hints: number;
+  /** engine = the tablebase was unavailable and Stockfish judged. */
+  verifiedBy: "tablebase" | "engine" | "repertoire";
+}
+
+export interface RunMoveResult {
+  /** false = a wrong practice move or a failed goal. */
+  ok: boolean;
+  reason: RunReason | null;
+  player: { uci: string; san: string } | null;
+  /** Opponent answer to animate. */
+  reply: RunMove | null;
+  /** Practice: purpose of the player's (correct) move. */
+  purpose: string | null;
+  /** Practice: the repertoire move after a wrong one. */
+  expected: { uci: string; san: string; purpose: string } | null;
+  /** Goal failure: what would have kept the result. */
+  best: { uci: string; san: string } | null;
+  run: LessonRun;
+  step: LessonStep | null;
+  lesson: LessonSummary;
+  xp: XpGain | null;
+}
+
+export interface RunHint {
+  uci: string;
+  san: string;
+  purpose: string | null;
+}
+
+/** Maia prediction of the most common human moves at a level in a repertoire position. */
+export interface HumanMoves {
+  elo: number;
+  moves: { uci: string; san: string; p: number; node: string | null }[];
+}

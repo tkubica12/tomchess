@@ -31,7 +31,8 @@ export function XpToast() {
     <div className="xp-live" role="status" aria-live="polite">
       {moment ? (
         <div key={current.key} className="card card--plain xp-moment">
-          <span className="card__tab xp-moment__tab">{gain.amount > 0 ? t("xp.gain", { n: gain.amount }) : t("nav.training")}</span>
+          <span className="card__tab xp-moment__tab">{gain.amount > 0 ? t("xp.gain", { n: gain.amount }) : t("nav.training")}
+            {gain.amount > 0 && reasonLabel(gain.reason) ? ` · ${reasonLabel(gain.reason)}` : ""}</span>
           <div className="xp-moment__body">
             {gain.levelUp && (
               <p className="xp-moment__level">
@@ -60,8 +61,13 @@ export function XpToast() {
       ) : (
         <span key={current.key} className="xp-chip">
           {t("xp.gain", { n: gain.amount })}
+          {reasonLabel(gain.reason) && <span className="xp-chip__reason"> · {reasonLabel(gain.reason)}</span>}
         </span>
       )}
     </div>
   );
 }
+
+
+/** "lekce", "zahájení"… — empty for reasons without a label. */
+const reasonLabel = (reason: string) => tMaybe(`xp.reason.${reason}`, "");

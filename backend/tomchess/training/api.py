@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import uuid
+from types import SimpleNamespace
 
 from fastapi import Depends, FastAPI, Query
 from pydantic import BaseModel, Field
@@ -54,7 +55,9 @@ def merge_gains(gains: list[dict | None]) -> dict | None:
             "badges": [b for g in gains for b in g["badges"]]}
 
 
-def register_training(app: FastAPI, repo, engines, store: ProgressStore, now, bank: PuzzleBank | None = None) -> None:
+def register_training(app: FastAPI, repo, engines, store: ProgressStore, now,
+                      bank: PuzzleBank | None = None) -> SimpleNamespace:
+    """Registers the routes; returns the puzzle bank and ``finish_puzzle`` for lesson puzzles."""
     bank = bank or PuzzleBank()
 
     # ------------------------------------------------------------ daily plan
@@ -217,7 +220,8 @@ def register_training(app: FastAPI, repo, engines, store: ProgressStore, now, ba
         doc = await store.load(user.user_id)
         return view(p, mode, plan_motif(doc, puzzle_id))
 
-    async def finish_puzzle(user_id: str, p, solved: bool, mode: str) -> dict:
+    async def finish_puzzle(user_id: str, p, solved: bool, mode: str, extra=None) -> dict:
+        """Rating, XP and plan for a finished puzzle; ``extra(doc)`` adds ``(changed, gains, info)`` in the same write."""
         today = store.today()
 
         def fn(doc: dict):
@@ -240,9 +244,16 @@ def register_training(app: FastAPI, repo, engines, store: ProgressStore, now, ba
                 done_now, plan_gains = finish_plan_item(doc, p.id, today)
                 plan_changed = plan_changed or done_now
                 gains += plan_gains
+            info = None
+            if extra is not None:
+                extra_changed, extra_gains, info = extra(doc)
+                plan_changed = plan_changed or extra_changed
+                gains += extra_gains
             outcome = {"solved": solved, "firstAttempt": first, "ratingChange": change,
                        "puzzleRating": public_rating(doc), "xp": merge_gains(gains), "rating": p.rating,
                        "themes": sorted(p.themes)}
+            if info is not None:
+                outcome["lesson"] = info
             return first or plan_changed, outcome
 
         _doc, outcome = await store.update(user_id, fn)
@@ -378,3 +389,5 @@ def register_training(app: FastAPI, repo, engines, store: ProgressStore, now, ba
             return {**result, "rush": rush_public(rush),
                     "next": None if nxt is None else view(nxt, "rush", rush_id=raw)}
         raise GameError(409, "conflict")
+
+    return SimpleNamespace(bank=bank, finish_puzzle=finish_puzzle)

@@ -43,6 +43,8 @@ from .learning.imports import ChessCom, Importer
 from .platform import Platform
 from .review import register_review
 from .storage import Conflict
+from .lessons.api import register_lessons
+from .lessons.tablebase import LichessTablebase
 from .training.api import register_training
 from .training.progress import ProgressStore
 from .worker import AnalysisWorker
@@ -112,6 +114,7 @@ def create_app(
     llm=None,
     google_keys: GoogleKeys | None = None,
     chesscom: ChessCom | None = None,
+    tablebase=None,
     now=None,
     sleep=None,
 ) -> FastAPI:
@@ -158,6 +161,7 @@ def create_app(
         llm = LLM(settings, credential=platform.credential())
     coach = Coach(repo, llm, engines, settings, **({"now": now} if now else {}))
     chesscom = chesscom or ChessCom()
+    tablebase = tablebase or LichessTablebase(settings.tablebase_url)
     importer = Importer(repo, chesscom, enqueue_analysis, games.now)
     local_worker = AnalysisWorker(repo, engines, settings, coach=coach) if isinstance(queue, LocalQueue) else None
 
@@ -170,6 +174,7 @@ def create_app(
             drain.cancel()
         await engines.close()
         await chesscom.close()
+        await tablebase.close()
         if llm is not None and getattr(llm, "_credential", None) is platform._credential:
             llm._credential = None  # owned by the platform
         if llm is not None:
@@ -440,7 +445,8 @@ def create_app(
         return {"continue": found is not None}
 
     register_review(app, repo, engines, games, coach, enqueue_analysis, progress_store)
-    register_training(app, repo, engines, progress_store, games.now)
+    training = register_training(app, repo, engines, progress_store, games.now)
+    register_lessons(app, repo, engines, progress_store, games.now, training, tablebase)
     register_learning(app, repo, games, coach, importer, enqueue_analysis, load_profile)
 
     @app.get("/")

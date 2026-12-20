@@ -13,6 +13,8 @@ export type Route =
   | { name: "puzzle"; id: string; mode: "training" | "daily" }
   | { name: "practice"; motif?: MotifCode }
   | { name: "rush"; minutes?: 3 | 5 }
+  | { name: "lessons" }
+  | { name: "lesson"; id: string }
   | { name: "settings" }
   | { name: "about" }
   | { name: "notFound" };
@@ -47,6 +49,9 @@ export function parseRoute(pathname: string, search = ""): Route {
   if (drill) return { name: "drill", id: safeDecode(drill[1]) };
   const puzzle = /^\/trenink\/uloha\/([A-Za-z0-9_-]{1,64})$/.exec(path);
   if (puzzle) return { name: "puzzle", id: puzzle[1], mode: new URLSearchParams(search).get("mode") === "daily" ? "daily" : "training" };
+  if (path === "/lekce") return { name: "lessons" };
+  const lesson = /^\/lekce\/([A-Za-z0-9_-]{1,80})$/.exec(path);
+  if (lesson) return { name: "lesson", id: lesson[1] };
   if (path === "/nastaveni") return { name: "settings" };
   if (path === "/o-aplikaci") return { name: "about" };
   return { name: "notFound" };
@@ -73,6 +78,8 @@ export const paths = {
     `/trenink/uloha/${encodeURIComponent(id)}${mode === "daily" ? "?mode=daily" : ""}`,
   practice: (motif?: MotifCode) => (motif ? `/trenink/ulohy?tema=${motif}` : "/trenink/ulohy"),
   rush: (minutes?: 3 | 5) => (minutes ? `/trenink/zavod?min=${minutes}` : "/trenink/zavod"),
+  lessons: () => "/lekce",
+  lesson: (id: string) => `/lekce/${encodeURIComponent(id)}`,
   settings: () => "/nastaveni",
   about: () => "/o-aplikaci",
 };

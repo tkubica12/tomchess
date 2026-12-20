@@ -13,6 +13,7 @@ from tomchess.auth import GoogleKeys
 from tomchess.config import Settings
 from tomchess.engines.core import EngineManager, FakeEngines
 from tomchess.jobqueue import LocalQueue
+from tomchess.lessons.tablebase import FakeTablebase
 from tomchess.storage import MemoryRepository
 
 CLIENT_ID = "test-client.apps.googleusercontent.com"
@@ -74,13 +75,14 @@ class Harness:
         self.settings = settings or make_settings()
         self.fake = FakeEngines()
         self.engines = EngineManager(self.settings, fake=self.fake)
+        self.tablebase = FakeTablebase()
 
         async def no_sleep(_s):
             return None
 
         self.app = create_app(self.settings, repo=self.repo, engines=self.engines, queue=self.queue, llm=llm,
                               google_keys=self.tokens.keys(), now=self.clock, sleep=no_sleep,
-                              chesscom=chesscom)
+                              chesscom=chesscom, tablebase=self.tablebase)
         self.client = TestClient(self.app, base_url="https://localhost:8000")
         self.client.__enter__()
         self.csrf = None

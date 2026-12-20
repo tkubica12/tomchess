@@ -23,7 +23,10 @@ Průzkumy z F0 mohou běžet souběžně se začátkem F1. Do produkce se ale MV
 | Google OAuth klient | Ověřit GIS v režimu `redirect` bez Google client secretu. V Google Console má být mezi **Authorized JavaScript origins** také `https://api.sachy.tomasonline.net`, odkud se načítá tlačítko. Do **Authorized redirect URIs** patří přesně `https://api.sachy.tomasonline.net/auth/google/callback`. Při formulářovém `POST /auth/google/callback` ověřit dostupnost cookie `g_csrf_token` i návrat do instalované PWA. |
 | DNS a certifikáty | Záznamy pro web a API a vydaný spravovaný certifikát pro `api.sachy.tomasonline.net`. |
 | Data a zpracování na pozadí | Porovnat Bicep s [kontraktem Cosmos DB](architecture.md#34-úložiště). Ověřit přístup API i workeru k `items` a frontě `analysis` bez klíčů. Ověřit, že zpráva ve frontě spustí ACA Job ze stejného obrazu jako API. |
+| Síť a privátní přístup | V prostředí podle šablon v `infra/` ověřit, že oba privátní endpointy jsou schválené a že se běžné názvy Cosmos DB a fronty uvnitř sítě přeloží na privátní adresy. `python -m tomchess.selftest cosmos queue` musí projít v API i ve workeru a přístup ke stejným datům z internetu musí selhat. Ověřit, že škálování ACA Job podle fronty funguje i s vypnutým veřejným přístupem. |
+| Vydání | Na vydáních z `main` podle `deploy.yml` ověřit čekání na `ci.yml` pro stejné SHA, odmítnutí zastaralého commitu a kontrolu připravenosti enginů před nasazením webu ([postup](architecture.md#infrastruktura-a-vydání)). |
 | Regiony a odezva | Ověřit společné umístění ACA a Cosmos DB v regionu Germany West Central. Změřit odezvu tahu včetně čtení a zápisu do databáze odděleně od délky volání trenéra. |
+| Náklady prostředí | Po prvním celém měsíci porovnat [model pevných nákladů](architecture.md#9-odhad-nákladů) s Cost Management, odděleně od ponechaného předchozího prostředí. Vlastník rozhodne o rozporu s NF-10. |
 | Nasazení a náklady modelu | Na stávajícím hlavním Foundry ověřit [model, verzi a typ nasazení](architecture.md#36-jazykový-model) i volání z API a workeru přes spravovanou identitu bez klíčů. Změřit počet tokenů a cenu jednoho rozboru na vzorku partií a stanovit denní limity (LLM-7). |
 | Licence | Potvrzená licence vah Maia-3, vybraných sad figur a zvuků. |
 
@@ -115,6 +118,7 @@ Při měření se zaznamenává poslední herní aktivita, poslední požadavek 
 ## Později nebo ke zvážení
 
 - **Hra bez připojení:** Maia a Stockfish v prohlížeči podle vzoru maiachess.com pro trénink bez připojení.
+- **Volitelná angličtina (UI-10):** schválená, zařadí se po lekcích (F3) a opravách z testování. Výchozí zůstává čeština. Jedno nastavení v profilu přepne rozhraní, zápis, trenéra, rozbory i lekce a ověření šachových faktů platí v obou jazycích.
 - **Další jazyky** rozhraní a výkladu.
 - **Nativní obal aplikace pro Android** jen v případě, že PWA narazí na zásadní omezení.
 
@@ -129,8 +133,10 @@ Při měření se zaznamenává poslední herní aktivita, poslední požadavek 
 | 5 | Vrátí se hráč z GIS do nainstalované PWA s platnou relací? | Tlačítko i callback běží na původu API, web na jiném původu. | Ověřit formulář, cookie a přesměrování na telefonu | F0 |
 | 6 | Kolik stojí jeden rozbor jazykovým modelem? | Rozhoduje o limitech a rozsahu výkladu. | Měření tokenů na vzorku partií | F0 |
 | 7 | Jaký souběh úloh rozboru zvládne služba bez prodlev v živé hře? | API a samostatný ACA Job sdílejí datové služby a limity modelu. | Měřit odezvu tahů, délku fronty a čas do dokončení při více rozborech | F1 |
-| 8 | Hostovat tabulky Syzygy, nebo použít veřejnou službu? | Úložiště a jeho cena proti závislosti na cizí službě | Porovnání ceny, odezvy a podmínek použití | F3 |
+| 8 | Hostovat tabulky Syzygy, nebo použít veřejnou službu? | Úložiště a jeho cena proti závislosti na cizí službě | Rozhodnuto: veřejná tablebase Lichess s mezipamětí a záložním Stockfishem, viz [architektura](architecture.md#35-výukový-obsah) | F3 |
 | 9 | Jak spolehlivě detektory rozpoznají motivy v partiích začátečníků? | Profil slabých míst musí být důvěryhodný. | Ruční kontrola vzorku partií | F2 |
 | 10 | Lze odhadnout vztah ratingu TomChess a rapidu na chess.com? | Hráči chtějí srovnání s tím, co znají. | Importované partie s ratingem v čase | F2 |
 | 11 | Chtějí hráči soukromé srovnání v rámci pozvaného okruhu? | Veřejný žebříček je mimo rozsah, soukromý je otázkou motivace. | Rozhodnutí vlastníka | F4 |
 | 12 | Jaká je licence vah Maia-3, sad figur a zvuků? | Podmínka zveřejnění obrazu | Ověření u autorů a ve zdrojích | F0 |
+| 13 | Platí cíl NF-10, nebo se pro privátní síť schválí vyšší rozpočet? | Model pevných nákladů cílového prostředí (přibližně 46 USD měsíčně) cíl překračuje. | Rozhodnutí vlastníka po porovnání s Cost Management | F0 |
+| 14 | Co s uloženým výkladem po změně jazyka v profilu? | Nový výklad v druhém jazyce spotřebuje volání modelu a ovlivní mezipaměť i limity (LLM-7). | Rozhodnuto: výklady se ukládají odděleně podle jazyka, výklad v druhém jazyce vznikne až na vyžádání, bez hromadného přepočtu starších partií | Po F3 |

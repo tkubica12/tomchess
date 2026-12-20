@@ -62,6 +62,7 @@ class Settings:
     analysis_threads: int = 0
     analysis_hash_mb: int = 256
     worker_max_runtime_s: int = 1500
+    tablebase_url: str = "https://tablebase.lichess.ovh/standard"
 
     @property
     def is_local(self) -> bool:
@@ -109,6 +110,7 @@ class Settings:
             analysis_threads=int(e.get("ANALYSIS_THREADS", "0")),
             analysis_hash_mb=int(e.get("ANALYSIS_HASH_MB", "256")),
             worker_max_runtime_s=int(e.get("WORKER_MAX_RUNTIME_S", "1500")),
+            tablebase_url=e.get("TABLEBASE_URL", "https://tablebase.lichess.ovh/standard"),
         )
 
     def validate_for_api(self) -> None:

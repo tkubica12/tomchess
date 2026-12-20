@@ -15,6 +15,8 @@ import { SettingsScreen } from "../screens/SettingsScreen";
 import { SetupScreen } from "../screens/SetupScreen";
 import { WakeCard } from "../screens/WakeCard";
 import { t } from "../i18n";
+import { LessonScreen } from "../lessons/LessonScreen";
+import { LessonsScreen } from "../lessons/LessonsScreen";
 import { DrillScreen } from "../training/DrillScreen";
 import { PuzzleScreen } from "../training/PuzzleScreen";
 import { RushScreen } from "../training/RushScreen";
@@ -24,7 +26,7 @@ import { AppContext, type AppContextValue } from "./context";
 import { IconCog, Logo } from "./icons";
 
 /** Screens that own the whole viewport: board first, no tab rail. */
-const FULLSCREEN = new Set<Route["name"]>(["game", "review", "drill", "puzzle", "practice", "rush"]);
+const FULLSCREEN = new Set<Route["name"]>(["game", "review", "drill", "puzzle", "practice", "rush", "lesson"]);
 
 type Boot = { phase: "loading" } | { phase: "login"; forbidden?: boolean } | { phase: "ready"; me: Me } | { phase: "failed" };
 
@@ -229,7 +231,7 @@ function Rail({ route }: { route: Route }) {
           </a>
         </li>
         <li>
-          <a className="tab tab--train" aria-current={current(["training"])} {...linkProps(paths.training())}>
+          <a className="tab tab--train" aria-current={current(["training", "lessons"])} {...linkProps(paths.training())}>
             {t("nav.training")}
           </a>
         </li>
@@ -271,6 +273,10 @@ function Screen({ route }: { route: Route }) {
       return <PuzzleScreen key={`free:${route.motif ?? ""}`} source={{ kind: "free", motif: route.motif }} />;
     case "rush":
       return <RushScreen key={route.minutes ?? 0} autostart={route.minutes} />;
+    case "lessons":
+      return <LessonsScreen />;
+    case "lesson":
+      return <LessonScreen key={route.id} id={route.id} />;
     case "settings":
       return <SettingsScreen />;
     case "about":

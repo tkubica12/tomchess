@@ -7,6 +7,14 @@ import type {
   CoachText,
   Color,
   EvaluateResult,
+  FindResult,
+  HumanMoves,
+  LessonDetail,
+  LessonPuzzle,
+  LessonRun,
+  LessonsResponse,
+  RunHint,
+  RunMoveResult,
   GameState,
   GameSummary,
   ImportPreview,
@@ -188,4 +196,28 @@ export const api = {
   startRush: (minutes: 3 | 5) =>
     request<{ rush: RushState; puzzle: PuzzleView }>("/api/rush", { method: "POST", body: { minutes } }),
   rush: (id: string) => request<RushState>(`/api/rush/${encodeURIComponent(id)}`),
+
+  // Lessons: openings, mates and endgames (stage 3c).
+  lessons: () => request<LessonsResponse>("/api/lessons"),
+  lesson: (id: string) => request<LessonDetail>(`/api/lessons/${encodeURIComponent(id)}`),
+  lessonFind: (id: string, step: string, uci: string) =>
+    request<FindResult>(`/api/lessons/${encodeURIComponent(id)}/steps/${encodeURIComponent(step)}/move`, { method: "POST", body: { uci } }),
+  lessonPuzzle: (id: string, step: string) =>
+    request<LessonPuzzle>(`/api/lessons/${encodeURIComponent(id)}/steps/${encodeURIComponent(step)}/puzzle`),
+  /** Same semantics as ``puzzleMove``: ``moves`` is everything played after the setup move. */
+  lessonPuzzleMove: (id: string, step: string, puzzleId: string, body: { moves: string[]; uci: string }) =>
+    request<PuzzleMoveResult>(
+      `/api/lessons/${encodeURIComponent(id)}/steps/${encodeURIComponent(step)}/puzzles/${encodeURIComponent(puzzleId)}/move`,
+      { method: "POST", body },
+    ),
+  startGoalRun: (id: string, step: string) =>
+    request<LessonRun>(`/api/lessons/${encodeURIComponent(id)}/steps/${encodeURIComponent(step)}/run`, { method: "POST" }),
+  startPractice: (id: string) => request<LessonRun>(`/api/lessons/${encodeURIComponent(id)}/practice`, { method: "POST" }),
+  lessonRun: (runId: string) => request<LessonRun>(`/api/lesson-runs/${encodeURIComponent(runId)}`),
+  /** ``ply`` = ``run.moves.length`` before the move; repeating the same ply and move is safe. */
+  lessonRunMove: (runId: string, body: { uci: string; ply: number }) =>
+    request<RunMoveResult>(`/api/lesson-runs/${encodeURIComponent(runId)}/move`, { method: "POST", body }),
+  lessonRunHint: (runId: string) => request<RunHint>(`/api/lesson-runs/${encodeURIComponent(runId)}/hint`, { method: "POST" }),
+  lessonHuman: (id: string, node: string | null, signal?: AbortSignal) =>
+    request<HumanMoves>(`/api/lessons/${encodeURIComponent(id)}/human${node ? `?node=${encodeURIComponent(node)}` : ""}`, { signal }),
 };

@@ -12,13 +12,14 @@ TomChess je osobní šachová aplikace pro hru a výuku na webu a na Androidu. I
 |---|---|
 | Vlastník a malý okruh pozvaných (rodina, přátelé) | Přihlášení jen přes Google a jen pro adresy ze seznamu povolených. Seznam je výhradně v konfiguraci nasazení, nikdy v repozitáři. |
 | Začátečníci, zhruba 400–800 bodů v rapidu na chess.com | Obtížnost musí začínat velmi nízko a stoupat po malých krocích. Výklad musí být srozumitelný bez šachové terminologie. |
-| Česky mluvící hráči | Rozhraní i výklad česky, texty připravené na další jazyky. |
+| Česky mluvící hráči | Rozhraní i výklad ve výchozím nastavení česky. Volitelná angličtina je schválený plán (UI-10), texty jsou připravené na další jazyky. |
 
 ### Priority
 
 - **MVP:** nutné pro první použitelnou verzi (fáze F1 v [roadmapě](roadmap.md)).
 - **F2–F5:** pozdější fáze: F2 profil a rating, F3 výuka, F4 gamifikace, F5 hra s přáteli.
 - **Podmíněně:** o zařazení rozhodne uvedený průzkum.
+- **Schválený plán:** rozhodnuto, pořadí je uvedené přímo u požadavku.
 
 ## 2. Hlavní scénáře
 
@@ -78,6 +79,7 @@ TomChess je osobní šachová aplikace pro hru a výuku na webu a na Androidu. I
 | UI-7 | Při výpadku spojení zobrazí „Obnovuji spojení“ a odliší nepotvrzený tah. Po obnovení převezme stav ze serveru. | MVP |
 | UI-8 | Volitelný tah předem (premove), ve výchozím stavu vypnutý. | F2 |
 | UI-9 | Rozhraní česky. Všechny texty jsou v katalogu překladů, formát čísel a dat odpovídá jazyku. | MVP |
+| UI-10 | **Volitelná angličtina.** Výchozím jazykem zůstává čeština. Jedno nastavení v profilu hráče přepne zároveň rozhraní, zápis tahů (české značky figur K, D, V, S, J, nebo anglické K, Q, R, B, N), výklad trenéra, texty rozborů a lekce. Ověřování šachových faktů (LLM-2, LLM-3) platí v obou jazycích stejně a varianty i známky jsou na jazyku nezávislé. Výklady se ukládají odděleně podle jazyka. Výklad starší partie v druhém jazyce vznikne až na vyžádání, bez hromadného přepočtu. | Schválený plán, po lekcích (F3) a opravách z testování |
 
 ### 3.5 Rozbor partie
 
@@ -98,7 +100,7 @@ TomChess je osobní šachová aplikace pro hru a výuku na webu a na Androidu. I
 
 | ID | Požadavek | Priorita |
 |---|---|---|
-| LLM-1 | GPT-6.2 Sol z Azure AI Foundry píše krátce, konkrétně a česky. Hráči tyká. Vysvětlí hrozbu, důsledek tahu a jednoduché pravidlo pro příště. Ocení i dobrá rozhodnutí. **Vysvětli víc** rozvede důvod a ukáže ověřené pokračování ze stejné pozice. | MVP |
+| LLM-1 | GPT-6.2 Sol z Azure AI Foundry píše krátce, konkrétně a česky. Hráči tyká. Vysvětlí hrozbu, důsledek tahu a jednoduché pravidlo pro příště. Ocení i dobrá rozhodnutí. **Vysvětli víc** rozvede důvod a ukáže ověřené pokračování ze stejné pozice. Po zavedení UI-10 píše v jazyce zvoleném v profilu. | MVP |
 | LLM-2 | **Jazykový model šachy nepočítá.** Dostává jen strukturovaná fakta z enginů: hodnocení, WDL, nejlepší varianty, klasifikace tahů, taktické motivy a pravděpodobnosti tahů z Maie. Odkazuje na ně identifikátory. Tahy, výsledky ani čísla nesmí pocházet z volného textu modelu. | MVP |
 | LLM-3 | Každou variantu i konkrétní tvrzení o šachu, matu, zisku materiálu nebo hrozbě ověří před zobrazením kód nad příslušnou pozicí. Neověřitelná věta se vypustí, nelegální varianta se nikdy nezobrazí. | MVP |
 | LLM-4 | Pokud model nefunguje, zůstane přehrávač, graf a ověřené varianty. Výklad bude označený jako nedostupný s možností zkusit to znovu. | MVP |
@@ -169,12 +171,12 @@ TomChess je osobní šachová aplikace pro hru a výuku na webu a na Androidu. I
 | NF-2 | Studený start | Otevření aplikace okamžitě probudí API. Cíl je méně než 30 s do připravenosti soupeře. Hodiny do té doby neběží a klient ukazuje průběh. | MVP |
 | NF-3 | Úspora | Při aktivní hře s hodinami i bez času, procházení rozboru nebo lekci se API neuspí. Odložená hra ani nečinná karta ho nesmí udržovat vzhůru. Cílem je přechod na nulu přibližně po 20 minutách (1 200 s) od posledního požadavku na vstupu, nikoli záruka přesného okamžiku. Samotný výpočet rozboru na pozadí API nepotřebuje. Viz [pravidla aktivity](architecture.md#heartbeat-a-vnitřní-kontrola). | MVP |
 | NF-4 | Spolehlivost | Stav partie nikdy neexistuje jen v paměti. Každý tah se ukládá atomicky s revizí a příjem tahů je idempotentní. Po pádu instance se partie obnoví a selhání soupeře neznamená prohru hráče. | MVP |
-| NF-5 | Bezpečnost | Jen HTTPS. Ověření tokenu Google na serveru, relace v cookie `HttpOnly` a `Secure`, ochrana proti CSRF, CORS jen pro web aplikace a kontrola oprávnění u každého objektu. Přístup ke službám Azure přes spravovanou identitu bez klíčů. Žádná tajemství v repozitáři. | MVP |
+| NF-5 | Bezpečnost | Jen HTTPS. Ověření tokenu Google na serveru, relace v cookie `HttpOnly` a `Secure`, ochrana proti CSRF, CORS jen pro web aplikace a kontrola oprávnění u každého objektu. Přístup ke službám Azure přes spravovanou identitu bez klíčů. Databáze a fronta nejsou dostupné z internetu. Žádná tajemství v repozitáři. | MVP |
 | NF-6 | Soukromí | Veřejný repozitář neobsahuje jména, e-maily, uživatelská jména na šachových serverech, seznam povolených adres ani identifikátory prostředků Azure. Telemetrie používá jen interní identifikátory. | MVP |
 | NF-7 | Přístupnost | WCAG 2.2 AA pro ovládací prvky mimo šachovnici: kontrast, ovládání klávesnicí, popisky. | MVP |
 | NF-8 | Prostředí | Aktuální Chrome na Androidu (prohlížeč i nainstalovaná PWA) a aktuální Chrome, Edge, Firefox a Safari na desktopu. iOS není cílovou platformou, ale web na něm nesmí být nepoužitelný. | MVP |
-| NF-9 | Lokalizace | Čeština jako první jazyk. Výklad modelu v jazyce rozhraní. | MVP |
-| NF-10 | Náklady | Provoz pro malý okruh v řádu jednotek až nízkých desítek USD měsíčně bez jazykového modelu. Náklady modelu se měří a omezují limity (LLM-7). Viz [odhad](architecture.md#9-odhad-nákladů). | MVP |
+| NF-9 | Lokalizace | Čeština jako výchozí jazyk. Výklad modelu v jazyce rozhraní: do zavedení UI-10 vždy česky, potom podle nastavení v profilu. | MVP |
+| NF-10 | Náklady | Provoz pro malý okruh v řádu jednotek až nízkých desítek USD měsíčně bez jazykového modelu. Náklady modelu se měří a omezují limity (LLM-7). Viz [odhad](architecture.md#9-odhad-nákladů). **Rozpor:** cílové prostředí s vlastní sítí a privátními endpointy má podle modelu pevné náklady přibližně 46 USD měsíčně i při nule replik a s herním API přibližně 55–61 USD. Původní cíl tak nesplňuje. Cíl zatím zůstává beze změny, rozhodnutí o rozpočtu je otevřené. | MVP |
 | NF-11 | Licence | Projekt je pod AGPL-3.0. Aplikace v nabídce *O aplikaci* odkazuje na zdrojový kód přesně nasazené verze, jak vyžaduje čl. 13 licence. Licence závislostí, modelových vah, figur a zvuků se evidují. | MVP |
 | NF-12 | Pozorovatelnost | Metriky odezvy tahů a soupeře, studených startů, délky rozboru, spotřeby a ceny modelu a odmítnutých tvrzení validace. Logy bez osobních údajů. | MVP |
 

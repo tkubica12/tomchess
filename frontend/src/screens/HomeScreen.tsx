@@ -10,6 +10,7 @@ import { t } from "../i18n";
 import { GameRow } from "./GameRow";
 import { RatingTeaser } from "./RatingTeaser";
 import { TrainingTeaser } from "../training/TrainingTeaser";
+import { LessonsTeaser } from "../lessons/LessonsCard";
 
 export function defaultSetup(levelId: string | undefined): SetupChoice {
   return { mode: "rated", color: "white", levelId: levelId ?? "maia-800", timeControl: "10+5" };
@@ -135,6 +136,7 @@ export function HomeScreen() {
             </div>
           )}
           {training && <TrainingTeaser state={training} />}
+          <LessonsTeaser />
           {profile && profile.ratings.length > 0 && <RatingTeaser profile={profile} />}
         </div>
 
