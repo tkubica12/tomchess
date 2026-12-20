@@ -36,6 +36,7 @@ import { branchPlay, branchSeek, emptyBranch, movePrefix, plyOfFen, samePosition
 import { MARKED } from "./classes";
 import { expectedPoints, percent } from "./evalFormat";
 import { TONE_BRUSH, type Anchor, type BranchKind, type CoachEntry, type ShownVariant, type Tone } from "./model";
+import { announceXp } from "../training/xp";
 import { errorCode, useReview } from "./useReview";
 import { useLiveEval, type LiveEval } from "./useLiveEval";
 
@@ -338,6 +339,7 @@ export function ReviewScreen({ gameId, initialPly }: { gameId: string; initialPl
     api
       .tryMove(gameId, { ply: at, uci })
       .then((result) => {
+        announceXp(result.xp);
         if (seq !== trySeq.current) return;
         setMode((m) => (m.kind === "practice" && m.practice.ply === at ? { kind: "practice", practice: { ...m.practice, phase: "verdict", result } } : m));
       })

@@ -1,0 +1,271 @@
+import { useEffect, useMemo, useState } from "react";
+import { api } from "../api/client";
+import type { DrillCard, DrillResult, Variant } from "../api/types";
+import { useApp } from "../app/context";
+import { ClassGlyph } from "../review/ClassGlyph";
+import { tMove } from "../review/CoachProse";
+import { Dots } from "../review/SummaryCard";
+import { classLabelKey } from "../review/classes";
+import { figurine, sanOf } from "../lib/chess";
+import { linkProps, paths } from "../lib/router";
+import { formatDate, t } from "../i18n";
+import { againText, arrow, errorText, goNext, safePlay, tabStyle, useTrainingHeartbeat } from "./common";
+import { LineSteps } from "./LineSteps";
+import { SolveFrame } from "./SolveFrame";
+import { BoardPlaceholder, TrainBoard } from "./TrainBoard";
+import { announceXp } from "./xp";
+
+type Load = { kind: "loading" } | { kind: "error"; message: string } | { kind: "ready"; card: DrillCard };
+type Attempt = { kind: "idle"; error?: string } | { kind: "checking"; uci: string } | { kind: "done"; uci: string; result: DrillResult };
+type Branch = "best" | "yours";
+
+export function DrillScreen({ id }: { id: string }) {
+  const app = useApp();
+  const [load, setLoad] = useState<Load>({ kind: "loading" });
+  const [attempt, setAttempt] = useState<Attempt>({ kind: "idle" });
+  const [branch, setBranch] = useState<Branch>("best");
+  const [index, setIndex] = useState(0);
+  const [resetKey, setResetKey] = useState(0);
+  const [leaving, setLeaving] = useState(false);
+  const [reload, setReload] = useState(0);
+
+  useTrainingHeartbeat();
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoad({ kind: "loading" });
+    api.drill(id).then(
+      (card) => !cancelled && setLoad({ kind: "ready", card }),
+      (error) => !cancelled && setLoad({ kind: "error", message: errorText(error) }),
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [id, reload]);
+
+  const card = load.kind === "ready" ? load.card : null;
+
+  const submit = async (uci: string) => {
+    if (!card || attempt.kind !== "idle") return;
+    setAttempt({ kind: "checking", uci });
+    if (!(await app.ensureReady())) {
+      setAttempt({ kind: "idle" });
+      setResetKey((k) => k + 1);
+      return;
+    }
+    try {
+      const result = await api.drillAttempt(card.id, uci);
+      announceXp(result.xp);
+      setBranch(result.success ? "yours" : "best");
+      setIndex(0);
+      setAttempt({ kind: "done", uci, result });
+    } catch (error) {
+      setAttempt({ kind: "idle", error: errorText(error) });
+      setResetKey((k) => k + 1);
+    }
+  };
+
+  const next = async () => {
+    setLeaving(true);
+    await goNext(id);
+  };
+
+  const result = attempt.kind === "done" ? attempt.result : null;
+  const shown: Variant | null = result ? (branch === "best" ? result.bestLine : result.line) : null;
+
+  // ---- what the board shows
+  const view = useMemo(() => {
+    if (!card) return null;
+    if (attempt.kind === "checking") {
+      return { fen: safePlay(card.fen, [attempt.uci]) ?? card.fen, lastMove: attempt.uci, shapes: [] };
+    }
+    if (attempt.kind === "done" && shown) {
+      const fen = safePlay(shown.fen, shown.moves.slice(0, index)) ?? shown.fen;
+      const fromStart = shown.fen.split(" ").slice(0, 4).join(" ") === card.fen.split(" ").slice(0, 4).join(" ");
+      const lastMove = index > 0 ? shown.moves[index - 1] : fromStart ? undefined : attempt.uci;
+      const nextBrush = branch === "best" ? "best" : attempt.result.success ? "line" : "blunder";
+      const shapes =
+        index === 0 && fromStart && !attempt.result.success
+          ? [...arrow(attempt.uci, "mistake"), ...arrow(attempt.result.best.uci, "best")]
+          : arrow(shown.moves[index], nextBrush);
+      return { fen, lastMove, shapes };
+    }
+    return { fen: card.fen, lastMove: undefined, shapes: arrow(card.played.uci, "played") };
+  }, [card, attempt, shown, index, branch]);
+
+  const meta = card ? (
+    <>
+      {t("drill.meta", { date: formatDate(card.gameAt) })}
+      {card.source === "chesscom" && <span className="row__source train-source">{t("training.source.chesscom")}</span>}
+    </>
+  ) : (
+    t("drill.loading")
+  );
+
+  const board =
+    card && view ? (
+      <TrainBoard
+        fen={view.fen}
+        orientation={card.color}
+        movable={attempt.kind === "idle"}
+        lastMove={view.lastMove}
+        shapes={view.shapes}
+        onMove={(uci) => void submit(uci)}
+        resetKey={resetKey}
+        label={t("drill.pill")}
+      />
+    ) : (
+      <BoardPlaceholder />
+    );
+
+  return (
+    <SolveFrame
+      className="solve--drill"
+      pill={t("drill.pill")}
+      meta={meta}
+      board={board}
+      busy={load.kind === "loading"}
+      side={
+        <section className="card rv-card solve__card" aria-labelledby="drill-title" aria-live="polite">
+          <span className="card__tab" style={tabStyle("train")}>
+            {t("training.drills.tab")}
+          </span>
+          {load.kind === "loading" && <div className="solve__skel" aria-label={t("drill.loading")} />}
+          {load.kind === "error" && (
+            <div className="card__body solve__body">
+              <h2 className="card__title" id="drill-title">
+                {t("drill.pill")}
+              </h2>
+              <p className="notice notice--error" role="alert">
+                {load.message}
+              </p>
+              <div className="rv-practice__actions">
+                <button type="button" className="btn btn--quiet" onClick={() => setReload((r) => r + 1)}>
+                  {t("training.retry")}
+                </button>
+                <a className="btn btn--quiet" {...linkProps(paths.training())}>
+                  {t("training.back")}
+                </a>
+              </div>
+            </div>
+          )}
+          {card && !result && <DrillPrompt card={card} checking={attempt.kind === "checking"} error={attempt.kind === "idle" ? attempt.error : undefined} />}
+          {card && result && attempt.kind === "done" && (
+            <DrillVerdict
+              card={card}
+              uci={attempt.uci}
+              result={result}
+              branch={branch}
+              index={index}
+              onBranch={(b) => {
+                setBranch(b);
+                setIndex(0);
+              }}
+              onStep={setIndex}
+              onNext={() => void next()}
+              leaving={leaving}
+            />
+          )}
+        </section>
+      }
+    />
+  );
+}
+
+function DrillPrompt({ card, checking, error }: { card: DrillCard; checking: boolean; error?: string }) {
+  return (
+    <div className="solve__body">
+      <h2 className="card__title solve__title-line" id="drill-title">
+        <ClassGlyph cls={card.cls} />
+        {tMove("drill.prompt", figurine(card.played.san), { cls: t(classLabelKey(card.cls)) })}
+      </h2>
+      <p className="rv-practice__sub">{t("drill.side", { color: t(card.color === "white" ? "color.white" : "color.black") })}</p>
+      {checking && (
+        <p className="rv-wait">
+          <Dots />
+          {t("drill.checking")}
+        </p>
+      )}
+      {error && (
+        <p className="notice notice--error" role="alert">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+interface VerdictProps {
+  card: DrillCard;
+  uci: string;
+  result: DrillResult;
+  branch: Branch;
+  index: number;
+  onBranch: (branch: Branch) => void;
+  onStep: (index: number) => void;
+  onNext: () => void;
+  leaving: boolean;
+}
+
+function DrillVerdict({ card, uci, result, branch, index, onBranch, onStep, onNext, leaving }: VerdictProps) {
+  const tried = figurine(result.san || safeSan(card.fen, uci));
+  const cls = t(classLabelKey(result.cls));
+  const after = result.card;
+  const shown = branch === "best" ? result.bestLine : result.line;
+  return (
+    <div className="solve__body">
+      <h2 className="sr-only" id="drill-title">
+        {result.success ? t("drill.success") : t("drill.miss")}
+      </h2>
+      <div className={`rv-verdict${result.success ? " rv-verdict--yes" : ""}`}>
+        <span className="rv-verdict__glyph">
+          <ClassGlyph cls={result.cls} labelled />
+        </span>
+        <span className="rv-verdict__text">{result.success ? t("drill.success") : t("drill.miss")}</span>
+        <span className="rv-verdict__sub">{tMove(result.success ? "drill.successText" : "drill.missText", tried, { cls })}</span>
+      </div>
+      {!result.success && <p className="solve__best">{tMove("drill.best", figurine(result.best.san))}</p>}
+
+      <div className="solve__facts">
+        {after.status === "mastered" ? (
+          <span className="stamp stamp--win solve__stamp">{t("drill.mastered")}</span>
+        ) : (
+          <span className="solve__again">{againText(after)}</span>
+        )}
+        {result.xp && result.xp.amount > 0 && <span className="solve__xp">{t("xp.gain", { n: result.xp.amount })}</span>}
+      </div>
+      {after.status === "mastered" && <p className="rv-practice__sub">{t("drill.masteredText")}</p>}
+      {!result.counted && <p className="rv-practice__sub">{t("drill.practice")}</p>}
+
+      {result.success ? (
+        <p className="solve__subhead">{t("drill.line.after")}</p>
+      ) : (
+        <div className="rv-branches__tabs solve__tabs" role="group" aria-label={t("drill.line.best")}>
+          <button type="button" className="rv-branch rv-branch--better" aria-pressed={branch === "best"} onClick={() => onBranch("best")}>
+            <span className="rv-branch__key" aria-hidden="true" />
+            {t("drill.line.best")}
+          </button>
+          <button type="button" className="rv-branch rv-branch--refutation" aria-pressed={branch === "yours"} onClick={() => onBranch("yours")}>
+            <span className="rv-branch__key" aria-hidden="true" />
+            {t("drill.line.yours")}
+          </button>
+        </div>
+      )}
+      {shown.moves.length > 0 && <LineSteps variant={shown} index={index} onStep={onStep} />}
+
+      <div className="rv-practice__actions solve__actions">
+        <button type="button" className="btn btn--primary btn--wide" disabled={leaving} onClick={onNext}>
+          {t("drill.next")}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function safeSan(fen: string, uci: string): string {
+  try {
+    return sanOf(fen, uci);
+  } catch {
+    return uci;
+  }
+}

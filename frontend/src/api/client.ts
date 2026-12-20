@@ -13,6 +13,14 @@ import type {
   ImportResult,
   ImportStatus,
   LiveComment,
+  DrillCard,
+  DrillResult,
+  MotifCode,
+  Progress,
+  PuzzleMoveResult,
+  PuzzleView,
+  RushState,
+  TrainingState,
   Me,
   ProfileResponse,
   ReadyStatus,
@@ -130,7 +138,7 @@ export const api = {
     request<GameState>(`/api/games/${encodeURIComponent(id)}/takeback`, { method: "POST", body: { expectedRevision } }),
   pause: (id: string) => request<GameState>(`/api/games/${encodeURIComponent(id)}/pause`, { method: "POST" }),
   pgn: (id: string) => request<string>(`/api/games/${encodeURIComponent(id)}/pgn`, { raw: true }),
-  heartbeat: (kind: "game" | "analysis" | "lesson", id: string) =>
+  heartbeat: (kind: "game" | "analysis" | "lesson" | "training", id: string) =>
     request<{ continue: boolean }>("/api/heartbeat", { method: "POST", body: { kind, id } }),
 
   // Review (stage 2). ``ply`` addresses the position before move ``ply``; ``moves`` is an
@@ -163,4 +171,21 @@ export const api = {
     request<LiveComment>(`/api/games/${encodeURIComponent(id)}/coach/comment`, { method: "POST", body: { ply }, signal }),
   setCoachComments: (id: string, enabled: boolean) =>
     request<GameState>(`/api/games/${encodeURIComponent(id)}/coach`, { method: "POST", body: { enabled } }),
+
+  // Training: own-mistake drills, puzzles, rush and progress (stage 3b).
+  training: () => request<TrainingState>("/api/training"),
+  progress: () => request<Progress>("/api/progress"),
+  drill: (id: string) => request<DrillCard>(`/api/drills/${encodeURIComponent(id)}`),
+  drillAttempt: (id: string, uci: string) =>
+    request<DrillResult>(`/api/drills/${encodeURIComponent(id)}/attempt`, { method: "POST", body: { uci } }),
+  puzzle: (id: string, mode: PuzzleView["mode"] = "training") =>
+    request<PuzzleView>(`/api/puzzles/${encodeURIComponent(id)}?mode=${mode}`),
+  nextPuzzle: (motif?: MotifCode) =>
+    request<PuzzleView>(`/api/puzzles/next${motif ? `?motif=${motif}` : ""}`),
+  /** `moves`: everything played after the setup move so far (player moves and replies, alternating). */
+  puzzleMove: (id: string, body: { moves: string[]; uci: string; mode: PuzzleView["mode"]; rushId?: string }) =>
+    request<PuzzleMoveResult>(`/api/puzzles/${encodeURIComponent(id)}/move`, { method: "POST", body }),
+  startRush: (minutes: 3 | 5) =>
+    request<{ rush: RushState; puzzle: PuzzleView }>("/api/rush", { method: "POST", body: { minutes } }),
+  rush: (id: string) => request<RushState>(`/api/rush/${encodeURIComponent(id)}`),
 };

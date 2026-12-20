@@ -230,6 +230,8 @@ export interface AnalysisResponse {
   status: AnalysisStatus["status"] | null;
   game: GameState;
   analysis: Analysis | null;
+  /** XP for opening the finished review; only the first time (GAM-1). */
+  xp?: XpGain | null;
 }
 
 export interface EvaluateResult {
@@ -249,6 +251,8 @@ export interface TryResult {
   best: { uci: string; san: string };
   /** Engine continuation after the tried move. */
   line: Variant;
+  /** XP for fixing one's own mistake on your own; only the first time (GAM-1). */
+  xp?: XpGain | null;
 }
 
 export interface CoachAnswer {
@@ -374,3 +378,166 @@ export interface LiveComment {
   text: string;
   tier: "fast" | "main";
 }
+
+// --------------------------------------------------- training (stage 3b)
+
+/** XP awarded for one event; repeated events never award again (GAM-6). */
+export interface XpGain {
+  amount: number;
+  /** "game" | "review" | "fix" | "drill" | "puzzle" | "daily" | "dailyPuzzle" | "rush" */
+  reason: string;
+  total: number;
+  level: number;
+  levelUp: boolean;
+  /** Badge codes earned by this event. */
+  badges: string[];
+}
+
+export type BadgeCode =
+  | "first_review"
+  | "first_puzzle"
+  | "first_mate"
+  | "drills_10"
+  | "puzzles_50"
+  | "streak_7"
+  | "daily_10"
+  | "rush_10";
+
+export interface Progress {
+  xp: number;
+  level: number;
+  /** XP needed for the current level and for the next one (for the bar). */
+  levelXp: number;
+  nextLevelXp: number;
+  /** Days with completed daily training; a missed day resets ``current`` but never other progress. */
+  streak: { current: number; best: number; today: boolean };
+  badges: { code: BadgeCode; at: number }[];
+}
+
+/** Puzzle rating (separate from the game rating, PROF-3). */
+export interface PuzzleRating {
+  rating: number;
+  rd: number;
+  provisional: boolean;
+  games: number;
+  history: { at: number; rating: number }[];
+}
+
+/** A position before one of the player's own mistakes, repeated at 1, 3, 7 and 14 days (VYU-1). */
+export interface DrillCard {
+  id: string;
+  gameId: string;
+  ply: number;
+  /** Position to solve; the player has ``color``. */
+  fen: string;
+  color: Color;
+  /** What the player played in the game (the mistake). */
+  played: { uci: string; san: string };
+  cls: MoveClass;
+  motifs: MotifCode[];
+  /** 0–3 = interval step (1, 3, 7, 14 days); ``mastered`` after the last step. */
+  step: number;
+  status: "learning" | "mastered";
+  due: number;
+  source: "tomchess" | "chesscom";
+  gameAt: number;
+}
+
+export interface DrillResult {
+  success: boolean;
+  cls: MoveClass;
+  loss: number;
+  san: string;
+  best: { uci: string; san: string };
+  /** Engine continuation after the tried move. */
+  line: Variant;
+  /** Engine best continuation from the drill position (shown after a miss). */
+  bestLine: Variant;
+  card: DrillCard;
+  /** False when the card was not due yet: practice only, the schedule and XP stay unchanged. */
+  counted: boolean;
+  xp: XpGain | null;
+}
+
+/** A Lichess puzzle (CC0). The client first plays ``setup`` (the opponent's move), then the player solves. */
+export interface PuzzleView {
+  id: string;
+  fen: string;
+  setup: string;
+  color: Color;
+  /** Player moves in the solution. */
+  plies: number;
+  mode: "training" | "daily" | "rush";
+  /** The weakness this puzzle trains, when chosen for one (label "Trénuješ: …"). */
+  motif: MotifCode | null;
+  /** Hidden until the puzzle ends (no hints). */
+  rating: number | null;
+  themes: string[] | null;
+  rushId?: string;
+}
+
+export interface PuzzleOutcome {
+  solved: boolean;
+  /** Only the first attempt at a puzzle changes the rating and earns XP. */
+  firstAttempt: boolean;
+  ratingChange: number | null;
+  puzzleRating: PuzzleRating | null;
+  xp: XpGain | null;
+  rating: number;
+  themes: string[];
+}
+
+export interface PuzzleMoveResult {
+  correct: boolean;
+  done: boolean;
+  /** Opponent reply to animate after a correct, unfinished move. */
+  reply: string | null;
+  /** On a miss: the correct line from the position before the wrong move (UCI). */
+  solution: string[] | null;
+  outcome: PuzzleOutcome | null;
+  rush?: RushState;
+  /** Rush only: the next puzzle when this one ended and the rush goes on. */
+  next?: PuzzleView | null;
+}
+
+export interface RushState {
+  id: string;
+  minutes: 3 | 5;
+  endsAt: number;
+  serverNow: number;
+  score: number;
+  /** Three misses end the rush. */
+  strikes: number;
+  finished: boolean;
+  best: number | null;
+  xp: XpGain | null;
+}
+
+export interface MotifTraining {
+  code: MotifCode;
+  /** First-try success on puzzles never seen before with this motif (VYU-6: proof of learning). */
+  recent: Rate;
+  previous: Rate;
+}
+
+export interface TrainingState {
+  day: string;
+  daily: {
+    /** First repetition, then a new motif (VYU-6). */
+    drills: string[];
+    puzzles: string[];
+    motif: MotifCode | null;
+    /** Finished items: drill ids and puzzle ids. */
+    done: string[];
+    complete: boolean;
+    dailyPuzzle: string | null;
+    dailyPuzzleDone: boolean;
+  };
+  dueDrills: DrillCard[];
+  drillCounts: { due: number; learning: number; mastered: number };
+  puzzleRating: PuzzleRating | null;
+  progress: Progress;
+  motifs: MotifTraining[];
+  rush: { best3: number | null; best5: number | null };
+}
+

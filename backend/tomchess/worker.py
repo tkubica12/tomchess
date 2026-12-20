@@ -21,6 +21,8 @@ from .engines.core import EngineManager
 from .games.service import game_item_id
 from .learning.stats import game_stat
 from .storage import Conflict, NotFound
+from .training import drills
+from .training.progress import ProgressStore
 
 log = logging.getLogger("tomchess.worker")
 
@@ -106,6 +108,11 @@ class AnalysisWorker:
         }
         await self.repo.upsert(analysis)
         await self.repo.upsert(game_stat(game, analysis))
+        try:
+            await drills.create_for_game(self.repo, game, analysis, completed)
+            await drills.mark_games(ProgressStore(self.repo, self.now), user_id, [game_id])
+        except Exception:  # noqa: BLE001 - drills are backfilled later; never fail the analysis
+            log.exception("drill cards failed")
         await self._set_game_analysis(user_id, game_id, {
             "status": "done", "version": ANALYSIS_VERSION, "completedAt": completed})
         log.info("analysed game with %d plies in %.1f s", len(positions) - 1, (completed - started) / 1000)

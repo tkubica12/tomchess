@@ -1,17 +1,20 @@
 {
-  "version": "provisional-2026-12-20",
-  "note": "Provisional ladder until the engine calibration study reports measured strength. Labels deliberately carry no rating numbers. provisionalRating is a placeholder used only for the rough TomChess rating estimate.",
+  "version": "calibrated-2026-12-20",
+  "note": "Ladder from the engine calibration study (Maia-3 5M, temperature 1, topP 1, real game history, oppoElo 800). provisionalRating is the TomChess rating scale used only for the rough rating estimate: 600 + the Elo difference to Maia 800 in the bot tournament (1820 games); 500 and 700 were not in the tournament and are interpolated. It is not a chess.com rating. Retired ids stay loadable via replacedBy.",
   "default": "maia-800",
   "maiaModel": "maia3-5m",
   "levels": [
-    {"id": "maia-0", "engine": "maia", "label": "Úplný začátek", "description": "Hraje jako člověk, který se teprve učí tahy.", "selfElo": 0, "oppoElo": 800, "temperature": 1.0, "topP": 1.0, "provisionalRating": 250, "enabled": true},
-    {"id": "maia-200", "engine": "maia", "label": "Nováček", "description": "Často přehlédne útok na figuru.", "selfElo": 200, "oppoElo": 800, "temperature": 1.0, "topP": 1.0, "provisionalRating": 350, "enabled": true},
-    {"id": "maia-400", "engine": "maia", "label": "Na rozehrání", "description": "Začátečník, který už zná základní pravidla.", "selfElo": 400, "oppoElo": 800, "temperature": 1.0, "topP": 1.0, "provisionalRating": 450, "enabled": true},
-    {"id": "maia-600", "engine": "maia", "label": "Mírně pokročilý", "description": "Rozvíjí figury a trestá hrubé chyby.", "selfElo": 600, "oppoElo": 800, "temperature": 1.0, "topP": 1.0, "provisionalRating": 600, "enabled": true},
-    {"id": "maia-800", "engine": "maia", "label": "Vyrovnaná hra", "description": "Výchozí soupeř pro většinu partií.", "selfElo": 800, "oppoElo": 800, "temperature": 1.0, "topP": 1.0, "provisionalRating": 750, "enabled": true},
-    {"id": "maia-1000", "engine": "maia", "label": "Výzva", "description": "Vidí jednoduché taktiky a hraje soustředěně.", "selfElo": 1000, "oppoElo": 800, "temperature": 1.0, "topP": 1.0, "provisionalRating": 900, "enabled": true},
-    {"id": "maia-1200", "engine": "maia", "label": "Silný soupeř", "description": "Trestá většinu nepřesností.", "selfElo": 1200, "oppoElo": 800, "temperature": 1.0, "topP": 1.0, "provisionalRating": 1050, "enabled": true},
-    {"id": "maia-1500", "engine": "maia", "label": "Klubový hráč", "description": "Na zkoušku, až budeš chtít víc.", "selfElo": 1500, "oppoElo": 800, "temperature": 1.0, "topP": 1.0, "provisionalRating": 1300, "enabled": true},
-    {"id": "stockfish-sparring", "engine": "stockfish", "label": "Stockfish sparing", "description": "Oslabený klasický engine. Zatím vypnuto do výsledků kalibrace.", "skillLevel": 0, "nodes": 500, "provisionalRating": 1300, "enabled": false}
+    {"engine": "maia", "id": "maia-400", "label": "Úplný začátek", "description": "Často nechá figuru bez krytí a přehlédne mat.", "selfElo": 400, "provisionalRating": 277, "oppoElo": 800, "temperature": 1.0, "topP": 1.0, "enabled": true},
+    {"engine": "maia", "id": "maia-500", "label": "Nováček", "description": "Hraje lidsky, ale ještě hodně chybuje.", "selfElo": 500, "provisionalRating": 361, "oppoElo": 800, "temperature": 1.0, "topP": 1.0, "enabled": true},
+    {"engine": "maia", "id": "maia-600", "label": "Na rozehrání", "description": "Začátečník, který už rozvíjí figury.", "selfElo": 600, "provisionalRating": 445, "oppoElo": 800, "temperature": 1.0, "topP": 1.0, "enabled": true},
+    {"engine": "maia", "id": "maia-700", "label": "Mírně pokročilý", "description": "Trestá hrubé chyby, sám ale občas něco daruje.", "selfElo": 700, "provisionalRating": 522, "oppoElo": 800, "temperature": 1.0, "topP": 1.0, "enabled": true},
+    {"engine": "maia", "id": "maia-800", "label": "Vyrovnaná hra", "description": "Výchozí soupeř pro většinu partií.", "selfElo": 800, "provisionalRating": 600, "oppoElo": 800, "temperature": 1.0, "topP": 1.0, "enabled": true},
+    {"engine": "maia", "id": "maia-1000", "label": "Výzva", "description": "Vidí jednoduché taktiky a hraje soustředěně.", "selfElo": 1000, "provisionalRating": 664, "oppoElo": 800, "temperature": 1.0, "topP": 1.0, "enabled": true},
+    {"engine": "maia", "id": "maia-1500", "label": "Silný soupeř", "description": "Trestá většinu nepřesností.", "selfElo": 1500, "provisionalRating": 752, "oppoElo": 800, "temperature": 1.0, "topP": 1.0, "enabled": true},
+    {"engine": "maia", "id": "maia-1800", "label": "Klubový hráč", "description": "Na zkoušku, až budeš chtít víc.", "selfElo": 1800, "provisionalRating": 832, "oppoElo": 800, "temperature": 1.0, "topP": 1.0, "enabled": true},
+    {"id": "stockfish-sparring", "engine": "stockfish", "label": "Stockfish sparing", "description": "Oslabený klasický engine. Hraje nelidsky, zhruba jako silný soupeř.", "skillLevel": 0, "nodes": 2000, "provisionalRating": 772, "enabled": false},
+    {"id": "maia-0", "engine": "maia", "label": "Úplný začátek", "replacedBy": "maia-400", "enabled": false},
+    {"id": "maia-200", "engine": "maia", "label": "Nováček", "replacedBy": "maia-400", "enabled": false},
+    {"id": "maia-1200", "engine": "maia", "label": "Silný soupeř", "replacedBy": "maia-1000", "enabled": false}
   ]
 }

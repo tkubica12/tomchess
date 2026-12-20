@@ -43,6 +43,8 @@ from .learning.imports import ChessCom, Importer
 from .platform import Platform
 from .review import register_review
 from .storage import Conflict
+from .training.api import register_training
+from .training.progress import ProgressStore
 from .worker import AnalysisWorker
 
 log = logging.getLogger("tomchess")
@@ -78,7 +80,7 @@ class NewGameIn(BaseModel):
 
 
 class HeartbeatIn(BaseModel):
-    kind: str = Field(pattern="^(game|analysis|lesson)$")
+    kind: str = Field(pattern="^(game|analysis|lesson|training)$")
     id: str = Field(min_length=1, max_length=64)
 
 
@@ -131,11 +133,27 @@ def create_app(
             await ratings.record_game(repo, user_id, doc)
         except Exception:  # noqa: BLE001 - the rating can be recomputed; never fail the game
             log.exception("rating update failed")
+        try:
+            await award_game(user_id, doc)
+        except Exception:  # noqa: BLE001 - XP must never fail the game
+            log.exception("game XP failed")
+
+    async def award_game(user_id: str, doc: dict) -> None:
+        result = ratings.outcome(doc)
+        if result is None or doc.get("mode") not in ("rated", "training"):
+            return
+        won = result == "win"
+        amount = (10 if doc["mode"] == "rated" else 5) + (5 if won else 0)
+        counters = {"games": 1}
+        if won and (doc.get("result") or {}).get("reason") == "checkmate":
+            counters["mates"] = 1
+        await progress_store.award(user_id, f"game:{doc['gameId']}", "game", amount=amount, counters=counters)
 
     service_kwargs = {"now": now} if now else {}
     if sleep:
         service_kwargs["sleep"] = sleep
     games = GameService(repo, engines, settings, on_finished=game_finished, **service_kwargs)
+    progress_store = ProgressStore(repo, games.now)
     if llm is None and settings.llm_enabled:
         llm = LLM(settings, credential=platform.credential())
     coach = Coach(repo, llm, engines, settings, **({"now": now} if now else {}))
@@ -416,10 +434,13 @@ def create_app(
         if body.kind == "analysis":
             found = await repo.get(user.user_id, f"game:{body.id}")
             return {"continue": found is not None and found[0].get("status") != "active"}
+        if body.kind == "training":
+            return {"continue": True}
         found = await repo.get(user.user_id, f"{body.kind}:{body.id}")
         return {"continue": found is not None}
 
-    register_review(app, repo, engines, games, coach, enqueue_analysis)
+    register_review(app, repo, engines, games, coach, enqueue_analysis, progress_store)
+    register_training(app, repo, engines, progress_store, games.now)
     register_learning(app, repo, games, coach, importer, enqueue_analysis, load_profile)
 
     @app.get("/")
