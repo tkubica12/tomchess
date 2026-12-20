@@ -255,6 +255,10 @@ def test_puzzle_rush_counts_solutions_ends_on_three_misses_or_time(player):
     assert player.client.get(f"/api/rush/{rush['id']}").json()["finished"]
     seen = player.client.get("/api/training").json()
     assert seen["rush"] == {"best3": 1, "best5": None} and seen["puzzleRating"] is None
+    # A rush reveals its puzzles: replaying one later is not a rated first attempt.
+    replay = solve(player, view)["outcome"]
+    assert not replay["firstAttempt"] and replay["ratingChange"] is None and replay["xp"] is None
+    assert player.client.get("/api/training").json()["puzzleRating"] is None
 
     timed = player.post("/api/rush", {"minutes": 5}).json()
     player.clock.advance(5 * 60_000 + 3_000)

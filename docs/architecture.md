@@ -291,7 +291,7 @@ Partie se ukládá jako `game:cc-{uuid}` s `mode: imported`, odkazem na zdroj a 
 
 **Denní trénink (VYU-6, GAM-2, GAM-4).** Při prvním otevření dne (podle času Europe/Prague) vznikne plán: nejdřív až 5 karet na řadě, potom 5 neviděných úloh na nejčastější chybový motiv z profilu, a navíc denní úloha. Položka je hotová po pokusu bez ohledu na výsledek. Dokončení plánu přidá XP a prodlouží sérii; vynechaný den vynuluje jen aktuální sérii, ne nejlepší sérii ani další pokrok. Důkazem zlepšení motivu je úspěšnost prvního pokusu u neviděných úloh: posledních 20 proti 20 předchozím, od 5 pokusů.
 
-**Závod (GAM-4).** `rush:{id}` (TTL 2 dny) na 3 nebo 5 minut. Konec určují serverové `endsAt` (+2 s tolerance) a tři chyby; úlohy začínají kolem 500 a s každým vyřešením přitvrdí o 50. Závod nemění rating úloh ani seznam viděných úloh. Body: 2 XP za vyřešenou úlohu, nejvýš 30.
+**Závod (GAM-4).** `rush:{id}` (TTL 2 dny) na 3 nebo 5 minut. Konec určují serverové `endsAt` (+2 s tolerance) a tři chyby; úlohy začínají kolem 500 a s každým vyřešením přitvrdí o 50. Závod nemění rating úloh, ale jeho úlohy si označí jako viděné, takže pozdější pokus o ně už rating ani body za první pokus nepřinese. Body: 2 XP za vyřešenou úlohu, nejvýš 30.
 
 **XP, úrovně a odznaky (GAM-1, GAM-3, GAM-6).** Každé ocenění má identifikátor události (`game:{id}`, `review:{id}`, `fix:{id}:{ply}`, `drill:{id}:{termín}`, `puzzle:{id}`, `daily:{den}`, `dailyPuzzle:{den}`, `rush:{id}`) a započítá se jen jednou. Úroveň L vyžaduje 50 · L · (L − 1) XP.
 

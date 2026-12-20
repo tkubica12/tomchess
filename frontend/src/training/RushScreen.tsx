@@ -17,6 +17,7 @@ type Phase = { kind: "choose" } | { kind: "starting"; minutes: 3 | 5 } | { kind:
 const SETUP_MS = 250;
 const REPLY_MS = 200;
 const BETWEEN_MS = 450;
+const END_POLL_MS = 1000;
 const ENDED = new Set(["rush_finished", "rush_expired"]);
 
 export function RushScreen({ autostart }: { autostart?: 3 | 5 }) {
@@ -28,7 +29,6 @@ export function RushScreen({ autostart }: { autostart?: 3 | 5 }) {
   const [best, setBest] = useState<{ best3: number | null; best5: number | null } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [flash, setFlash] = useState<"solved" | "failed" | null>(null);
-  const confirming = useRef(0);
   const autostarted = useRef(false);
   const announced = useRef<string | null>(null);
 
@@ -107,22 +107,36 @@ export function RushScreen({ autostart }: { autostart?: 3 | 5 }) {
   const now = useWallClock(running, 100);
   const remaining = clock ? rushRemaining(clock, now) : 0;
 
-  // Local zero is only a guess: the server decides when the rush is over.
+  // Local zero is only a guess: the server decides when the rush is over (after its grace period),
+  // so keep asking until it reports the end or a resynced clock shows time left.
+  const rushId = rush?.id;
+  const atZero = remaining <= 0;
   useEffect(() => {
-    if (!running || !rush || remaining > 0) return;
-    if (Date.now() - confirming.current < 1000) return;
-    confirming.current = Date.now();
-    api.rush(rush.id).then(
-      (state) => {
-        if (state.finished) accept(state);
-        else {
-          setRush(state);
+    if (!running || !rushId || !atZero) return;
+    let cancelled = false;
+    let timer = 0;
+    const poll = () => {
+      api.rush(rushId).then(
+        (state) => {
+          if (cancelled) return;
+          if (state.finished) {
+            accept(state);
+            return;
+          }
           setClock(rushClock(state, Date.now()));
-        }
-      },
-      () => undefined,
-    );
-  }, [running, rush, remaining, accept]);
+          timer = window.setTimeout(poll, END_POLL_MS);
+        },
+        () => {
+          if (!cancelled) timer = window.setTimeout(poll, END_POLL_MS * 2);
+        },
+      );
+    };
+    poll();
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [running, rushId, atZero, accept]);
 
   const start = async (minutes: 3 | 5) => {
     setPhase({ kind: "starting", minutes });

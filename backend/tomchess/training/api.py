@@ -282,6 +282,17 @@ def register_training(app: FastAPI, repo, engines, store: ProgressStore, now, ba
         rush["used"].append(picked.id)
         return picked
 
+    async def mark_rush_seen(user_id: str, puzzle_id: str) -> None:
+        """A rush attempt reveals the puzzle, so it can no longer be a rated first attempt (GAM-6)."""
+
+        def fn(doc: dict):
+            if puzzle_id in doc["seen"]:
+                return False, None
+            store.mark_seen(doc, puzzle_id)
+            return True, None
+
+        await store.update(user_id, fn)
+
     async def award_rush(user_id: str, rush: dict) -> dict:
         """Best score and XP for a finished rush; safe to repeat."""
         key = str(rush["minutes"])
@@ -360,6 +371,7 @@ def register_training(app: FastAPI, repo, engines, store: ProgressStore, now, ba
                 await repo.replace(rush, etag)
             except (Conflict, NotFound):
                 continue
+            await mark_rush_seen(user_id, p.id)
             if rush["finished"]:
                 rush = await award_rush(user_id, rush)
             raw = rush["id"].removeprefix("rush:")
