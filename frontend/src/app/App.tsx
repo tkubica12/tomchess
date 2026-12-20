@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRegisterSW } from "virtual:pwa-register/react";
-import { ApiError, api, isTransient, onUnauthorized, setCsrfToken } from "../api/client";
+import { ApiError, NetworkError, api, isTransient, onUnauthorized, setCsrfToken } from "../api/client";
 import type { AppConfig, Me, Settings } from "../api/types";
 import { GameScreen } from "../game/GameScreen";
 import { ReviewScreen } from "../review/ReviewScreen";
@@ -201,10 +201,16 @@ export function App() {
   const logout = useCallback(async () => {
     try {
       await api.logout();
-    } finally {
-      setBoot({ phase: "login" });
+    } catch (error) {
+      // 401: the server no longer knows this session, so the player is signed out already.
+      // Anything else leaves the cookie alive; pretending otherwise would sign them back in on reload.
+      if (!(error instanceof ApiError && error.status === 401)) {
+        showToast(t(error instanceof NetworkError ? "error.network" : "error.generic"));
+        return;
+      }
     }
-  }, []);
+    setBoot({ phase: "login" });
+  }, [showToast]);
 
   const { needRefresh: [needRefresh], updateServiceWorker } = useRegisterSW();
 

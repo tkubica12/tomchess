@@ -369,6 +369,11 @@
   height: 1.6rem;
 }
 
+.moves__cell--skip {
+  color: var(--card-ink-2);
+  cursor: default;
+}
+
 .moves__empty {
   padding: var(--space-2) var(--space-4);
   color: var(--card-ink-2);
@@ -1270,10 +1275,11 @@
     display: flex;
     gap: 0;
     background-image: none;
-    padding: 0 var(--space-2);
+    padding: 0 0 0 var(--space-2);
     overflow-x: auto;
     overflow-y: hidden;
     scrollbar-width: none;
+    scroll-padding-inline-end: 16px;
     min-height: 2.75rem;
     align-items: center;
   }
@@ -1285,11 +1291,11 @@
     gap: 2px;
   }
 
-  /* Slack after the last move: the mate is never clipped by the edge. */
+  /* 16px of slack after the last move: the mate is never clipped by the edge. */
   .score .moves::after {
     content: "";
     flex: none;
-    width: var(--space-2);
+    width: 16px;
   }
 
   .score .moves__no {
@@ -1370,10 +1376,12 @@
 
   .setup__grid {
     grid-template-columns: 1fr;
+    row-gap: var(--space-4);
   }
 
   .setup__body {
     padding: var(--space-4);
+    gap: var(--space-4);
   }
 
   .setup__submit .btn {

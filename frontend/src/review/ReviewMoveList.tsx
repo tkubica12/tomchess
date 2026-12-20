@@ -44,7 +44,15 @@ export function ReviewMoveList({ sans, classes, startPly, firstMoveNumber, curre
 
   if (sans.length === 0) return <p className="moves__empty">{t("review.noMoves")}</p>;
 
-  const cell = (index: number | undefined) => {
+  const cell = (index: number | undefined, skipped = false) => {
+    // "1. … c5": a game set up with Black to move has no White half-move in its first line.
+    if (index === undefined && skipped) {
+      return (
+        <span className="rmoves__cell rmoves__cell--skip" aria-hidden="true">
+          …
+        </span>
+      );
+    }
     if (index === undefined) return <span className="rmoves__cell rmoves__cell--blank" />;
     const cls = classes[index];
     return (
@@ -63,10 +71,10 @@ export function ReviewMoveList({ sans, classes, startPly, firstMoveNumber, curre
 
   return (
     <ol className="rmoves ruled" ref={scroller} aria-label={t("game.moves")}>
-      {rows.map((row) => (
+      {rows.map((row, i) => (
         <li key={row.number} className="rmoves__row">
           <span className="rmoves__no">{row.number}.</span>
-          {cell(row.white)}
+          {cell(row.white, i === 0 && startPly % 2 === 1)}
           {cell(row.black)}
         </li>
       ))}

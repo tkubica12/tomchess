@@ -285,7 +285,7 @@ export const en: Record<MessageKey, string> = {
   "review.sideToMove.white": "White to move.",
   "review.sideToMove.black": "Black to move.",
   "review.coachRetry": "Load the summary again",
-  "review.replayMove": "Play the move again",
+  "review.replayMove": "Try again",
   "eval.equal": "Equal position",
   "eval.slight.white": "White is slightly better",
   "eval.slight.black": "Black is slightly better",
