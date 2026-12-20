@@ -80,6 +80,7 @@ export function CoachProse({ text, onShow, activeId }: { text: CoachText; onShow
 /** A compact numbered line: "12. ♘f3 e5 13. ♗c4"; `current` marks how many of its moves are on the board. */
 export function VariantLine({ variant, max = 6, current }: { variant: Variant; max?: number; current?: number }) {
   const items = numberedLine(variant.fen, variant.moves.slice(0, max), variant.san.slice(0, max));
+  const cut = variant.san.length > max;
   return (
     <span className="vline">
       {variant.label && (
@@ -92,9 +93,10 @@ export function VariantLine({ variant, max = 6, current }: { variant: Variant; m
           <span key={i} className={current !== undefined && i === current - 1 ? "vline__move is-current" : "vline__move"}>
             {item.prefix && <span className="vline__no">{item.prefix}</span>}
             <span className="san">{figurine(item.san)}</span>
+            {/* Glued to the last move, so the ellipsis never wraps onto a line of its own. */}
+            {cut && i === items.length - 1 && <span className="vline__more">{"\u00a0…"}</span>}
           </span>
         ))}
-        {variant.san.length > max && <span className="vline__more">…</span>}
       </span>
     </span>
   );

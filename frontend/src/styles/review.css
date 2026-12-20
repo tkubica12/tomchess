@@ -935,8 +935,14 @@ button.san--best:hover {
   margin-right: var(--space-2);
 }
 
+/* The number columns keep 12px between them, so "You" and "Opponent" never touch. */
+.rv-counts thead th + th,
 .rv-counts td {
-  width: 4rem;
+  width: 4.5rem;
+  padding-inline-start: 0.75rem;
+}
+
+.rv-counts td {
   text-align: right;
   font-weight: 800;
 }
@@ -1003,10 +1009,11 @@ button.san--best:hover {
   gap: var(--space-2);
 }
 
+/* The action sits beside the moment and moves under it when the row is too narrow for both. */
 .rv-moment {
   --kind: var(--cls-inaccuracy);
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  display: flex;
+  flex-wrap: wrap;
   align-items: stretch;
   gap: var(--space-2);
 }
@@ -1021,6 +1028,7 @@ button.san--best:hover {
 
 .rv-moment__open {
   display: flex;
+  flex: 1 1 13rem;
   align-items: center;
   gap: var(--space-3);
   min-width: 0;
@@ -1068,7 +1076,9 @@ button.san--best:hover {
 }
 
 .rv-moment__try {
+  flex: none;
   gap: var(--space-1);
+  margin-inline-start: auto;
   padding-inline: var(--space-3);
   min-height: 3.25rem;
   white-space: nowrap;
@@ -1666,6 +1676,11 @@ button.san--best:hover {
 
 .rmoves__cell--blank {
   height: 1.6rem;
+}
+
+.rmoves__cell--skip {
+  color: var(--card-ink-2);
+  cursor: default;
 }
 
 /* --------------------------------------------------------------- skeleton */

@@ -64,7 +64,7 @@ export function SetupScreen({ mode }: { mode?: "rated" | "training" }) {
         <div className="setup__grid">
           <fieldset className="field">
             <legend className="field__label">{t("setup.mode")}</legend>
-            <div className="choice">
+            <div className="choice choice--mode">
               {(["rated", "training"] as const).map((m) => (
                 <label key={m} className="choice__item">
                   <input type="radio" name="mode" value={m} checked={choice.mode === m} onChange={() => setChoice({ ...choice, mode: m })} />

@@ -487,6 +487,17 @@ button:disabled {
   border: 0;
 }
 
+/* Rated and training side by side, equally wide whatever their texts. */
+.choice--mode {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.choice--mode .choice__face {
+  height: 100%;
+  align-content: start;
+}
+
 .choice__item {
   position: relative;
 }
@@ -674,14 +685,25 @@ button:disabled {
   }
 }
 
-/* The narrowest phones (360 px): brand, four tabs and the cog fit without a sideways scroll. */
+/* The narrowest phones (360 px): brand, four tabs and the cog fit without a sideways scroll, in either language.
+   Neighbouring tabs overlap their slanted shoulders like a card index; the clipped corners take no taps, so
+   every tab keeps its whole target. */
 @media (max-width: 380px) {
   .rail {
     padding-inline: var(--space-2);
-    gap: 2px;
+    gap: 0;
   }
 
   .rail__brand {
     margin-right: 0;
+  }
+
+  .rail__tabs li + li {
+    margin-left: -6px;
+  }
+
+  .rail .tab[aria-current="page"] {
+    position: relative;
+    z-index: 1;
   }
 }
