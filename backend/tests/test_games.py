@@ -1,0 +1,258 @@
+import uuid
+
+from .conftest import Harness
+
+
+def test_first_move_after_12_seconds_leaves_9_53(player):
+    game = player.new_game()
+    assert game["clock"]["whiteMs"] == 600_000
+    player.clock.advance(12_000)
+    state = player.move(game, "e2e4").json()
+    assert state["moves"][0]["clockMs"] == 593_000
+    assert state["clock"]["whiteMs"] == 593_000
+    assert state["clock"]["running"] == "black"
+
+
+def test_duplicate_request_does_not_add_time_twice(player):
+    game = player.new_game()
+    player.clock.advance(12_000)
+    rid = uuid.uuid4().hex
+    first = player.move(game, "e2e4", request_id=rid)
+    assert first.status_code == 200
+    player.wait_bot(first.json())
+    again = player.move(game, "e2e4", request_id=rid)
+    assert again.status_code == 200
+    state = again.json()
+    assert [m["by"] for m in state["moves"]] == ["human", "bot"]
+    assert state["moves"][0]["clockMs"] == 593_000
+
+
+def test_stale_revision_and_illegal_move_change_nothing(player):
+    game = player.new_game()
+    player.clock.advance(5_000)
+    illegal = player.move(game, "e2e5")
+    assert illegal.status_code == 422
+    assert illegal.json()["error"] == "illegal_move"
+    stale = player.post(f"/api/games/{game['id']}/moves",
+                        {"requestId": uuid.uuid4().hex, "expectedRevision": game["revision"] - 1, "uci": "e2e4"})
+    assert stale.status_code == 409
+    assert stale.json()["error"] == "stale_revision"
+    current = player.client.get(f"/api/games/{game['id']}").json()
+    assert current["moves"] == []
+    assert current["revision"] == game["revision"]
+    player.clock.advance(7_000)
+    ok = player.move(game, "e2e4").json()
+    assert ok["moves"][0]["clockMs"] == 593_000
+
+
+def test_concurrent_moves_for_same_revision_only_one_wins(player):
+    game = player.new_game()
+    first = player.move(game, "e2e4")
+    second = player.move(game, "d2d4")
+    assert first.status_code == 200
+    assert second.status_code == 409
+    state = player.client.get(f"/api/games/{game['id']}").json()
+    assert state["moves"][0]["uci"] == "e2e4"
+
+
+def test_bot_replies_and_clock_counts_bot_time(player):
+    game = player.new_game()
+    state = player.move(game, "e2e4").json()
+    state = player.wait_bot(state)
+    assert len(state["moves"]) == 2
+    assert state["moves"][1]["by"] == "bot"
+    assert state["turn"] == "white"
+    assert state["clock"]["running"] == "white"
+
+
+def test_human_flag_falls_lazily_while_server_idle(player):
+    game = player.new_game()
+    state = player.wait_bot(player.move(game, "e2e4").json())
+    player.clock.advance(606_000)
+    after = player.client.get(f"/api/games/{game['id']}").json()
+    assert after["status"] == "finished"
+    assert after["result"]["reason"] == "timeout"
+    assert after["result"]["winner"] == "black"
+    late = player.move(state, "d2d4")
+    assert late.status_code == 409
+    assert late.json()["error"] == "game_over"
+    assert player.queue.sent and player.queue.sent[0]["gameId"] == game["id"]
+
+
+def test_timeout_is_draw_when_opponent_cannot_mate(player):
+    game = player.new_game(initialFen="4k3/8/8/8/8/8/8/R3K3 w - - 0 1")
+    player.clock.advance(700_000)
+    after = player.client.get(f"/api/games/{game['id']}").json()
+    assert after["result"]["reason"] == "timeout_insufficient"
+    assert after["result"]["winner"] is None
+
+
+def test_bot_is_not_charged_for_server_downtime(player):
+    game = player.new_game()
+    player.fake.fail_count = 2
+    state = player.move(game, "e2e4").json()
+    errored = player.wait_bot(state)
+    assert errored["bot"]["status"] == "error"
+    assert errored["canAbort"] is True
+    assert errored["status"] == "active"
+    player.clock.advance(15 * 60_000)
+    recovered = errored
+    for _ in range(3):
+        recovered = player.wait_bot(recovered)
+        if len(recovered["moves"]) == 2:
+            break
+    assert recovered["status"] == "active"
+    assert len(recovered["moves"]) == 2
+    assert recovered["bot"]["status"] == "idle"
+    assert recovered["moves"][1]["spentMs"] <= 1_000
+
+
+def test_pending_bot_move_is_recovered_by_a_new_replica():
+    h = Harness()
+    try:
+        h.login()
+        game = h.new_game()
+        h.fake.fail_count = 10
+        state = h.wait_bot(h.move(game, "e2e4").json())
+        assert len(state["moves"]) == 1
+        cookie = h.client.cookies.get("tc_session")
+        repo = h.repo
+    finally:
+        h.close()
+    h2 = Harness(repo=repo)
+    try:
+        h2.client.cookies.set("tc_session", cookie)
+        recovered = h2.wait_bot(state)
+        assert len(recovered["moves"]) == 2
+    finally:
+        h2.close()
+
+
+def test_scholars_mate_ends_with_checkmate(player):
+    game = player.new_game()
+    player.fake.scripted = ["e7e5", "b8c6", "g8f6"]
+    state = game
+    for uci in ["e2e4", "f1c4", "d1h5"]:
+        state = player.wait_bot(player.move(state, uci).json())
+    final = player.move(state, "h5f7").json()
+    assert final["status"] == "finished"
+    assert final["result"] == {**final["result"], "winner": "white", "reason": "checkmate", "score": "1-0"}
+
+
+def test_castling_and_en_passant(player):
+    game = player.new_game(initialFen="4k3/8/8/3p4/8/8/4P3/4K2R w K - 0 1", timeControl="untimed")
+    player.fake.scripted = ["e8d8"]
+    state = player.wait_bot(player.move(game, "e1g1").json())
+    assert state["moves"][0]["san"] == "O-O"
+    player.repo  # noqa: B018
+    game2_fen = "4k3/8/8/8/3p4/8/4P3/4K3 w - - 0 1"
+    player.post(f"/api/games/{state['id']}/resign", {})
+    game2 = player.new_game(initialFen=game2_fen, timeControl="untimed")
+    player.fake.scripted = ["d4e3"]
+    after = player.wait_bot(player.move(game2, "e2e4").json())
+    assert after["moves"][1]["san"] == "dxe3"
+
+
+def test_all_four_promotions(player):
+    for piece, san in [("q", "a8=Q"), ("r", "a8=R"), ("b", "a8=B"), ("n", "a8=N")]:
+        game = player.new_game(initialFen="7k/P7/8/8/8/8/8/K7 w - - 0 1", timeControl="untimed")
+        missing = player.move(game, "a7a8")
+        assert missing.status_code == 422
+        state = player.move(game, "a7a8" + piece).json()
+        assert state["moves"][0]["san"].startswith(san)
+        player.post(f"/api/games/{game['id']}/resign", {})
+
+
+def test_stalemate_insufficient_material_and_seventy_five_moves(player):
+    stalemate = player.new_game(initialFen="k7/8/8/1Q6/8/8/8/7K w - - 0 1", timeControl="untimed")
+    res = player.move(stalemate, "b5b6").json()
+    assert res["result"]["reason"] == "stalemate"
+
+    bare = player.new_game(initialFen="4k3/8/8/8/8/8/3r4/4K3 w - - 0 1", timeControl="untimed")
+    res = player.move(bare, "e1d2").json()
+    assert res["result"]["reason"] == "insufficient_material"
+
+    seventy_five = player.new_game(initialFen="4k3/8/8/8/8/8/8/R3K3 w - - 149 120", timeControl="untimed")
+    res = player.move(seventy_five, "a1a2").json()
+    assert res["result"]["reason"] == "seventyfive_moves"
+
+
+def test_threefold_repetition_can_be_claimed(player):
+    game = player.new_game(initialFen="4k3/8/8/8/8/8/8/R3K3 w - - 0 1", timeControl="untimed")
+    player.fake.scripted = ["e8d8", "d8e8", "e8d8", "d8e8"]
+    state = game
+    for uci in ["a1a2", "a2a1", "a1a2", "a2a1"]:
+        state = player.wait_bot(player.move(state, uci).json())
+    assert state["drawClaim"] == "threefold_repetition"
+    claimed = player.post(f"/api/games/{game['id']}/draw").json()
+    assert claimed["result"]["reason"] == "threefold_repetition"
+    assert claimed["result"]["winner"] is None
+
+
+def test_fifty_move_claim(player):
+    game = player.new_game(initialFen="4k3/8/8/8/8/8/8/R3K3 w - - 99 80", timeControl="untimed")
+    player.fake.scripted = ["e8d8"]
+    state = player.wait_bot(player.move(game, "a1a2").json())
+    assert state["drawClaim"] == "fifty_moves"
+
+
+def test_resign_and_abort(player):
+    game = player.new_game()
+    aborted = player.post(f"/api/games/{game['id']}/abort").json()
+    assert aborted["status"] == "aborted"
+    assert not player.queue.sent
+    game = player.new_game()
+    state = player.wait_bot(player.move(game, "e2e4").json())
+    assert player.post(f"/api/games/{game['id']}/abort").status_code == 409
+    resigned = player.post(f"/api/games/{game['id']}/resign", {"requestId": uuid.uuid4().hex}).json()
+    assert resigned["result"]["reason"] == "resign"
+    assert resigned["result"]["winner"] == "black"
+    assert state["revision"] < resigned["revision"]
+
+
+def test_only_one_active_game(player):
+    game = player.new_game()
+    second = player.post("/api/games", {"mode": "rated", "color": "white", "levelId": "maia-800", "timeControl": "10+5"})
+    assert second.status_code == 409
+    assert second.json()["gameId"] == game["id"]
+    active = player.client.get("/api/games/active").json()["game"]
+    assert active["id"] == game["id"]
+
+
+def test_black_side_bot_moves_first(player):
+    game = player.new_game(color="black")
+    state = player.wait_bot(game)
+    assert len(state["moves"]) == 1
+    assert state["turn"] == "black"
+
+
+def test_training_takeback_pause_and_heartbeat(player):
+    game = player.new_game(mode="training")
+    assert game["timeControl"] is None
+    assert game["coachComments"] is True
+    state = player.wait_bot(player.move(game, "e2e4").json())
+    back = player.post(f"/api/games/{game['id']}/takeback", {"expectedRevision": state["revision"]}).json()
+    assert back["moves"] == []
+    assert player.post("/api/heartbeat", {"kind": "game", "id": game["id"]}).json()["continue"] is True
+    paused = player.post(f"/api/games/{game['id']}/pause").json()
+    assert paused["paused"] is True
+    assert player.post("/api/heartbeat", {"kind": "game", "id": game["id"]}).json()["continue"] is False
+    toggled = player.post(f"/api/games/{game['id']}/coach", {"enabled": False}).json()
+    assert toggled["coachComments"] is False
+
+
+def test_rated_game_has_no_takeback(player):
+    game = player.new_game()
+    state = player.wait_bot(player.move(game, "e2e4").json())
+    assert state["canTakeback"] is False
+    resp = player.post(f"/api/games/{game['id']}/takeback", {"expectedRevision": state["revision"]})
+    assert resp.status_code == 409
+
+
+def test_pgn_contains_clock_after_each_move(player):
+    game = player.new_game()
+    player.clock.advance(12_000)
+    state = player.wait_bot(player.move(game, "e2e4").json())
+    pgn = player.client.get(f"/api/games/{state['id']}/pgn").text
+    assert '[TimeControl "600+5"]' in pgn
+    assert "[%clk 0:09:53]" in pgn

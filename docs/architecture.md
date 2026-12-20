@@ -86,8 +86,8 @@ Navržené rozdělení odpovědností ve společném kódu API a úlohy rozboru:
 
 **Proč Maia.** Rodina Maia z University of Toronto se netrénuje na nejsilnější tah, ale na předpověď tahu, který by zahrál člověk určité úrovně. Maia-1 tvoří sítě Lc0 pro rating 1100–1900 na Lichess, Maia-2 je jednotný model pro všechny úrovně (MIT). Volíme [Maia-3](https://github.com/CSSLab/maia3) (AGPL-3.0): podle [karty modelu](https://huggingface.co/UofTCSSLab/Maia3-5M) dosahuje 57,1% shody s lidskými tahy a nabízí modely 5M, 23M a 79M s rozhraním UCI. Její hlava WDL předpovídá výsledek lidské partie, ne objektivní hodnocení, proto je podkladem pro praktickou šanci (ROZ-7). Modely obvykle hrají o něco silněji než rating, na kterém byly trénovány. Proto se síla stupňů musí změřit, ne odvodit z nastavení.
 
-- **Maia-3** poběží jako proces UCI. Začneme modelem 5M určeným pro CPU, model 23M nasadíme jen tehdy, pokud to dovolí naměřená odezva. Engine má volby `Elo`, `SelfElo`, `OppoElo`, `Temperature`, `TopP` a `MultiPV` a používá historii pozic, proto mu server předává celou posloupnost tahů. Váhy budou součástí obrazu, aby se při studeném startu nestahovaly.
-- **Stockfish:** oficiální binární soubor se zapnutým `UCI_ShowWDL` a `MultiPV` pro rozbor. Případné oslabení pro roli soupeře určí kalibrace.
+- **Maia-3** běží v procesu API jako model PyTorch (port architektury z [CSSLab/maia3](https://github.com/CSSLab/maia3); váhy 5M z Hugging Face v pevné revizi se načítají striktně a jsou součástí obrazu, aby se při studeném startu nestahovaly). Soupeř používá `SelfElo`, `OppoElo`, `Temperature` a `TopP` a dostává historii pozic. Model 23M nasadíme jen tehdy, pokud to dovolí naměřená odezva.
+- **Stockfish 19:** oficiální binární soubor (Linux x86-64 universal, ověřený kontrolním součtem) se zapnutým `UCI_ShowWDL` a `MultiPV` pro rozbor. Případné oslabení pro roli soupeře určí kalibrace.
 - **Oddělené výpočty:** API obsluhuje tahy soupeře, živé hodnocení odboček a dotazy k pozici. Automatický rozbor celé partie má vlastní procesy enginů v ACA Job. Nesdílí jejich stav ani časové limity s rozehranou partií. Každý výpočet má časový limit; po selhání lze proces obnovit.
 - **Zdroje:** návrh pro repliku API je 2 vCPU a 4 GiB. Velikost a souběh úloh rozboru se posuzují zvlášť podle měření.
 
@@ -116,6 +116,8 @@ API odvodí `userId` z relace, nikoli z těla požadavku. Zápisy partie použí
 ### 3.6 Jazykový model
 
 - Cílové nasazení v Azure AI Foundry je `gpt-6.2-sol` (model GPT-6.2 Sol, verze `2026-11-17`, typ nasazení `GlobalStandard`). API i worker načtou adresu a název nasazení z `AZURE_OPENAI_ENDPOINT` a `AZURE_OPENAI_DEPLOYMENT`. Adresa a identifikátory prostředku Foundry zůstanou mimo Git.
+- Volitelně `AZURE_OPENAI_FAST_DEPLOYMENT` (např. `gpt-6-luna`) pro krátké vypínatelné komentáře v tréninku a `AZURE_OPENAI_DEEP_DEPLOYMENT` (např. `gpt-6.3-astra`) jen pro vyžádané „Vysvětli víc“. Bez nich se použije hlavní nasazení. Pro všechny platí stejné ověřování šachových faktů a zákaz rad v ostré partii.
+- Volání jde přes rozhraní Responses (`/openai/v1`) s tokenem Entra ID ze spravované identity.
 - Spravovaná identita pro API a worker potřebuje na prostředku Foundry oprávnění pro [volání modelu bez klíčů](https://learn.microsoft.com/azure/foundry/foundry-models/how-to/configure-entra-id), například roli **Cognitive Services OpenAI User**.
 - Vstupem je JSON s ověřenými fakty, výstupem JSON podle schématu: odstavce s odkazy na `positionId` a `variantId` a typovaná tvrzení (šach, mat, materiál, hrozba) pro validaci.
 
@@ -267,6 +269,12 @@ Veřejný kontrakt určuje názvy proměnných a účel. Skutečné adresy prost
 | `COSMOS_ENDPOINT`, `COSMOS_DATABASE` | API a worker | Adresa Cosmos DB a název databáze |
 | `STORAGE_ACCOUNT_URL`, `ANALYSIS_QUEUE` | API a worker | Endpoint služby **Queue** (nikoli Blob) a název fronty (`ANALYSIS_QUEUE=analysis`) |
 | `AZURE_OPENAI_ENDPOINT`, `AZURE_OPENAI_DEPLOYMENT` | API a worker | Endpoint a název nasazení modelu ve Foundry |
+| `AZURE_OPENAI_FAST_DEPLOYMENT`, `AZURE_OPENAI_DEEP_DEPLOYMENT` | API a worker (volitelné) | Rychlé nasazení pro komentáře v tréninku a hlubší pro „Vysvětli víc“; prázdné = hlavní nasazení |
+| `PUBLIC_API_URL` | API | Veřejná adresa API pro návrat z Google za TLS terminací |
+| `CHESSCOM_LINKS` | Tajemství API (volitelné) | `email=uživatel;…` předvyplní propojení profilu chess.com při prvním přihlášení |
+| `ANALYSIS_DEPTH`, `ANALYSIS_MAX_TIME_S`, `ANALYSIS_THREADS`, `WORKER_MAX_RUNTIME_S` | Worker (volitelné) | Hloubka a časový strop rozboru na pozici, vlákna Stockfishe (0 = všechna jádra) a strop běhu úlohy |
+
+**Ověření nasazení:** stejný obraz obsahuje `python -m tomchess.selftest [engines] [cosmos] [queue] [llm]`. Kontrola načte Maia-3 a Stockfish a zahraje tah, zapíše a smaže zkušební položku v Cosmos DB, přečte vlastnosti fronty a od každého nastaveného nasazení modelu vyžaduje neprázdnou českou odpověď. Vypisuje jeden řádek JSON na kontrolu a při chybě skončí nenulovým kódem.
 
 ## 6. Škálování a nečinnost
 

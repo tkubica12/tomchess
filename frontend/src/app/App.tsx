@@ -1,0 +1,253 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useRegisterSW } from "virtual:pwa-register/react";
+import { ApiError, api, isTransient, onUnauthorized, setCsrfToken } from "../api/client";
+import type { AppConfig, Me, Settings } from "../api/types";
+import { GameScreen } from "../game/GameScreen";
+import { installActivityTracking } from "../lib/activity";
+import { linkProps, paths, useRoute, type Route } from "../lib/router";
+import { AboutScreen } from "../screens/AboutScreen";
+import { GamesScreen } from "../screens/GamesScreen";
+import { HomeScreen } from "../screens/HomeScreen";
+import { LoginScreen } from "../screens/LoginScreen";
+import { SettingsScreen } from "../screens/SettingsScreen";
+import { SetupScreen } from "../screens/SetupScreen";
+import { WakeCard } from "../screens/WakeCard";
+import { t } from "../i18n";
+import { AppContext, type AppContextValue } from "./context";
+import { IconCog, Logo } from "./icons";
+
+type Boot = { phase: "loading" } | { phase: "login"; forbidden?: boolean } | { phase: "ready"; me: Me } | { phase: "failed" };
+
+const WAKE_DELAY_MS = 1200;
+const sleep = (ms: number) => new Promise((resolve) => window.setTimeout(resolve, ms));
+
+function useTheme(theme: Settings["theme"] | undefined) {
+  useEffect(() => {
+    const media = window.matchMedia("(prefers-color-scheme: light)");
+    const apply = () => {
+      const resolved = theme === "light" || (theme === "system" && media.matches) ? "light" : "dark";
+      document.documentElement.dataset.theme = resolved;
+      document.querySelector('meta[name="theme-color"]')?.setAttribute("content", resolved === "light" ? "#d5dce3" : "#111418");
+    };
+    apply();
+    media.addEventListener("change", apply);
+    return () => media.removeEventListener("change", apply);
+  }, [theme]);
+}
+
+export function App() {
+  const route = useRoute();
+  const [boot, setBoot] = useState<Boot>({ phase: "loading" });
+  const [config, setConfig] = useState<AppConfig | null>(null);
+  const [settings, setSettings] = useState<Settings | null>(null);
+  const [wake, setWake] = useState<{ startedAt: number; failed: boolean } | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+  const [online, setOnline] = useState(navigator.onLine);
+  const engineReady = useRef(false);
+  const retryWake = useRef<() => void>(() => undefined);
+
+  useTheme(settings?.theme);
+
+  const load = useCallback(async () => {
+    setBoot({ phase: "loading" });
+    const slow = window.setTimeout(() => setWake({ startedAt: Date.now(), failed: false }), WAKE_DELAY_MS);
+    const deadline = Date.now() + 180_000;
+    let backoff = 1500;
+    try {
+      for (;;) {
+        try {
+          const me = await api.me();
+          setCsrfToken(me.user.csrfToken);
+          setSettings(me.settings);
+          setBoot({ phase: "ready", me });
+          api.config().then(setConfig, () => setConfig(null));
+          setWake(null);
+          return;
+        } catch (error) {
+          if (error instanceof ApiError && error.status === 401) {
+            setWake(null);
+            setBoot({ phase: "login" });
+            return;
+          }
+          if (error instanceof ApiError && error.status === 403) {
+            setWake(null);
+            setBoot({ phase: "login", forbidden: true });
+            return;
+          }
+          if (!isTransient(error) || Date.now() > deadline) {
+            setWake((current) => ({ startedAt: current?.startedAt ?? Date.now(), failed: true }));
+            retryWake.current = () => void load();
+            setBoot({ phase: "failed" });
+            return;
+          }
+          setWake((current) => current ?? { startedAt: Date.now(), failed: false });
+          await sleep(backoff);
+          backoff = Math.min(backoff * 1.5, 8000);
+        }
+      }
+    } finally {
+      window.clearTimeout(slow);
+    }
+  }, []);
+
+  useEffect(() => {
+    installActivityTracking();
+    void load();
+    const off = onUnauthorized(() => setBoot({ phase: "login" }));
+    const up = () => setOnline(true);
+    const down = () => setOnline(false);
+    window.addEventListener("online", up);
+    window.addEventListener("offline", down);
+    return () => {
+      off();
+      window.removeEventListener("online", up);
+      window.removeEventListener("offline", down);
+    };
+  }, [load]);
+
+  const ensureReady = useCallback(async (): Promise<boolean> => {
+    if (engineReady.current) return true;
+    const startedAt = Date.now();
+    const slow = window.setTimeout(() => setWake({ startedAt, failed: false }), 400);
+    try {
+      for (let attempt = 0; attempt < 12; attempt++) {
+        try {
+          const status = await api.ready(20);
+          if (status.ready) {
+            engineReady.current = true;
+            setWake(null);
+            return true;
+          }
+          if (status.state === "error") break;
+        } catch (error) {
+          if (!isTransient(error)) break;
+          await sleep(1500);
+        }
+        setWake({ startedAt, failed: false });
+      }
+      const ok = await new Promise<boolean>((resolve) => {
+        setWake({ startedAt, failed: true });
+        retryWake.current = () => {
+          setWake(null);
+          engineReady.current = false;
+          void ensureReady().then(resolve);
+        };
+      });
+      return ok;
+    } finally {
+      window.clearTimeout(slow);
+    }
+  }, []);
+
+  const showToast = useCallback((message: string) => {
+    setToast(message);
+    window.setTimeout(() => setToast((current) => (current === message ? null : current)), 4000);
+  }, []);
+
+  const updateSettings = useCallback(async (patch: Partial<Settings>) => {
+    const res = await api.saveSettings(patch);
+    setSettings(res.settings);
+  }, []);
+
+  const logout = useCallback(async () => {
+    try {
+      await api.logout();
+    } finally {
+      setBoot({ phase: "login" });
+    }
+  }, []);
+
+  const { needRefresh: [needRefresh], updateServiceWorker } = useRegisterSW();
+
+  const context = useMemo<AppContextValue | null>(() => {
+    if (boot.phase !== "ready" || !settings) return null;
+    return { me: boot.me, config, settings, updateSettings, ensureReady, toast: showToast, logout };
+  }, [boot, config, settings, updateSettings, ensureReady, showToast, logout]);
+
+  return (
+    <>
+      {boot.phase === "login" && <LoginScreen forbidden={boot.forbidden} />}
+      {context && (
+        <AppContext.Provider value={context}>
+          <div className="shell">
+            {route.name !== "game" && <Rail route={route} />}
+            <Screen route={route} />
+          </div>
+        </AppContext.Provider>
+      )}
+      {wake && <WakeCard startedAt={wake.startedAt} failed={wake.failed} onRetry={() => retryWake.current()} />}
+      {!online && (
+        <div className="toast notice" role="status">
+          {t("pwa.offline")}
+        </div>
+      )}
+      {toast && online && (
+        <div className="toast notice" role="status">
+          {toast}
+        </div>
+      )}
+      {needRefresh && (
+        <div className="toast notice" role="status">
+          <span>{t("pwa.update")}</span>
+          <button type="button" className="btn btn--quiet" onClick={() => void updateServiceWorker(true)}>
+            {t("pwa.reload")}
+          </button>
+        </div>
+      )}
+    </>
+  );
+}
+
+function Rail({ route }: { route: Route }) {
+  const current = (names: Route["name"][]) => (names.includes(route.name) ? "page" : undefined);
+  return (
+    <nav className="rail" aria-label={t("nav.main")}>
+      <a className="rail__brand" {...linkProps(paths.home())}>
+        <Logo />
+        <span>{t("app.name")}</span>
+      </a>
+      <ul className="rail__tabs">
+        <li>
+          <a className="tab tab--play" aria-current={current(["home", "setup"])} {...linkProps(paths.home())}>
+            {t("nav.play")}
+          </a>
+        </li>
+        <li>
+          <a className="tab tab--games" aria-current={current(["games"])} {...linkProps(paths.games())}>
+            {t("nav.games")}
+          </a>
+        </li>
+      </ul>
+      <span className="rail__spacer" />
+      <a className="tab tab--settings" aria-current={current(["settings", "about"])} aria-label={t("nav.settings")} {...linkProps(paths.settings())}>
+        <IconCog />
+      </a>
+    </nav>
+  );
+}
+
+function Screen({ route }: { route: Route }) {
+  switch (route.name) {
+    case "home":
+      return <HomeScreen />;
+    case "setup":
+      return <SetupScreen mode={route.mode} />;
+    case "games":
+      return <GamesScreen />;
+    case "game":
+      return <GameScreen key={route.id} gameId={route.id} />;
+    case "settings":
+      return <SettingsScreen />;
+    case "about":
+      return <AboutScreen />;
+    default:
+      return (
+        <main className="page">
+          <p className="empty">{t("error.not_found")}</p>
+          <a className="btn btn--quiet" {...linkProps(paths.home())}>
+            {t("nav.home")}
+          </a>
+        </main>
+      );
+  }
+}

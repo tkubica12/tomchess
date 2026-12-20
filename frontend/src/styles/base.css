@@ -1,0 +1,662 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  min-height: 100dvh;
+  background-color: var(--drawer-0);
+  /* Brushed steel: a fine vertical grain over a soft top-lit band. */
+  background-image: repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.03) 0 1px, transparent 1px 3px),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.035), transparent 35%, rgba(0, 0, 0, 0.14));
+  background-attachment: fixed;
+  color: var(--ink);
+  font-family: var(--font-ui);
+  font-size: var(--step-0);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--font-display);
+  font-weight: 760;
+  font-stretch: 88%;
+  line-height: 1.1;
+  letter-spacing: -0.01em;
+  margin: 0;
+  text-wrap: balance;
+}
+
+p {
+  margin: 0;
+  text-wrap: pretty;
+}
+
+a {
+  color: inherit;
+}
+
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: not-allowed;
+}
+
+:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ------------------------------------------------------------------ shell */
+
+.shell {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+.rail {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-2);
+  padding: calc(env(safe-area-inset-top) + var(--space-3)) var(--space-4) 0;
+  background: var(--drawer-0);
+  border-bottom: 3px solid var(--drawer-3);
+}
+
+.rail__brand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-right: var(--space-3);
+  padding-bottom: var(--space-2);
+  text-decoration: none;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-stretch: 112%;
+  font-size: var(--step-1);
+  letter-spacing: -0.02em;
+  min-height: var(--touch);
+}
+
+.rail__brand svg {
+  width: 28px;
+  height: 28px;
+  flex: none;
+}
+
+.rail__tabs {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rail__spacer {
+  flex: 1;
+}
+
+/* An index tab: a slanted-shoulder card tab that rises when it is the open section. */
+.tab {
+  --tab-bg: var(--drawer-2);
+  --tab-ink: var(--ink-2);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--touch);
+  padding: var(--space-2) var(--space-5) var(--space-2);
+  background: var(--tab-bg);
+  color: var(--tab-ink);
+  clip-path: polygon(10px 0, calc(100% - 10px) 0, 100% 100%, 0 100%);
+  font-family: var(--font-display);
+  font-weight: 720;
+  font-stretch: 84%;
+  font-size: var(--step-0);
+  text-decoration: none;
+  transform: translateY(4px);
+  transition: transform var(--pull) var(--ease-out), background-color var(--pull) var(--ease-out);
+}
+
+.tab:hover {
+  transform: translateY(1px);
+  --tab-ink: var(--ink);
+}
+
+.tab[aria-current="page"] {
+  transform: translateY(0);
+  --tab-bg: var(--tab-color, var(--tab-play));
+  --tab-ink: var(--tab-color-ink, var(--tab-play-ink));
+}
+
+.tab--play {
+  --tab-color: var(--tab-play);
+  --tab-color-ink: var(--tab-play-ink);
+}
+
+.tab--games {
+  --tab-color: var(--tab-games);
+  --tab-color-ink: var(--tab-games-ink);
+}
+
+.tab--settings {
+  --tab-color: var(--tab-profile);
+  --tab-color-ink: var(--tab-profile-ink);
+  padding-inline: var(--space-4);
+}
+
+.tab svg {
+  width: 20px;
+  height: 20px;
+}
+
+.page {
+  width: 100%;
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: var(--space-6) var(--space-4) var(--space-7);
+  display: grid;
+  gap: var(--space-6);
+  align-content: start;
+}
+
+.page__head {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.page__title {
+  font-size: var(--step-4);
+}
+
+.page__lead {
+  color: var(--ink-2);
+  max-width: 60ch;
+}
+
+/* ------------------------------------------------------------------- cards */
+
+/* A ruled index card: cool card stock, blue ruling, one red head rule under the title. */
+.card {
+  --head: 3.25rem;
+  position: relative;
+  background-color: var(--card);
+  background-image: repeating-linear-gradient(
+    180deg,
+    transparent 0 calc(1.75rem - 1px),
+    var(--card-rule) calc(1.75rem - 1px) 1.75rem
+  );
+  background-position: 0 var(--head);
+  background-repeat: no-repeat;
+  background-size: 100% calc(100% - var(--head));
+  color: var(--card-ink);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+}
+
+.card--plain {
+  background-image: none;
+}
+
+.card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: var(--head);
+  padding: 0 var(--space-4);
+  border-bottom: 2px solid var(--card-head);
+}
+
+.card__title {
+  font-family: var(--font-display);
+  font-weight: 760;
+  font-stretch: 86%;
+  font-size: var(--step-1);
+}
+
+.card__body {
+  padding: var(--space-4);
+}
+
+.card__tab {
+  position: absolute;
+  top: -1.5rem;
+  left: var(--space-4);
+  height: 1.5rem;
+  padding: 0 var(--space-4);
+  display: inline-flex;
+  align-items: center;
+  background: var(--tab-color, var(--tab-play));
+  color: var(--tab-color-ink, var(--tab-play-ink));
+  clip-path: polygon(8px 0, calc(100% - 8px) 0, 100% 100%, 0 100%);
+  font-family: var(--font-display);
+  font-weight: 760;
+  font-stretch: 80%;
+  font-size: var(--step--1);
+}
+
+.card__tab--profile {
+  --tab-color: var(--tab-profile);
+  --tab-color-ink: var(--tab-profile-ink);
+}
+
+.ink-2 {
+  color: var(--card-ink-2);
+}
+
+/* ----------------------------------------------------------------- buttons */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: var(--touch);
+  padding: 0 var(--space-5);
+  border: 2px solid transparent;
+  border-radius: var(--radius-card);
+  font-family: var(--font-display);
+  font-weight: 760;
+  font-stretch: 90%;
+  font-size: var(--step-0);
+  line-height: 1;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: transform 120ms var(--ease-out), background-color 160ms var(--ease-out), box-shadow 160ms var(--ease-out);
+}
+
+.btn:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.btn:disabled {
+  opacity: 0.55;
+}
+
+.btn--primary {
+  background: var(--tab-play);
+  color: var(--tab-play-ink);
+  box-shadow: 0 3px 0 #b48f1d, 0 8px 18px -10px rgba(0, 0, 0, 0.6);
+}
+
+.btn--primary:hover:not(:disabled) {
+  background: #f6d468;
+}
+
+.btn--primary:active:not(:disabled) {
+  box-shadow: 0 1px 0 #b48f1d;
+  transform: translateY(2px);
+}
+
+.btn--quiet {
+  background: transparent;
+  color: var(--ink);
+  border-color: var(--drawer-3);
+}
+
+.btn--quiet:hover:not(:disabled) {
+  background: var(--drawer-2);
+}
+
+.card .btn--quiet {
+  background: var(--card-raised);
+  color: var(--card-ink);
+  border-color: var(--card-rule);
+}
+
+.card .btn--quiet:hover:not(:disabled) {
+  background: rgba(126, 147, 171, 0.16);
+}
+
+.btn--danger {
+  background: var(--stamp-loss);
+  color: #fff;
+}
+
+.btn--wide {
+  width: 100%;
+}
+
+.btn--icon {
+  padding: 0;
+  width: var(--touch);
+}
+
+.btn svg {
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+
+/* ------------------------------------------------------------------ stamps */
+
+/* A rubber stamp: condensed caps in ink, a double rule, a slight hand-set tilt, uneven ink. */
+.stamp {
+  --stamp: var(--stamp-draw);
+  display: inline-flex;
+  align-items: center;
+  padding: 0.15rem 0.55rem;
+  border: 2px solid var(--stamp);
+  box-shadow: inset 0 0 0 2px var(--card), inset 0 0 0 3px var(--stamp);
+  border-radius: 4px;
+  color: var(--stamp);
+  font-family: var(--font-display);
+  font-weight: 820;
+  font-stretch: 70%;
+  font-size: var(--step--1);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  transform: rotate(-3deg);
+  white-space: nowrap;
+  opacity: 0.94;
+}
+
+.tc-plus {
+  font-family: var(--font-ui);
+  font-weight: 700;
+  font-stretch: 100%;
+  font-size: 0.78em;
+  margin-inline: 0.06em;
+  vertical-align: 0.06em;
+}
+
+.stamp--win {
+  --stamp: var(--stamp-win);
+}
+
+.stamp--loss {
+  --stamp: var(--stamp-loss);
+}
+
+.stamp--draw {
+  --stamp: var(--stamp-draw);
+}
+
+.stamp--void {
+  --stamp: var(--stamp-void);
+}
+
+.stamp--live {
+  --stamp: #8a6a00;
+}
+
+.stamp--big {
+  font-size: var(--step-2);
+  padding: 0.3rem 0.9rem;
+  border-width: 3px;
+  box-shadow: inset 0 0 0 3px var(--card), inset 0 0 0 5px var(--stamp);
+  -webkit-mask-image: var(--ink-mask);
+  mask-image: var(--ink-mask);
+  -webkit-mask-size: 140px 70px;
+  mask-size: 140px 70px;
+}
+
+/* ------------------------------------------------------------------ forms */
+
+.field {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.field__label {
+  font-family: var(--font-display);
+  font-weight: 740;
+  font-stretch: 86%;
+  font-size: var(--step-1);
+}
+
+.field__hint {
+  color: var(--card-ink-2);
+  font-size: var(--step--1);
+}
+
+.input {
+  min-height: var(--touch);
+  padding: 0 var(--space-3);
+  border: 2px solid var(--card-rule);
+  border-radius: var(--radius-card);
+  background: var(--card-raised);
+  color: var(--card-ink);
+}
+
+.input:focus-visible {
+  outline: 3px solid var(--tab-games);
+  outline-offset: 0;
+}
+
+/* Segmented choice built from small index tabs lying side by side. */
+.choice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.choice__item {
+  position: relative;
+}
+
+.choice__item input {
+  position: absolute;
+  opacity: 0;
+  inset: 0;
+  margin: 0;
+  cursor: pointer;
+}
+
+.choice__face {
+  display: grid;
+  gap: 2px;
+  min-height: var(--touch);
+  min-width: 4.5rem;
+  padding: var(--space-2) var(--space-4);
+  border: 2px solid var(--card-rule);
+  border-radius: var(--radius-card);
+  background: var(--card-raised);
+  color: var(--card-ink);
+  align-content: center;
+  transition: border-color 140ms var(--ease-out), background-color 140ms var(--ease-out), transform 140ms var(--ease-out);
+}
+
+.choice__title {
+  font-family: var(--font-display);
+  font-weight: 760;
+  font-stretch: 88%;
+}
+
+.choice__hint {
+  font-size: var(--step--1);
+  color: var(--card-ink-2);
+}
+
+.choice__item input:checked + .choice__face {
+  border-color: var(--card-ink);
+  background: var(--tab-play);
+  color: var(--tab-play-ink);
+  transform: translateY(-2px);
+  box-shadow: 0 3px 0 var(--card-ink);
+}
+
+.choice__item input:checked + .choice__face .choice__hint {
+  color: var(--tab-play-ink);
+}
+
+.choice__item input:focus-visible + .choice__face {
+  outline: 3px solid var(--tab-games);
+  outline-offset: 2px;
+}
+
+.toggle {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--touch);
+  cursor: pointer;
+}
+
+.toggle input {
+  appearance: none;
+  flex: none;
+  width: 3.25rem;
+  height: 1.875rem;
+  margin: 0;
+  border-radius: 999px;
+  background: var(--card-rule);
+  position: relative;
+  cursor: pointer;
+  transition: background-color 160ms var(--ease-out);
+}
+
+.toggle input::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 50%;
+  background: var(--card-raised);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+  transition: transform 180ms var(--ease-out);
+}
+
+.toggle input:checked {
+  background: var(--stamp-win);
+}
+
+.toggle input:checked::after {
+  transform: translateX(1.375rem);
+}
+
+/* ---------------------------------------------------------------- notices */
+
+.notice {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-card);
+  background: var(--drawer-2);
+  color: var(--ink);
+  box-shadow: var(--shadow-card);
+}
+
+.notice--error {
+  background: #3a1d1a;
+  color: #ffd9d3;
+}
+
+[data-theme="light"] .notice--error {
+  background: #fbe3df;
+  color: #6b1d14;
+}
+
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(env(safe-area-inset-bottom) + var(--space-5));
+  z-index: 50;
+  transform: translateX(-50%);
+  max-width: min(92vw, 30rem);
+  animation: toast-in 260ms var(--ease-out);
+}
+
+@keyframes toast-in {
+  from {
+    transform: translate(-50%, 16px);
+    opacity: 0;
+  }
+}
+
+.spinner {
+  width: 1.25rem;
+  height: 1.25rem;
+  border-radius: 50%;
+  border: 3px solid currentColor;
+  border-right-color: transparent;
+  animation: spin 900ms linear infinite;
+  flex: none;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+  }
+}
+
+@media (max-width: 640px) {
+  .rail {
+    padding-inline: var(--space-3);
+    gap: var(--space-1);
+  }
+
+  .rail__brand span {
+    display: none;
+  }
+
+  .rail__brand {
+    margin-right: var(--space-1);
+  }
+
+  .tab {
+    padding-inline: var(--space-4);
+  }
+
+  .page {
+    padding: var(--space-5) var(--space-3) var(--space-7);
+    gap: var(--space-5);
+  }
+
+  .page__title {
+    font-size: var(--step-3);
+  }
+}

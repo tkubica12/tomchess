@@ -20,6 +20,15 @@ Osobní šachová aplikace pro hru a výuku na webu a na Androidu. Hráč si zah
 - Po každé partii se rozbor automaticky zařadí do fronty `analysis`. Samostatná úloha ACA ho zpracuje i po zavření aplikace. GPT-6.2 Sol z Azure AI Foundry vysvětluje fakta z enginů, každou variantu ověřuje kód.
 - V rozboru můžeš táhnout za obě barvy s živým hodnocením, ze zvolené pozice začít trénink proti botovi nebo se zeptat trenéra. V ostré partii žádné rady nedostaneš, při tréninku můžeš průběžné komentáře vypnout.
 
+## Vývoj
+
+| Část | Kde | Lokální spuštění |
+|---|---|---|
+| API, worker, self-test | `backend/` (Python 3.12+, FastAPI, python-chess, PyTorch) | `pip install -r requirements-dev.txt` a PyTorch pro CPU, pak `uvicorn tomchess.main:app --port 8000 --env-file .env` podle `backend/.env.example`. Testy: `python -m pytest` |
+| Web a PWA | `frontend/` (React, TypeScript, Vite, chessground) | `npm ci`, `npm run dev` (port 5173), testy `npm test`, sestavení `npm run build` |
+
+Bez `COSMOS_ENDPOINT` a `STORAGE_ACCOUNT_URL` drží API data v paměti (případně v souboru `LOCAL_DATA_FILE`) a rozbor zpracuje přímo v procesu. `ENGINE_MODE=fake` nahradí enginy deterministickou náhradou pro testy. CI (`.github/workflows/ci.yml`) spouští testy obou částí, sestavení webu a kontrolu obrazu se skutečnými enginy.
+
 ## Soukromí
 
 Repozitář je veřejný. Nepatří do něj jména ani e-maily hráčů, jejich uživatelská jména na šachových serverech, seznam povolených adres ani identifikátory prostředků Azure. Ty patří výhradně do konfigurace a tajemství nasazení.
