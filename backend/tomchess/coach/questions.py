@@ -17,9 +17,12 @@ class AnswerPlan:
     subject: tuple[chess.Board, chess.Move] | None = None
     reasons: list[str] = field(default_factory=list)
     unknown: bool = False
+    lead: tuple[str, str] | None = None
 
     def missing(self, answer: Checked) -> list[tuple[str, str]]:
         missing = [(f"[{cid}]", "relevance") for cid in self.required if cid not in answer.citations]
+        if self.lead and not any(answer.text.casefold().startswith(s.casefold()) for s in self.lead):
+            missing.append((f"[{self.required[0]}]", "relevance"))
         if self.reasons and answer.citations.isdisjoint(self.reasons):
             missing.append((" / ".join(f"[{cid}]" for cid in self.reasons), "reason"))
         return missing
@@ -31,6 +34,59 @@ def _previous(board: chess.Board) -> tuple[chess.Board, chess.Move] | None:
     before = board.copy()
     move = before.pop()
     return before, move
+
+
+def _forced(board: chess.Board, move: chess.Move, facts: Facts, best: chess.Move,
+            second: chess.Move | None, good: bool) -> tuple[bool, tuple[str, str]] | None:
+    if only := C.only_legal_claim(board, move):
+        return True, only
+    if good:
+        if not second:
+            return None
+        if facts.only.get((board.fen(), move.uci())) == "good":
+            return True, C.only_good_claim(board, move)
+        if move != best:
+            alt = C.label(board, best)
+            return False, (f"engine uvádí jako první {alt}", f"the engine's top choice is {N.english_text(alt)}")
+    label = C.label(board, move)
+    other = second if move == best else best
+    cs = f"{label} není jediný {'dobrý' if good else 'možný'} tah"
+    en = f"{N.english_text(label)} is not the only {'good' if good else 'legal'} move"
+    if other and other != move and other in board.legal_moves:
+        alt = C.label(board, other)
+        cs += f"; lze hrát i {alt}"
+        en += f"; {N.english_text(alt)} is also legal"
+    return False, (cs, en)
+
+
+def _capture(part: N.Subject, before: chess.Board, move: chess.Move | None, after: chess.Board,
+             where: tuple[str, str], you: chess.Color | None, asked: bool) -> tuple[bool, tuple[str, str]] | None:
+    """Distinguish a named capture from a possible reply on a named square."""
+    if len(part.squares) > 1:
+        return None
+    takes_here = move and before.is_capture(move) and C.capture_square(before, move) in part.squares
+    if part.squares and not asked and not takes_here:
+        square = part.squares[0]
+        if (part.capture_side is not None and part.capture_side != after.turn
+                or part.victim and after.piece_type_at(square) != part.victim):
+            return None
+        choices = [m for m in after.generate_legal_captures() if C.capture_square(after, m) == square
+                   and (not part.capturer or after.piece_type_at(m.from_square) == part.capturer)]
+        if len(choices) == 1:
+            return True, C.capture_claim(after, choices[0], you, include_origin=True)
+        if part.polar:
+            return bool(choices), C.capture_option(after, square, part.capturer, bool(choices), where)
+        return None
+    if not move or (part.capture_side is not None and before.turn != part.capture_side):
+        return None
+    square = C.capture_square(before, move)
+    label = C.label(before, move)
+    if not before.is_capture(move):
+        return False, (f"{label} nic nebere", f"{N.english_text(label)} does not capture anything")
+    matches = (not part.squares or square in part.squares) and (
+        not part.victim or part.victim == before.piece_type_at(square)) and (
+        not part.capturer or part.capturer == before.piece_type_at(move.from_square))
+    return matches, C.capture_claim(before, move, you, include_origin=True)
 
 
 def _attack(facts: Facts, part: N.Subject, board: chess.Board, move: chess.Move | None,
@@ -56,7 +112,7 @@ def _attack(facts: Facts, part: N.Subject, board: chess.Board, move: chess.Move 
 
 
 def plan(parsed: N.Question, board: chess.Board, played: chess.Move | None, best: chess.Move,
-         facts: Facts, verdict: str | None = None) -> AnswerPlan:
+         facts: Facts, verdict: str | None = None, second: chess.Move | None = None) -> AnswerPlan:
     """Bind each required fact to the position just before the named, played or prefixed move."""
     result = AnswerPlan()
     topics = set().union(*(s.topics for s in parsed.subjects))
@@ -69,7 +125,7 @@ def plan(parsed: N.Question, board: chess.Board, played: chess.Move | None, best
         subject = _previous(board)
     elif any(s.mine for s in parsed.subjects) or (
             not any(s.squares or (s.attacker and s.pieces) for s in parsed.subjects)
-            and topics.intersection({"check", "attack", "capture", "mate", "why"})):
+            and topics.intersection({"check", "attack", "capture", "mate", "why", "forced"})):
         if played and board.turn == facts.you:
             subject = board, played
         elif board.turn != facts.you:
@@ -102,25 +158,28 @@ def plan(parsed: N.Question, board: chess.Board, played: chess.Move | None, best
             if index == 0:
                 facts.topic = key
         claims = []
+        direct = None
+        if "forced" in part.topics:
+            forced = (_forced(before, move, facts, best, second, "only_good" in part.topics)
+                      if move and before.fen() == board.fen() else None)
+            if forced:
+                direct, sentence = forced
+                claims.append(sentence)
+            else:
+                result.unknown = True
         if "play" in part.topics:
             if move:
-                claims.append((f"ano, {label} je legální tah", f"yes, {N.english_text(label)} is legal"))
+                direct = True
+                claims.append((f"{label} je legální tah", f"{N.english_text(label)} is legal"))
             else:
                 result.unknown = True
         if "capture" in part.topics:
-            take = move
-            source = before
-            if part.squares and (not take or C.capture_square(source, take) not in part.squares):
-                source = after
-                choices = [m for m in source.generate_legal_captures() if C.capture_square(source, m) in part.squares
-                           and (not part.pieces or source.piece_type_at(m.from_square) == part.pieces[-1])]
-                take = choices[0] if len(choices) == 1 else None
-            if take:
-                capture = C.capture_claim(source, take, facts.you, include_origin=True)
-                if capture:
-                    claims.append(capture)
-                else:
-                    claims.append((f"{label} nic nebere", f"{N.english_text(label)} does not capture anything"))
+            capture = _capture(part, before, move, after, where, facts.you, parsed.asked is not None)
+            if capture:
+                possible, sentence = capture
+                if not claims:
+                    direct = possible
+                claims.append(sentence)
             else:
                 result.unknown = True
         if "material" in part.topics:
@@ -132,6 +191,8 @@ def plan(parsed: N.Question, board: chess.Board, played: chess.Move | None, best
                     claims.append(C.material(before, None, (f"před tahem {label}", f"before {N.english_text(label)}")))
             claims.append(C.material(after, None, where))
         if part.topics.intersection({"check", "mate"}):
+            if not claims:
+                direct = after.is_checkmate() if "mate" in part.topics else after.is_check()
             if move:
                 if "mate" in part.topics and after.is_check() and not after.is_checkmate():
                     claims.append((f"{label} dává šach, ale není to mat", f"{N.english_text(label)} gives check, not mate"))
@@ -161,6 +222,11 @@ def plan(parsed: N.Question, board: chess.Board, played: chess.Move | None, best
             claims.extend(C.square_control(after, sq, where, True) for sq in part.squares)
         if part.squares and not part.topics.intersection({"attack", "capture", "defence"}):
             result.unknown = True
+        if direct is not None and part.polar and claims:
+            cs, en = claims[0]
+            claims[0] = (f"{'ano' if direct else 'ne'}, {cs}", f"{'yes' if direct else 'no'}, {en}")
+            if index == 0:
+                result.lead = claims[0]
         for claim in claims:
             cid = facts.add_claim(*claim)
             if cid not in result.required:
@@ -169,13 +235,12 @@ def plan(parsed: N.Question, board: chess.Board, played: chess.Move | None, best
         before, move = result.subject
         if verdict and (not result.required or topics.intersection({"why", "best"})):
             result.required.append(verdict)
-        elif "best" in topics and before.fen() == board.fen() and move == best:
+        elif "best" in topics and not result.lead and before.fen() == board.fen() and move == best:
             label = C.label(before, move)
             result.required.insert(0, facts.add_claim(f"engine doporučuje {label}",
                                                       f"the engine recommends {N.english_text(label)}"))
         if "why" in topics or not result.required:
-            result.reasons = [cid for cid in facts.about.get((before.fen(), move.uci()), ())
-                              if not facts.claims[cid].en.endswith("is not check")]
+            result.reasons = [cid for cid in facts.about.get((before.fen(), move.uci()), ()) if facts.useful(cid)]
     if not result.required and not result.reasons:
         result.unknown = True
     return result

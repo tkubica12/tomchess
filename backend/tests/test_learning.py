@@ -318,6 +318,6 @@ def test_live_comment_after_a_takeback_belongs_to_the_new_position(coached):
         state = h.wait_bot(h.move(state, uci).json())
     assert [m["uci"] for m in state["moves"]][:3] == ["e2e4", "c7c5", "g1f3"]
     calls = len(h.llm.calls)
-    h.llm.replies = [cited("tahem 2.\u00a0Jf3 se tvůj jezdec přibližuje ke středu")]
+    h.llm.replies = [cited("tahem 2.\u00a0Jf3 se tvůj jezdec poprvé zapojuje do hry")]
     again = h.post(f"/api/games/{game['id']}/coach/comment", {"ply": 2}).json()
-    assert len(h.llm.calls) == calls + 1 and again["text"] == "Tahem 2.\u00a0Jf3 se tvůj jezdec přibližuje ke středu."
+    assert len(h.llm.calls) == calls + 1 and again["text"] == first["text"]

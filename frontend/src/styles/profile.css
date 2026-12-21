@@ -860,6 +860,13 @@
   line-height: 1.75rem;
 }
 
+.live__estimate {
+  font-family: var(--font-ui);
+  font-size: var(--step--1);
+  font-weight: 500;
+  color: var(--card-ink-2);
+}
+
 .live__item.is-old {
   color: var(--card-ink-2);
 }

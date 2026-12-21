@@ -28,7 +28,9 @@ from .claims import Claim
 from .notation import PIECE_TYPE, SAN_TOKEN, bare, in_language, names_square, to_czech, to_english
 
 SENTENCE_END = re.compile(r"(?<=[.!?…])[ \t]+")
-NOT_LISTED = re.compile(r"is not check$")
+NOT_LISTED = re.compile(r"is not check$| moves (?:forward|backward|sideways|closer) | on rank \d|"
+                        r" is on the edge of the board | (?:stays on|leaves) the back rank$|"
+                        r"attacks no square$|but no enemy piece$")
 BRIEF_SKIP = re.compile(r"material is level|attacked but defended|doubled|isolated|passed pawn|on rank \d")
 FOOTNOTE = re.compile("(?<=[^\\s.;:!?,(–—\ue100-\ue8ff])([ \t\u00a0]+)([\ue100-\ue8ff])"
                       "(?=[ \t]*(?:[.!?]|$|[\ue100-\ue8ff]))")
@@ -45,7 +47,7 @@ MARKDOWN = re.compile(r"\*\*|__|`|^#{1,6}\s+|^\s*[-*•]\s+", re.MULTILINE)
 PARAGRAPH = re.compile(r"\n\s*")
 # Moves joined only by spaces and move numbers ("1. e4 e5 2. Jf3") form one claimed sequence.
 RUN_GLUE = re.compile(r"[\s\u00a0]*(?:\d{1,3}(?:\.|…)[\s\u00a0]*)?")
-VALUES = {chess.PAWN: 1, chess.KNIGHT: 3, chess.BISHOP: 3, chess.ROOK: 5, chess.QUEEN: 9, chess.KING: 0}
+VALUES = C.VALUES
 GOOD_GRADES = {"brilliant", "great", "best", "excellent", "book"}
 BAD_GRADES = {"inaccuracy", "mistake", "blunder", "miss"}
 
@@ -111,6 +113,8 @@ class Facts:
     topic: tuple[str, str] | None = None
     # Moves that are the only legal move or the only good one (the engine's second choice is a mistake or worse).
     only: dict[tuple[str, str], str] = field(default_factory=dict)
+    # Actual UCI move at each position on the review card, before adding the engine's continuations.
+    game_moves: dict[str, str] = field(default_factory=dict)
 
     # ------------------------------------------------------------- claims
 
@@ -133,12 +137,13 @@ class Facts:
         cid = cid.upper()
         return self.claims.get(self.aliases.get(cid, cid))
 
+    def useful(self, cid: str) -> bool:
+        """Keep literal geometry and absent threats available for direct questions, not as reasons."""
+        return not NOT_LISTED.search(self.claims[cid].en)
+
     def claim_list(self, lang: str = "cs", brief: bool = False, required: tuple[str, ...] = ()) -> list[str]:
-        """The claims the model may cite. "Does not give check" is checked on the board when said, so it is not
-        listed; ``brief`` (a live comment) also leaves out level material, defended pieces and pawn structure.
-        Claims not listed still pass when copied word for word."""
         return [f"[{c.id}] {c.en if lang == 'en' else c.cs}" for c in self.claims.values()
-                if c.id in required or not (NOT_LISTED.search(c.en) or (brief and BRIEF_SKIP.search(c.en)))]
+                if c.id in required or (self.useful(c.id) and not (brief and BRIEF_SKIP.search(c.en)))]
 
     def root(self, board: chess.Board, where: tuple[str, str] = C.ROOT, full: bool = True) -> None:
         """The position the text is about, named ``where`` in claims: material, and unless only that is wanted
@@ -208,7 +213,9 @@ class Facts:
             self.current.append(b.fen())
         self._root_claims(b)
         played: list[tuple[chess.Board, chess.Move]] = []
-        first_label: str | None = None
+        # Lines can share the card's move. Name the actual reply, or the first deviation, not the shared move.
+        deviation = None
+        previous = None
         for i, san in enumerate(san_cz):
             move = _parse(b, bare(san))
             if move is None:
@@ -219,9 +226,13 @@ class Facts:
                 seen.append(fen)
             if endorse_from is not None and i >= endorse_from:
                 self.endorsed.add((bare(san), fen))
-            if i == 0:
-                first_label = C.label(b, move)
-            self._move_claims(b, move, first=i == 0, detail=detail and i < 2, line=None if i == 0 else first_label)
+            label = C.label(b, move)
+            in_game = deviation is None and self.game_moves.get(fen) == move.uci()
+            context = C.branch_after(deviation or previous, in_game) if previous else None
+            if not in_game and deviation is None:
+                deviation = label
+            previous = label
+            self._move_claims(b, move, first=i == 0, detail=detail and i < 2, line=context)
             if i == 0 and (detail or endorse_from == 0):
                 for cs, en in C.motion_claims(b, move, self.you):
                     self.add_claim(cs, en, about=(fen, move.uci()))
@@ -249,15 +260,16 @@ class Facts:
             if b.is_checkmate():
                 self.mating.add(key)
         if len(played) > 1:
-            where = C.where_line_end(first_label, C.label(*played[-1]))
+            where = (C.where_line_end(deviation, previous) if deviation and deviation != previous
+                     else C.branch_after(previous, deviation is None))
             if C.material(b, self.you, ("", ""))[0] != C.material(board, self.you, ("", ""))[0]:
                 self.add_claim(*C.material(b, self.you, where))
             for cs, en in C.structure_claims(b, self.you, where, since=board):
                 self.add_claim(cs, en)
 
     def _move_claims(self, board: chess.Board, move: chess.Move, first: bool, detail: bool,
-                     line: str | None = None) -> None:
-        """Claims about one move; ``line`` names the first move of the line when the move is deeper in it."""
+                     line: tuple[str, str] | None = None) -> None:
+        """Claims about one move with its verified branch context."""
         key = (board.fen(), move.uci())
         capture = C.capture_claim(board, move, self.you, line)
         if capture:

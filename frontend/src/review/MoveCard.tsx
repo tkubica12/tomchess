@@ -59,8 +59,8 @@ export function MoveCard(props: MoveCardProps) {
     .filter((k): k is NonNullable<typeof k> => k !== null && !(topGrade && k === "why.best_move"));
   const coachOn = analysis && analysis.coach.status !== "disabled";
   const moment: CoachText | undefined = analysis?.coach.moments?.[String(index)];
-  const short = moment ?? props.coach?.short;
   const more = props.coach?.more;
+  const explanation = more ?? moment ?? props.coach?.short;
   const loading = props.coach?.loading;
   const variantOf = (kind: BranchKind): Variant | null => (a ? a[kind] : null);
   const humanTop = mine ? analysis?.positions[index]?.human?.[0] : undefined;
@@ -75,17 +75,12 @@ export function MoveCard(props: MoveCardProps) {
         {a && <span className={`stamp rv-stamp rv-stamp--${a.cls}`}>{capitalize(t(classLabelKey(a.cls)))}</span>}
       </div>
 
-      {coachOn && (short || more || loading || props.coach?.error) && (
+      {coachOn && (explanation || loading || props.coach?.error) && (
         <div className="rv-move__coach">
-          {(short || more) && <h3 className="rv-coach__title">{t("review.coach")}</h3>}
-          {short && (
+          {explanation && <h3 className="rv-coach__title">{t("review.coach")}</h3>}
+          {explanation && (
             <div className="rv-said">
-              <CoachProse text={short} onShow={props.onShowCoachLine} activeId={props.activeVariantId} />
-            </div>
-          )}
-          {more && (
-            <div className="rv-said rv-said--more">
-              <CoachProse text={more} onShow={props.onShowCoachLine} activeId={props.activeVariantId} />
+              <CoachProse text={explanation} onShow={props.onShowCoachLine} activeId={props.activeVariantId} />
             </div>
           )}
           {loading && (
@@ -192,16 +187,11 @@ export function MoveCard(props: MoveCardProps) {
         </div>
       )}
 
-      {a && (coachOn || (mine && BAD.has(a.cls))) && (
+      {a && ((coachOn && !more) || (mine && BAD.has(a.cls))) && (
         <div className="rv-move__actions">
-          {coachOn && !short && (
-            <button type="button" className="btn btn--quiet" disabled={Boolean(loading)} onClick={() => props.onExplain(false)}>
-              {t("coach.explain")}
-            </button>
-          )}
-          {coachOn && short && !more && (
-            <button type="button" className="btn btn--quiet" disabled={Boolean(loading)} onClick={() => props.onExplain(true)}>
-              {t("coach.more")}
+          {coachOn && !more && (
+            <button type="button" className="btn btn--quiet" disabled={Boolean(loading)} onClick={() => props.onExplain(Boolean(explanation))}>
+              {t(explanation ? "coach.more" : "coach.explain")}
             </button>
           )}
           {mine && BAD.has(a.cls) && (
