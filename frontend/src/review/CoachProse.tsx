@@ -20,6 +20,32 @@ export function tMove(key: MessageKey, move: string, params?: Record<string, str
   );
 }
 
+/** A translated sentence with several moves ({move}, {after}…), each set as a figurine. */
+export function tMoves(key: MessageKey, moves: Record<string, string>): ReactNode {
+  const names = Object.keys(moves);
+  const parts = t(key, Object.fromEntries(names.map((name, i) => [name, `${SLOT}${i}${SLOT}`]))).split(
+    new RegExp(`${SLOT}(\\d+)${SLOT}`),
+  );
+  return (
+    <>
+      {parts.map((part, i) =>
+        i % 2 === 0 ? (
+          <Fragment key={i}>{part}</Fragment>
+        ) : (
+          <span key={i} className="san">
+            {moves[names[Number(part)]]}
+          </span>
+        ),
+      )}
+    </>
+  );
+}
+
+/** "2… e6 3. d5" with figurines, each number glued to its move. */
+export function numberedFigurines(line: string): string {
+  return line.replace(/(\d+(?:\.|…))\s+(\S+)/g, (_m, number: string, san: string) => `${number}\u00a0${figurine(san)}`);
+}
+
 /** Short server text such as a line label ("Mat po Dh5") with its moves set as figurines. */
 function MovesInText({ text }: { text: string }) {
   return (

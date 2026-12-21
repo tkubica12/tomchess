@@ -1,14 +1,19 @@
 """Validation of coach text before it is shown (LLM-3).
 
-Every move in the text must come from the verified lines handed to the model; sentences that cite
-another move, claim a mate or a material gain the facts do not contain, or quote numbers that are not
-in the facts are dropped. Claims about what a move does are checked on the positions where it is played: that it
-prevents or allows another move (the move must be illegal, or clearly worse by the engine, after it; or legal),
-that it is the better or best move or a mistake (the engine endorsed or graded it so), that it takes or attacks a
-piece. A clause with such a claim that cannot be verified is cut off; the sentence goes when its first clause does. Claims are recognised in Czech and in English alike, whatever the account language, so an
-English text can never pass an unverified claim. Moves are printed in the notation of the account language. Check and mate signs, move order and the squares pieces stand on are taken
-from the concrete verified positions, never from the model. The engine facts stay the only source of
-chess truth.
+Chess facts reach the player in two ways only:
+
+* Moves the text names must come from the verified lines; their check signs, their order and the squares pieces
+  stand on are taken from the concrete positions, never from the model.
+* Facts about a position (captures and material, attacked, defended and pinned pieces, what a moved piece attacks,
+  check and mate, forced moves, forks and pawn structure) are stated by citing a verified claim (``[T3]``) that code
+  computed from those positions (:mod:`claims`). :func:`check` puts the claim's exact wording in its place; a claim
+  must stand as its own sentence or clause, and an unknown citation is rejected.
+
+The same kinds of statements in the model's own words are rejected, in Czech and in English alike whatever the
+account language, unless a narrow check proves them on the board: what a named move takes, wins, attacks or covers,
+whether it gives check or mate, what it prevents or allows, whether the engine endorsed or graded it, and which piece
+stands on a named square in the position the sentence talks about. Every rejection carries a reason, so the service
+can ask the model again instead of showing a cut answer. The engine facts stay the only source of chess truth.
 """
 
 from __future__ import annotations
@@ -18,66 +23,69 @@ from dataclasses import dataclass, field
 
 import chess
 
+from . import claims as C
+from .claims import Claim
 from .notation import SAN_TOKEN, bare, in_language, names_square, to_czech, to_english
 
 SENTENCE_END = re.compile(r"(?<=[.!?…])[ \t]+")
+NOT_LISTED = re.compile(r"is not check$")
+BRIEF_SKIP = re.compile(r"material is level|attacked but defended|doubled|isolated|passed pawn")
+FOOTNOTE = re.compile("(?<=[^\\s.;:!?,(–—\ue100-\ue8ff])([ \t\u00a0]+)([\ue100-\ue8ff])"
+                      "(?=[ \t]*(?:[.!?]|$|[\ue100-\ue8ff]))")
+CITE_GAP = re.compile("([\ue100-\ue8ff])([ \t]+)(?=[A-ZÁČĎÉĚÍŇÓŘŠŤÚŮÝŽ\ue100-\ue8ff]|\\d{1,3}(?:\\.|…))")
+# "bere pěšce na c3 [T2], ale…": a citation tucked into a sentence as a footnote to what it already says.
+MID_FOOTNOTE = re.compile("(?<=[^\\s.;:!?,(–—\ue100-\ue8ff])([ \t\u00a0]+)([\ue100-\ue8ff])"
+                          "(?=[ \t]*[,;:]|[ \t]+(?:a|ale|i|takže|protože|and|but|so|because)(?!\\w))", re.IGNORECASE)
+SENTENCE_STOP = re.compile(r"[.!?…:][\"“”»)\]]*$")
 # "4. Jxe5" / "4… Jf6": bind the move number to its move so it never ends a sentence.
 MOVE_NUMBER = re.compile(r"(?<![\w.,])(\d{1,3}(?:\.|…))[ \t]+(?=[KDVSJQRBN♔♕♖♗♘♚♛♜♝♞]?x?[a-hO0])")
 # "1.e4" written without a space gets the same binding space; needs a real square so "2.5" stays a number.
 MOVE_NUMBER_TIGHT = re.compile(r"(?<![\w.,])(\d{1,3}(?:\.|…))(?=[KDVSJQRBN♔♕♖♗♘♚♛♜♝♞]?[a-h]?[1-8]?x?[a-h][1-8]|O-O|0-0)")
 MARKDOWN = re.compile(r"\*\*|__|`|^#{1,6}\s+|^\s*[-*•]\s+", re.MULTILINE)
 PARAGRAPH = re.compile(r"\n\s*")
-MATE_WORD = re.compile(r"\b(?:za)?mat(?:em|u|y|ovat|uje|uješ|ující|ová|ovou|ové|ový|ovací)?\b", re.IGNORECASE)
-MATE_WORD_EN = re.compile(r"\b(?:check)?mat(?:e|es|ed|ing)\b", re.IGNORECASE)
-GAIN_WORD = re.compile(r"(?:získ|vyhra|sebr|seber|ukořist|vyměníš.*za|ztrat|ztrác|přijde[šm]? o|odevzd|daruj)",
-                       re.IGNORECASE)
-GAIN_WORD_EN = re.compile(
-    r"\b(?:win|wins|winning|won|gain\w*|grab\w*|pick\w* up|captur\w*|take|takes|taking|took|trade\w*.*\bfor|"
-    r"los(?:e|es|ing)|lost|hang\w*|drop\w*|give\w* (?:up|away)|giving (?:up|away)|blunder\w*|sacrific\w*|"
-    r"free (?:piece|pawn|queen|rook|knight|bishop))\b", re.IGNORECASE)
-PIECE_VALUE = (
-    (re.compile(r"\bdám", re.IGNORECASE), 9),
-    (re.compile(r"\bvěž", re.IGNORECASE), 5),
-    (re.compile(r"\bkvalit", re.IGNORECASE), 2),
-    (re.compile(r"\b(?:střel|jezd|figur|lehk)", re.IGNORECASE), 3),
-    (re.compile(r"\bpěš", re.IGNORECASE), 1),
-    (re.compile(r"\bqueens?\b", re.IGNORECASE), 9),
-    (re.compile(r"\brooks?\b", re.IGNORECASE), 5),
-    (re.compile(r"\bexchange\b", re.IGNORECASE), 2),
-    (re.compile(r"\b(?:bishops?|knights?|pieces?|minor)\b", re.IGNORECASE), 3),
-    (re.compile(r"\bpawns?\b", re.IGNORECASE), 1),
-)
 PERCENT = re.compile(r"\d+(?:[.,]\d+)?\s?%")
 DECIMAL = re.compile(r"[+−-]?\d+[.,]\d+")
 # Moves joined only by spaces and move numbers ("1. e4 e5 2. Jf3") form one claimed sequence.
 RUN_GLUE = re.compile(r"[\s\u00a0]*(?:\d{1,3}(?:\.|…)[\s\u00a0]*)?")
-# "jezdec na f3", "dámu na d1": a claim that such a piece stands on that square.
-PIECE_ON = re.compile(r"\b(král|dám|věž|střel|jezd|pěš)\w*\s+na\s+([a-h][1-8])\b", re.IGNORECASE)
-PIECE_ON_EN = re.compile(r"\b(king|queen|rook|bishop|knight|pawn)s?\s+(?:on|at)\s+([a-h][1-8])\b", re.IGNORECASE)
-PIECE_WORD = {"král": "K", "dám": "D", "věž": "V", "střel": "S", "jezd": "J", "pěš": "P",
-              "king": "K", "queen": "D", "rook": "V", "bishop": "S", "knight": "J", "pawn": "P"}
-PIECE_LETTER = {chess.KING: "K", chess.QUEEN: "D", chess.ROOK: "V", chess.BISHOP: "S", chess.KNIGHT: "J",
-                chess.PAWN: "P"}
 VALUES = {chess.PAWN: 1, chess.KNIGHT: 3, chess.BISHOP: 3, chess.ROOK: 5, chess.QUEEN: 9, chess.KING: 0}
 GOOD_GRADES = {"brilliant", "great", "best", "excellent", "book"}
 BAD_GRADES = {"inaccuracy", "mistake", "blunder", "miss"}
+
+# ------------------------------------------------------------------ citations
+
+# A cited claim stands in the text as one private-use character until the text is approved.
+SENTINEL = 0xE100
+POISON = "\ue000"
+CITED = re.compile("[\ue100-\ue8ff]")
+CITE = re.compile(r"[\[(]\s*(T\d+(?:-\d+)?(?:\s*[,;]\s*T\d+(?:-\d+)?)*)\s*[\])]", re.IGNORECASE)
+RAW_CITE = re.compile(r"\[\s*T|\bT\d+(?:-\d+)?\b")
+JOINERS = r"a|ale|i|takže|protože|proto|neboť|že|když|pak|tedy|and|but|so|because|since|that|then|while|zatímco"
+# A claim is a whole sentence: it starts a sentence or follows a semicolon, colon, dash, comma or conjunction, and
+# it ends the sentence or is followed by one of them.
+PLACE_BEFORE = re.compile(
+    rf"(?:^|[;:(–—,\ue100-\ue8ff]|(?<!\w)(?:{JOINERS}))[\s\u00a0\"„“'‚‘]*$", re.IGNORECASE)
+PLACE_AFTER = re.compile(rf"[\s\u00a0\"“”'‘’]*(?:$|[.!?;:,)–—…]|(?:{JOINERS})(?!\w))", re.IGNORECASE)
 
 
 def _balance(board: chess.Board) -> int:
     return sum(VALUES[p.piece_type] * (1 if p.color == chess.WHITE else -1) for p in board.piece_map().values())
 
 
+def _parse(board: chess.Board, core: str) -> chess.Move | None:
+    try:
+        return board.parse_san(to_english(core, czech_first=True))
+    except ValueError:
+        return None
+
+
 @dataclass
 class Facts:
-    """What the text may rely on: moves (Czech SAN), lines, the largest material swing, mates and numbers."""
+    """What the text may rely on: verified moves and lines, numbers, engine grades and the verified claims."""
 
     moves: set[str] = field(default_factory=set)
-    material: int = 0
-    mate: bool = False
     numbers: set[str] = field(default_factory=set)
     lines: list[list[str]] = field(default_factory=list)
     suffixes: dict[str, set[str]] = field(default_factory=dict)
-    occupied: set[tuple[str, str]] = field(default_factory=set)
     # Where each verified move is played (FEN before it); the moves the engine itself chose or rated as good and
     # its grades of played or asked moves, both keyed by (move, FEN before it or "" when unknown); and
     # (FEN, UCI) pairs the engine found clearly worse.
@@ -85,17 +93,99 @@ class Facts:
     endorsed: set[tuple[str, str]] = field(default_factory=set)
     grades: dict[tuple[str, str], set[str]] = field(default_factory=dict)
     refuted: set[tuple[str, str]] = field(default_factory=set)
+    # The player's colour (claims say "tvůj"/"soupeřův"); None names the sides ("bílý"/"černý").
+    you: chess.Color | None = None
+    prefix: str = "T"
+    claims: dict[str, Claim] = field(default_factory=dict)
+    aliases: dict[str, str] = field(default_factory=dict)
+    texts: dict[str, str] = field(default_factory=dict)
+    # Claim ids about one move, keyed by (FEN before it, UCI): what it takes, whether it checks, what it attacks.
+    about: dict[tuple[str, str], list[str]] = field(default_factory=dict)
+    # How claims name a position ("v této pozici", "po 4. Jc3") and the positions sentences may talk about.
+    wheres: dict[str, tuple[str, str]] = field(default_factory=dict)
+    rooted: set[str] = field(default_factory=set)
+    current: list[str] = field(default_factory=list)
+    # Material each move nets its side by the end of a verified line, and moves of lines that end in mate.
+    net: dict[tuple[str, str], int] = field(default_factory=dict)
+    mating: set[tuple[str, str]] = field(default_factory=set)
+    # Per line through a move: the mover's net gain by the line's end and the piece types the mover takes on the way.
+    later: dict[tuple[str, str], list[tuple[int, frozenset[int]]]] = field(default_factory=dict)
+    # The move the text is about (the commented or explained move): "napadáš pěšce" with no move named is its deed.
+    topic: tuple[str, str] | None = None
+    # Moves that are the only legal move or the only good one (the engine's second choice is a mistake or worse).
+    only: dict[tuple[str, str], str] = field(default_factory=dict)
+
+    # ------------------------------------------------------------- claims
+
+    def add_claim(self, cs: str, en: str, about: tuple[str, str] | None = None) -> str:
+        cid = self.texts.get(cs)
+        if cid is None:
+            n = len(self.claims) + 1
+            while f"{self.prefix}{n}" in self.claims:
+                n += 1
+            cid = f"{self.prefix}{n}"
+            self.claims[cid] = Claim(cid, cs, en)
+            self.texts[cs] = cid
+        if about is not None:
+            ids = self.about.setdefault(about, [])
+            if cid not in ids:
+                ids.append(cid)
+        return cid
+
+    def lookup(self, cid: str) -> Claim | None:
+        cid = cid.upper()
+        return self.claims.get(self.aliases.get(cid, cid))
+
+    def claim_list(self, lang: str = "cs", brief: bool = False) -> list[str]:
+        """The claims the model may cite. "Does not give check" is checked on the board when said, so it is not
+        listed; ``brief`` (a live comment) also leaves out level material, defended pieces and pawn structure.
+        Claims not listed still pass when copied word for word."""
+        return [f"[{c.id}] {c.en if lang == 'en' else c.cs}" for c in self.claims.values()
+                if not (NOT_LISTED.search(c.en) or (brief and BRIEF_SKIP.search(c.en)))]
+
+    def root(self, board: chess.Board, where: tuple[str, str] = C.ROOT, full: bool = True) -> None:
+        """The position the text is about, named ``where`` in claims: material, and unless only that is wanted
+        (``full=False``, a short live comment), structure, attacked and pinned pieces."""
+        self.wheres[board.fen()] = where
+        self._root_claims(board, full)
+
+    def _root_claims(self, board: chess.Board, full: bool = True) -> None:
+        fen = board.fen()
+        if fen not in self.wheres and not self.wheres:
+            self.wheres[fen] = C.ROOT
+        if fen in self.rooted or fen not in self.wheres:
+            return
+        self.rooted.add(fen)
+        if fen not in self.current:
+            self.current.append(fen)
+        where = self.wheres[fen]
+        self.add_claim(*C.material(board, self.you, where))
+        if not full:
+            return
+        for cs, en in (C.structure_claims(board, self.you, where) + C.attacked_claims(board, self.you, where)
+                       + C.pinned_claims(board, self.you, where)):
+            self.add_claim(cs, en)
+
+    def add_mate(self, board: chess.Board, move: chess.Move, mating: chess.Color) -> None:
+        """The engine scores the line starting with ``move`` as a forced mate for ``mating``."""
+        key = (board.fen(), move.uci())
+        self.mating.add(key)
+        self.add_claim(*C.mate_claim(board, move, mating, self.you), about=key)
+
+    def add_no_mate(self) -> None:
+        if not self.mating:
+            self.add_claim(*C.NO_MATE)
+
+    def add_only_good(self, board: chess.Board, move: chess.Move) -> None:
+        self.add_claim(*C.only_good_claim(board, move), about=(board.fen(), move.uci()))
+        self.only.setdefault((board.fen(), move.uci()), "good")
+
+    # -------------------------------------------------------------- moves
 
     def add_move(self, san_cz: str) -> None:
         core = bare(san_cz)
         self.moves.add(core)
         self.suffixes.setdefault(core, set()).add(san_cz[len(core):].rstrip("!?"))
-        if san_cz.endswith("#"):
-            self.mate = True
-
-    def add_position(self, board: chess.Board) -> None:
-        for square, piece in board.piece_map().items():
-            self.occupied.add((PIECE_LETTER[piece.piece_type], chess.square_name(square)))
 
     def grade(self, san_cz: str, cls: str, board: chess.Board | None = None) -> None:
         """The engine's grade of a move played or asked about in ``board``; a good grade also endorses it."""
@@ -104,9 +194,11 @@ class Facts:
         if cls in GOOD_GRADES:
             self.endorsed.add(key)
 
-    def add_line(self, san_cz: list[str], board: chess.Board | None = None, endorse_from: int | None = None) -> None:
-        """A verified line; with its start position also where each move is played, the squares occupied and the
-        material at its end. Moves from index ``endorse_from`` on are the engine's own choices."""
+    def add_line(self, san_cz: list[str], board: chess.Board | None = None, endorse_from: int | None = None,
+                 detail: bool = False) -> None:
+        """A verified line; with its start position also where each move is played and the claims about it.
+        Moves from index ``endorse_from`` on are the engine's own choices. ``detail`` adds what the first moves
+        attack, whether they check and which pieces are attacked or pinned after the first move."""
         self.lines.append(list(san_cz))
         for san in san_cz:
             self.add_move(san)
@@ -115,30 +207,80 @@ class Facts:
                 self.endorsed |= {(bare(san), "") for san in san_cz[endorse_from:]}
             return
         b = board.copy(stack=False)
-        start = _balance(b)
-        self.add_position(b)
+        if b.fen() not in self.current:
+            self.current.append(b.fen())
+        self._root_claims(b)
+        played: list[tuple[chess.Board, chess.Move]] = []
+        first_label: str | None = None
         for i, san in enumerate(san_cz):
-            try:
-                move = b.parse_san(to_english(bare(san), czech_first=True))
-            except ValueError:
+            move = _parse(b, bare(san))
+            if move is None:
                 break
+            fen = b.fen()
             seen = self.before.setdefault(bare(san), [])
-            if b.fen() not in seen:
-                seen.append(b.fen())
+            if fen not in seen:
+                seen.append(fen)
             if endorse_from is not None and i >= endorse_from:
-                self.endorsed.add((bare(san), b.fen()))
+                self.endorsed.add((bare(san), fen))
+            if i == 0:
+                first_label = C.label(b, move)
+            self._move_claims(b, move, first=i == 0, detail=detail and i < 2, line=None if i == 0 else first_label)
+            before = b.copy(stack=False)
             b.push(move)
-            self.add_position(b)
-        self.material = max(self.material, abs(_balance(b) - start))
+            played.append((before, move))
+            if i == 0:
+                if b.fen() not in self.current:
+                    self.current.append(b.fen())
+                where = C.where_after(C.label(before, move))
+                self.wheres.setdefault(b.fen(), where)
+                if detail:
+                    for cs, en in C.attacked_claims(b, self.you, where) + C.pinned_claims(b, self.you, where):
+                        self.add_claim(cs, en)
+        if not played:
+            return
+        end = _balance(b)
+        for j, (before, move) in enumerate(played):
+            key = (before.fen(), move.uci())
+            gain = (end - _balance(before)) * (1 if before.turn == chess.WHITE else -1)
+            self.net[key] = max(self.net.get(key, -99), gain)
+            taken = frozenset(_taken(pb, pm)[1].piece_type for pb, pm in played[j + 2::2]
+                              if pb.is_capture(pm))
+            self.later.setdefault(key, []).append((gain, taken))
+            if b.is_checkmate():
+                self.mating.add(key)
+        if len(played) > 1:
+            where = C.where_line_end(first_label, C.label(*played[-1]))
+            if C.material(b, self.you, ("", ""))[0] != C.material(board, self.you, ("", ""))[0]:
+                self.add_claim(*C.material(b, self.you, where))
+            for cs, en in C.structure_claims(b, self.you, where, since=board):
+                self.add_claim(cs, en)
+
+    def _move_claims(self, board: chess.Board, move: chess.Move, first: bool, detail: bool,
+                     line: str | None = None) -> None:
+        """Claims about one move; ``line`` names the first move of the line when the move is deeper in it."""
+        key = (board.fen(), move.uci())
+        capture = C.capture_claim(board, move, self.you, line)
+        if capture:
+            self.add_claim(*capture, about=key)
+        only = C.only_legal_claim(board, move, line)
+        if only:
+            self.add_claim(*only, about=key)
+            self.only[key] = "legal"
+        if board.gives_check(move) or (first and detail):
+            self.add_claim(*C.check_claim(board, move, line), about=key)
+        if detail or first:
+            after = board.copy(stack=False)
+            after.push(move)
+            hits = any(after.piece_at(sq) is not None and after.piece_at(sq).color != board.turn
+                       for sq in after.attacks(move.to_square))
+            if detail or hits:
+                self.add_claim(*C.reach_claim(board, move, self.you, line), about=key)
 
     def merge(self, other: "Facts") -> None:
         self.moves |= other.moves
-        self.mate = self.mate or other.mate
-        self.material = max(self.material, other.material)
         self.lines += other.lines
         for core, signs in other.suffixes.items():
             self.suffixes.setdefault(core, set()).update(signs)
-        self.occupied |= other.occupied
         for core, fens in other.before.items():
             seen = self.before.setdefault(core, [])
             seen += [fen for fen in fens if fen not in seen]
@@ -146,6 +288,33 @@ class Facts:
         for core, cls in other.grades.items():
             self.grades.setdefault(core, set()).update(cls)
         self.refuted |= other.refuted
+        renamed = {}
+        for cid, claim in other.claims.items():
+            known = self.texts.get(claim.cs)
+            if known is None:
+                if cid in self.claims:
+                    known = self.add_claim(claim.cs, claim.en)
+                else:
+                    self.claims[cid] = claim
+                    self.texts[claim.cs] = known = cid
+            if known != cid:
+                self.aliases[cid] = known
+            renamed[cid] = known
+        self.aliases.update({k: renamed.get(v, v) for k, v in other.aliases.items()})
+        for key, ids in other.about.items():
+            mine = self.about.setdefault(key, [])
+            mine += [renamed.get(i, i) for i in ids if renamed.get(i, i) not in mine]
+        for fen, where in other.wheres.items():
+            self.wheres.setdefault(fen, where)
+        self.rooted |= other.rooted
+        self.current += [fen for fen in other.current if fen not in self.current]
+        for key, gain in other.net.items():
+            self.net[key] = max(self.net.get(key, -99), gain)
+        for key, runs in other.later.items():
+            self.later.setdefault(key, []).extend(runs)
+        self.mating |= other.mating
+        for key, kind in other.only.items():
+            self.only[key] = "legal" if "legal" in (kind, self.only.get(key)) else kind
 
     def sequence(self, cores: list[str]) -> list[str] | None:
         """The verified SAN (with its own check signs) of a contiguous run of moves, if any line has it."""
@@ -164,6 +333,8 @@ class Checked:
     dropped: int
     # (FEN, UCI) of moves claimed prevented that stay legal there: the engine may still find them clearly worse.
     pending: list[tuple[str, str]] = field(default_factory=list)
+    # What was rejected and why (a code from REASONS), for asking the model again.
+    rejected: list[tuple[str, str]] = field(default_factory=list)
 
 
 def _verified_core(token: str, facts: Facts) -> str | None:
@@ -197,6 +368,9 @@ NUMBER_BEFORE = re.compile(r"(\d{1,3})(\.|…)\s*$")
 # "instead of 2… Jc6", "than e5", "místo Jc6": the move something is compared with, never the subject of a claim.
 COMPARED = re.compile(r"(?:\binstead\s+of|\brather\s+than|\bthan|\bmísto|\bnež|\boproti)\s+(?:\d{1,3}(?:\.|…)\s*)?$",
                       re.IGNORECASE)
+# "po 9… d5 10. Df3", "after 3. d5": the moves that set the time of a statement, not its subject.
+ANCHOR = re.compile(r"(?:\bpo|\bafter|\bfollowing)\s+(?:(?:tahu|move)\s+)?(?:\d{1,3}(?:\.|…)[\s\u00a0]*)?$",
+                    re.IGNORECASE)
 # Moves joined by "or", "and", commas or move numbers name one group ("2… cxd4 or 2… e6").
 GROUP_GLUE = re.compile(r"\s*(?:(?:,|/|\bor\b|\band\b|\bnebo\b|\bči\b|\ba\b|\bi\b)\s*)?(?:\d{1,3}(?:\.|…)\s*)?",
                         re.IGNORECASE)
@@ -205,17 +379,21 @@ CLAUSE_BREAK = re.compile(
     r"který|která|které|což|protože|ale|takže|tak|aby|jenže|neboť|kdežto|zatímco|přičemž|tím|oba|obě)\b)"
     r"|\s+(?=(?:because|since|protože|neboť|jelikož)\b)", re.IGNORECASE)
 
-POSITIVE = (r"better|best|stronger|strongest|correct|right|lepší|nejlepší|silnější|nejsilnější|správn\w*")
-NEGATIVE = (r"mistake|blunder|inaccuracy|error|worse|weaker|chyb\w*|hrub\w+\s+chyb\w*|nepřesn\w*|horší|slabší")
+POSITIVE = (r"better|best|stronger|strongest|correct|right|excellent|great|brilliant|strong|lepší|nejlepší|silnější"
+            r"|nejsilnější|správn\w*|výborn\w*|skvěl\w*|brilantn\w*|siln(?:ý|á|é)")
+MILD = r"good|solid|fine|reasonable|useful|playable|dobr\w*|solidn\w*|rozumn\w*|užitečn\w*|hrateln\w*"
+NEGATIVE = (r"mistake|blunder|inaccuracy|error|worse|weaker|bad|chyb\w*|hrub\w+\s+chyb\w*|nepřesn\w*|horší|slabší"
+            r"|špatn\w*")
 NEGATIVE_WORD = re.compile(rf"(?:{NEGATIVE})$", re.IGNORECASE)
+MILD_WORD = re.compile(rf"(?:{MILD})$", re.IGNORECASE)
 # "2… cxd4 was better", "2… Jc6 je chyba"
 VERDICT_AFTER = re.compile(
     r"\s+(?:(?:was|is|were|are|would\s+(?:have\s+been|be)|looks?|seems?)\s+"
-    r"(?:(?:also|clearly|much|even|probably|simply|still|far)\s+)*(?:the\s+|a\s+|an\s+)?"
+    r"(?:(?:also|clearly|much|even|probably|simply|still|far|a|an|the|very|really)\s+)*"
     r"(?:(?:much|clearly|even|far|big|serious|real)\s+)?"
     r"|(?:by\s+)?(?:bylo|byl|byla|byly|je|jsou|bude|budou)\s+(?:by\s+)?"
-    r"(?:(?:také|taky|jasně|mnohem|ještě|určitě|asi|tady|zde|velká|vážná)\s+)*)"
-    rf"(?P<w>{POSITIVE}|{NEGATIVE})(?!\w)", re.IGNORECASE)
+    r"(?:(?:také|taky|jasně|mnohem|ještě|určitě|asi|tady|zde|velká|vážná|velmi|moc|opravdu)\s+)*)"
+    rf"(?P<w>{POSITIVE}|{MILD}|{NEGATIVE})(?!\w)", re.IGNORECASE)
 # "better was 2… cxd4", "lepší bylo 2… cxd4", "you should have played", "měl jsi hrát"
 VERDICT_BEFORE = re.compile(
     r"(?:\b(?P<w>better|best|stronger|strongest|correct|right)(?:\s+(?:move|choice|option|reply|try|idea))?"
@@ -228,6 +406,9 @@ VERDICT_BEFORE = re.compile(
     r"|\bshould\s+(?:have\s+played|play)\s+(?:instead\s+)?"
     r"|\bměl(?:a|i)?\s+(?:jsi|bys|by|jste)\s+(?:(?:spíš|raději|radši|místo\s+toho)\s+)?(?:hrát|zahrát|táhnout)\s+)"
     r"(?:\d{1,3}(?:\.|…)\s*)?$", re.IGNORECASE)
+# "the engine recommends 4. Jc3": a move named as the engine's choice must be one.
+RECOMMEND = re.compile(r"\b(?:doporuč\w*|recommend\w*|prefer\w*|navrhuj\w*|suggest\w*|volí|chooses|picks)\b",
+                       re.IGNORECASE)
 
 # A move that stops another one ("avoids that push", "zabrání postupu d5", "after e6, d5 is not possible").
 PREVENT = re.compile(
@@ -254,33 +435,183 @@ ADVICE = re.compile(
     r"^\s*(?:(?:next\s+time|in\s+(?:the\s+)?future|always|so|then|instead|try\s+to|remember\s+to|rule|tip|příště|vždy"
     r"|vždycky|proto|zkus|raději|radši|pravidlo|tip)\W+)*(?:avoid|prevent|stop|dodge|don[’']t|do\s+not|never)\b",
     re.IGNORECASE)
-PIECE_WORDS = r"pawns?|knights?|bishops?|rooks?|queens?|kings?|pěš\w*|jezd\w*|střel\w*|věž\w*|dám\w*|král\w*"
+# "dámské křídlo", "královská rošáda" name a wing or castling, not a queen or a king.
+PIECE_WORDS = (r"pawns?|knights?|bishops?|rooks?|queens?|kings?|pěš\w*|jezd\w*|střel\w*|věž\w*|dám(?!sk)\w*"
+               r"|král(?!ovsk)\w*")
+ANY_PIECE = r"pieces?|figur\w*"
+CAPTURE_VERB = (r"takes?|took|taking|captur(?:e|es|ed|ing)|remov(?:e|es|ed|ing)|eliminat(?:e|es|ed|ing)|grabs?|grabbed"
+                r"|snaps?\s+off|picks?\s+off|bere|bereš|brát|vezme|vezmeš|vzít|vzal\w*|sebere|sebereš|sebral\w*"
+                r"|odstran(?:í|íš|il\w*)|zbaví\w*\s+se")
+GAIN_VERB = (r"wins?|won|winning|gains?|gained|nets?|netted|picks?\s+up|picked\s+up|získ(?:á|áš|al\w*|at|áv\w*)"
+             r"|vyhra(?:je|ješ|l\w*)|vyhráv\w*")
 CAPTURE = re.compile(
-    r"\b(?:takes?|took|taking|captur(?:e|es|ed|ing)|remov(?:e|es|ed|ing)|eliminat(?:e|es|ed|ing)|grabs?|grabbed"
-    r"|snaps?\s+off|picks?\s+off|bere|bereš|vezme|vezmeš|vzal\w*|sebere|sebereš|sebral\w*|odstran(?:í|íš|il\w*)"
-    rf"|zbaví\w*\s+se)\s+(?:back\s+)?(?:\w+\s+){{0,2}}(?P<piece>{PIECE_WORDS})(?!\w)"
-    rf"|(?P<piece2>pěš\w*|jezd\w*|střel\w*|věž\w*|dám\w*)\s+(?:\w+\s+){{0,2}}(?:bere|vezme|sebere|odstraní|vezmeš|sebereš)(?!\w)",
+    rf"\b(?:(?P<gain>{GAIN_VERB})|(?:{CAPTURE_VERB}))\s+(?:back\s+)?(?:[\w’']+\s+){{0,2}}"
+    rf"(?P<piece>{PIECE_WORDS}|{ANY_PIECE}|kvalit\w*|exchange)(?!\w)"
+    rf"|(?P<piece2>pěš\w*|jezd\w*|střel\w*|věž\w*|dám\w*|figur\w*)\s+(?:\w+\s+){{0,2}}"
+    rf"(?P<verb2>bere|vezme|sebere|odstraní|vezmeš|sebereš|(?P<gain2>získ(?:á|áš)|vyhraje\w*))(?!\w)",
     re.IGNORECASE)
 ATTACK = re.compile(
     r"\b(?:attack(?:s|ed|ing)?|chas(?:e|es|ed|ing)|kick(?:s|ed|ing)?|hit(?:s|ting)?|threaten(?:s|ed|ing)?"
     r"|harass(?:es|ed|ing)?|go(?:es)?\s+after|napad(?:á|áš|ne|neš|l\w*)|(?:za)?útoč(?:í|íš|il\w*)\s+na"
     r"|vyžen(?:e|eš)|vyhnal\w*|zažen(?:e|eš)|zahnal\w*|ohrožuj(?:e|eš)|ohroz(?:í|íš|il\w*)|hon(?:í|íš))"
-    rf"\s+(?:\w+\s+){{0,2}}(?P<piece>{PIECE_WORDS})(?!\w)", re.IGNORECASE)
+    rf"\s+(?:[\w’']+\s+){{0,2}}(?P<piece>{PIECE_WORDS}|{ANY_PIECE})(?!\w)", re.IGNORECASE)
+COVER = re.compile(
+    r"\b(?:napad(?:á|áš|ne|neš)|kontroluj(?:e|eš)|pokrýv(?:á|áš)|hlíd(?:á|áš)|míř(?:í|íš)\s+na|controls?|covers?"
+    r"|attacks?|eyes|targets?|hits?|attacking|controlling|covering|eyeing|targeting|hitting)\s+(?:(?:i\s+|also\s+)?(?:pole|the|squares?|na)\s+)?"
+    r"(?P<sq>[a-h][1-8](?:(?:\s*,\s*|\s+(?:a|and|i)\s+)[a-h][1-8])*)(?!\w)", re.IGNORECASE)
+CHECK_DEED = re.compile(
+    r"\b(?:(?P<n1>ne)?(?:dává|dá|dal\w*|dáváš|dáš)\s+(?:\w+\s+)?šach(?:em)?\b|(?P<n2>není|nebude|nebyl\w*)\s+šach\b"
+    r"|je\s+(?:to\s+)?(?:(?:zároveň|také|taky|navíc|i)\s+)?šach\b|se\s+šachem|šachuj(?:e|eš)\b"
+    r"|(?:a\s+)?(?:zároveň|také|taky|navíc)\s+(?:i\s+)?šach\b|(?<!pod\s)(?<!\w)šachem\b"
+    r"|(?:and\s+)?(?:also\s+)?(?:is\s+|was\s+)?(?:also\s+)?(?:a\s+)?check\s+(?:as\s+well|too)\b"
+    r"|giv(?:es|ing|e)\s+(?:a\s+)?check\b|(?:is|was)\s+(?P<n3>not\s+)?(?:a\s+)?check\b|(?P<n4>isn[’']t)\s+(?:a\s+)?check\b"
+    r"|with\s+(?:a\s+)?check\b|checks\s+the\s+king)", re.IGNORECASE)
+MATE_DEED = re.compile(
+    r"\b(?:(?P<n1>ne)?(?:dává|dá|dáváš|dáš)\s+(?:\w+\s+)?mat\b|(?P<n2>není)\s+(?:to\s+)?mat\b|je\s+(?:to\s+)?mat\b"
+    r"|matuje\b|(?P<lead>vede\s+k\s+(?:vynucenému\s+)?matu)|(?:is|was)\s+(?P<n3>not\s+)?(?:a\s+)?(?:check)?mate\b"
+    r"|(?P<n4>isn[’']t)\s+(?:a\s+)?(?:check)?mate\b|(?:gives|delivers)\s+(?:check)?mate\b|mates\b"
+    r"|(?P<lead2>leads?\s+to\s+(?:a\s+)?(?:forced\s+)?(?:check)?mate))", re.IGNORECASE)
 PIECE_TYPE = (("pawn", chess.PAWN), ("pěš", chess.PAWN), ("knight", chess.KNIGHT), ("jezd", chess.KNIGHT),
               ("bishop", chess.BISHOP), ("střel", chess.BISHOP), ("rook", chess.ROOK), ("věž", chess.ROOK),
               ("queen", chess.QUEEN), ("dám", chess.QUEEN), ("king", chess.KING), ("král", chess.KING))
-# Words that may stand between a move and its verb ("2… cxd4 only takes", "3. d5 a ten vyžene").
+# Words that may stand between a move and its verb ("2… cxd4 only takes", "3. d5 a ten vyžene", "10. Df3 může").
 SUBJECT_GAP = re.compile(
-    r"\s*(?:(?:only|just|then|also|both|simply|immediately|would|will|and|jen|jenom|také|taky|i|hned|pak|právě|už|a"
-    r"|ten|to|tak|by)\s+)*", re.IGNORECASE)
+    r"[\s\u00a0]*(?:(?:only|just|then|also|both|simply|immediately|would|will|and|can|could|you|now|jen|jenom|také"
+    r"|taky|i|hned|pak|právě|už|a|ten|to|tak|by|jsi|jste|se|si|ti|mu|ho|jí|ji|může|můžeš|mohou|můžou|teď|soupeř|bílý|černý"
+    r"|white|black|the\s+opponent|opponent)\s+)*", re.IGNORECASE)
 # The Czech verbs (and object-first phrases) whose subject may follow them ("Pěšce odstraní jen 2… cxd4").
-CZECH_DEED = re.compile(r"(?:bere|vezm|vzal|sebe|sebr|odstran|zbav|napad|útoč|zaútoč|vyžen|vyhnal|zažen|zahnal|ohrož"
-                        r"|ohroz|hon|pěš|jezd|střel|věž|dám)", re.IGNORECASE)
-INSTRUMENT = re.compile(r"\s*(?:with|by|via|using)\s+(?:the\s+)?(?:move\s+)?(?:\d{1,3}(?:\.|…)\s*)?", re.IGNORECASE)
+CZECH_DEED = re.compile(r"(?:bere|brát|vzít|vezm|vzal|sebe|sebr|odstran|zbav|napad|útoč|zaútoč|vyžen|vyhnal|zažen|zahnal|ohrož"
+                        r"|ohroz|hon|pěš|jezd|střel|věž|dám|figur|získ|vyhra|dává|dá|kontrol|pokrýv|hlíd|míř)",
+                        re.IGNORECASE)
+# "takes a pawn with 3. Nxd5", "take a pawn, for example 3. Nxd5 or 3. exd5": the moves after the verb do it.
+INSTRUMENT = re.compile(r"[\s,]*(?:with|by|via|using|for\s+example|e\.g\.|such\s+as|například|např\.|třeba)[\s,]+"
+                        r"(?:the\s+)?(?:move\s+)?(?:\d{1,3}(?:\.|…)[\s\u00a0]*)?", re.IGNORECASE)
+# "the only good move was 11. bxc3", "jediný dobrý tah je 9. Dd3": the move after "was" is the subject.
+COPULA = re.compile(r"\s+(?:was|is|would\s+have\s+been|would\s+be|je|bylo|byl|byla|by\s+byl[oa]?)\s+"
+                    r"(?:\d{1,3}(?:\.|…)[\s\u00a0]*)?", re.IGNORECASE)
 ANAPHOR = re.compile(
     r"\b(?:it|this|that|which|they|both|either|each|these|those|ten|tento|tenhle|to|tím|tímto|což|který|která"
-    r"|které|jenž|oba|obě|ty)(?:\s+(?:move|moves|push|tah|tahy|tahem|postup))?\s+(?:(?:would|will|also|then|by|také"
-    r"|taky|hned|pak|ti|tomu)\s+)*$", re.IGNORECASE)
+    r"|které|kterým|kterou|kterého|jenž|jímž|oba|obě|ty)(?:\s+(?:move|moves|push|tah|tahy|tahem|postup))?\s+"
+    r"(?:(?:would|will|also|then|by|také|taky|hned|pak|ti|tomu|you|můžeš|můžete)\s+)*$", re.IGNORECASE)
+# "9. e3, po kterém získáš pěšce", "after which you win": the time is after the move named before.
+AFTER_WHICH = re.compile(r"\b(?:po\s+(?:kterém|které|něm|němž)|after\s+(?:which|it|that))\s+(?:[\w’']+\s+){0,2}$",
+                         re.IGNORECASE)
+SIDE_CAN = re.compile(r"\b(?:soupeř|opponent|bílý|černý|white|black)\w*\s+(?:\w+\s+)?(?:může|můžou|mohou|can"
+                      r"|could)\s+$", re.IGNORECASE)
+# Another piece or side named as the subject ("tvoje dáma napadá", "soupeř bere"): not the earlier move's deed.
+PIECE_SUBJECT = re.compile(rf"\b(?:{PIECE_WORDS}|{ANY_PIECE}|soupeř\w*|opponent\w*|bíl\w*|čern\w*|white|black"
+                           r"|he|she)(?!\w)", re.IGNORECASE)
+# Who does it: "bereš", "získáš", "you win" (the player) or "soupeř vezme", "White takes".
+SECOND_PERSON = re.compile(r"(?:eš|íš|áš|ěš)$", re.IGNORECASE)
+ACTOR_BEFORE = re.compile(r"\b(?P<a>you|jsi|soupeř\w*|opponent|bíl\w+|white|čern\w+|black)\b(?:\s+[\w’']+){0,2}\s*$",
+                          re.IGNORECASE)
+ACTOR_AFTER = re.compile(r"^\s+(?:[\w’']+\s+)?(?P<a>soupeř\w*|bíl\w+|čern\w+)\b", re.IGNORECASE)
+
+# Statements that only a cited claim may make. Each is checked per clause, outside the spans proven above.
+DEFENCE = re.compile(
+    r"\b(?:kry(?:je|ješ|jí|l\w*|t\w*)|nekry\w*|nekrýt\w*|chrán(?:í|íš|il\w*|ěn\w*)|vis(?:í|ící\w*|et)|visel\w*"
+    r"|brán(?:í|íš|il\w*)\s+(?:\w+\s+)?(?:pěšc\w*|jezdc\w*|střelc\w*|věž\w*|dám\w*|král\w*|figur\w*|pole)"
+    r"|(?-i:defen[cdsz]\w*)|undefended|unprotected|protect\w*|hang(?:s|ing)?|hung|loose|en\s+prise|guard\w*"
+    r"|(?:to|can|could|will|would)\s+be\s+(?:taken|captured|won|lost)|for\s+free|zadarmo|bez\s+náhrady"
+    r"|(?:lze|jde|dá\s+se)\s+(?:\w+\s+)?(?:vzít|sebrat|brát))\b",
+    re.IGNORECASE)
+FORCING = re.compile(
+    r"\b(?:vynucen\w*|vynut\w*|jedin(?:ý|á|é|ou|ého|ým)\s+(?:\w+\s+)?(?:tah\w*|odpověď\w*|možnost\w*|obran\w*"
+    r"|pokračování|cest\w*)|nezbývá|nemá\s+(?:jinou|jiný|na\s+výběr)"
+    r"|musí(?:š|te|me)?\s+(?:\w+\s+)?(?:hrát|zahrát|táhnout|brát|vzít|ustoupit|odpovědět|krýt|bránit|jít|uhnout"
+    r"|vrátit|reagovat|obětovat|vyměnit|ztratit|dát)"
+    r"|forc(?:e|es|ed|ing)|only\s+(?:\w+\s+)?(?:move|reply|defen[cs]e|option|way)"
+    r"|(?:has|have|had)\s+to\s+(?:\w+\s+)?(?:play|take|move|retreat|give|block|defend|go|recapture|respond|answer"
+    r"|lose|trade|sacrifice)|must\s+(?:\w+\s+)?(?:play|take|move|retreat|give|block|defend|go|recapture|respond"
+    r"|answer|lose|trade|sacrifice)|no\s+(?:other\s+)?(?:choice|option|alternative)|nothing\s+better)\b",
+    re.IGNORECASE)
+THREAT = re.compile(r"\b(?:hroz(?:í|íš|ba|by|bu|bou|eb|bě|ící\w*|il\w*)|ohrož\w*|ohroz\w*|threat\w*)\b", re.IGNORECASE)
+TACTIC = re.compile(
+    r"\b(?:vaz(?:ba|by|bu|bou|eb|bě)|vázan\w*|váže|vidli\w*|past(?:i|í|ích|mi)?|pins?|pinn\w*|forks?|forking|forked"
+    r"|skewer\w*|trap\w*|odtažn\w*|discovered|x-ray|rentgen\w*)\b", re.IGNORECASE)
+CHECK_WORD = re.compile(r"\b(?:šach(?:u|em|ů|uj\w*|ov(?:at|al\w*|ání\w*)|ující\w*)?|checks?|checking|checked)\b",
+                        re.IGNORECASE)
+MATE_WORD = re.compile(r"\b(?:(?:za)?mat(?:em|u|y|ovat|uje|uješ|ující|ová|ovou|ové|ový|ovací)?|(?:check)?mat(?:e|es|ed"
+                       r"|ing))\b", re.IGNORECASE)
+MATERIAL = re.compile(
+    r"\b(?:(?:pěšc\w*|pěšák\w*|figur\w*|jezdc\w*|střelc\w*|věž\w*|dám\w*|kvalit\w*)\s+navíc|má(?:š|te|me)?\s+"
+    r"(?:\w+\s+){0,2}navíc|o\s+(?:\w+\s+)?(?:pěšce|pěšáka|figuru|kvalitu|jezdce|střelce|věž|dámu)\s+(?:víc|více|míň"
+    r"|méně|napřed|pozadu)|materiál\w*|material\w*|(?:pawn|piece|exchange|knight|bishop|rook|queen)s?\s+(?:up|down"
+    r"|ahead|behind)|(?:up|down|ahead|behind)\s+(?:by\s+)?(?:a|an|one|two|three|the)\s+(?:pawn|piece|exchange"
+    r"|knight|bishop|rook|queen)s?|extra\s+(?:pawn|piece|knight|bishop|rook|queen|exchange)s?"
+    r"|(?:get|gets|got|getting|win|wins|won)\s+(?:[\w’']+\s+){0,3}back"
+    r"|(?:získ\w*|dostan\w*|vezm\w*|ber\w*|vyhraj\w*|máš|má)\s+(?:\w+\s+){0,2}(?:zpátky|zpět)"
+    r"|(?:zpátky|zpět)\s+(?:\w+\s+)?(?:pěšc\w*|figur\w*|jezdc\w*|střelc\w*|věž\w*|dám\w*))\b", re.IGNORECASE)
+STRUCTURE = re.compile(
+    r"\b(?:zdvojen\w*|izolovan\w*|voln(?:ý|ého|ým|é|í|ých)\s+pěš\w*|pěšc\w*\s+(?:je\s+)?voln\w*|opožděn\w*"
+    r"|pěšcov\w+\s+ostrov\w*|slab(?:ý|ého|é|í)\s+pěš\w*|doubled|isolated|isolani|passed\s+pawns?|passers?"
+    r"|backward|pawn\s+islands?|hanging\s+pawns|weak\s+pawns?)\b", re.IGNORECASE)
+EVENT_VERB = (r"získ\w*|vyhra\w*|vyhraj\w*|ztrat\w*|ztrác\w*|přij(?:de|deš|dou)\s+o|přišel\w*\s+o|odevzd\w*|daruj\w*"
+              r"|oběť\w*|obětov\w*|sebr\w*|seber\w*|ukořist\w*|vymění\w*|vyměn\w*|výměn\w*|bere\w*|vezm\w*|vzal\w*"
+              r"|vzít|brát|win|wins|winning|won|gain\w*|grab\w*|picks?\s+up|picked\s+up|captur\w*|take|takes|taking"
+              r"|took|los(?:e|es|ing)|lost|drop\w*|giv(?:e|es|ing)\s+(?:up|away)|gave\s+(?:up|away)|sacrific\w*|trade\w*"
+              r"|exchang\w*|blunder\w*")
+EVENT_OBJECT = rf"{PIECE_WORDS}|{ANY_PIECE}|materiál\w*|material|kvalit\w*"
+# "gaining space with a pawn push", "získáš čas": space and time are not material.
+NOT_MATERIAL = r"(?!\s+(?:space|time|tempo|tempi|the\s+initiative|prostor\w*|čas\w*|tempa?|iniciativ\w*)\b)"
+EVENT = re.compile(rf"\b(?:{EVENT_VERB}){NOT_MATERIAL}(?:\s+[\w’']+){{0,3}}?\s+(?:{EVENT_OBJECT})(?!\w)"
+                   rf"|\b(?:{EVENT_OBJECT})(?:\s+[\w’']+){{0,2}}?\s+(?:{EVENT_VERB})(?!\w)", re.IGNORECASE)
+# "2. dxe5 je jediný dobrý tah", "it is the only good move": replayed against the engine's only-move facts.
+ONLY_DEED = re.compile(
+    r"\b(?:jedin(?:ý|ým|é|ou)\s+(?:(?P<good>(?:dobr|rozumn|správn)\w+)\s+|(?:možn|legáln)\w+\s+)?(?:tah\w*|možnost\w*)"
+    r"|(?:the\s+)?only\s+(?:(?P<good2>good|playable|reasonable|correct)\s+|legal\s+)?(?:move|option))\b",
+    re.IGNORECASE)
+# "pěšec na c4 je napadený a nekrytý", "your pawn on e4 is attacked and undefended": the state of a named square in
+# the position after the move named last, read the way the claims read it.
+STATE_VERB_CS = r"(?:je|zůstává|zůstane|bude)"
+STATE = re.compile(
+    rf"\b(?:{STATE_VERB_CS}\s+)?(?:(?:tvůj|tvoje|tvá|tvou|soupeřův|soupeřova|soupeřovo|bílý|bílá|černý|černá)\s+)?"
+    rf"(?P<piece>{PIECE_WORDS})\s+(?:na\s+)?(?P<sq>[a-h][1-8])\s+(?:{STATE_VERB_CS}\s+)?"
+    r"(?:(?:teď|nyní|stále|pořád|ještě|pak)\s+)?(?P<state>napaden(?:ý|á|é)(?:\s*(?:,\s*|\s+a\s+)(?:(?:ale|byť|však)\s+)?"
+    r"(?:ne)?kryt(?:ý|á|é))?|(?:ne)?kryt(?:ý|á|é))(?!\w)"
+    r"|\b(?:(?:your|the\s+opponent[’']s|white[’']s|black[’']s|the)\s+)?(?:(?P<piece2>pawn|knight|bishop|rook|queen)"
+    r"\s+on\s+(?P<sq2>[a-h][1-8])|(?P<sq3>[a-h][1-8])[\s-](?P<piece3>pawn|knight|bishop|rook|queen))\s+"
+    r"(?:is|remains|stays)\s+(?:(?:still|now|left)\s+)?(?P<state2>attacked(?:\s*(?:,\s*|\s+and\s+|\s+but\s+)"
+    r"(?:un|not\s+)?(?:defended|protected))?|(?:un|not\s+)?(?:defended|protected))\b", re.IGNORECASE)
+# "the knight attacks no enemy piece", "nenapadá žádnou figuru": the moved piece attacks nothing of the opponent's,
+# pawns included, as the claims count it.
+NO_ATTACK = re.compile(
+    r"\b(?:attacks?\s+no\s+(?:enemy\s+|opponent[’']s\s+)?(?:pieces?|units?)|(?:does\s+not|doesn[’']t)\s+attack\s+any"
+    r"\s+(?:enemy\s+)?pieces?|(?:(?:ne)?napad(?:á|áš)|ale)\s+žádn(?:ou|é)\s+(?:soupeřov\w+\s+)?figur\w*(?:\s+soupeře)?"
+    r"|but\s+no\s+(?:enemy\s+|opponent[’']s\s+)?pieces?)", re.IGNORECASE)
+BEFORE_WORD = re.compile(r"\b(?:před|předtím|dřív|before|previously|earlier)\b", re.IGNORECASE)
+DEEDS = (("capture", CAPTURE), ("no_attack", NO_ATTACK), ("attack", ATTACK), ("cover", COVER), ("only", ONLY_DEED), ("check", CHECK_DEED),
+         ("mate", MATE_DEED), ("state", STATE))
+# "bere pěšce na c6 a dává šach": a verb joined to the previous deed by "and" has the same subject.
+JOINED = re.compile(r"(?:\s+(?:na|on|at)\s+[a-h][1-8])?\s*,?\s*(?:a|and|i)\s+(?:(?:also|zároveň|také|taky|navíc"
+                    r"|ještě|then|pak|hned)\s+)*", re.IGNORECASE)
+# The clause after "…napadá jezdce na c6": "ale je krytý", "který je nekrytý", "but it is defended".
+DEFENDED_TAIL = re.compile(
+    r"\s*(?:(?:ale|avšak|jenže|a)\s+)?(?:(?:který|která|které|ten|ta|to)\s+)?(?:je\s+)?(?:ale\s+)?"
+    r"(?:(?P<neg>ne)kryt(?:ý|á|é)|kryt(?:ý|á|é))[.!]?\s*"
+    r"|\s*(?:(?:but|which|and|though)\s+)?(?:(?:it|that\s+piece|the\s+piece)\s+)?(?:is|was|['’]s)?\s*"
+    r"(?:(?P<neg2>not\s+|un)?(?:defended|protected))[.!]?\s*", re.IGNORECASE)
+DETECTORS = (("material", MATERIAL), ("material", EVENT), ("structure", STRUCTURE), ("defence", DEFENCE),
+             ("forcing", FORCING), ("threat", THREAT), ("tactic", TACTIC), ("mate", MATE_WORD),
+             ("check", CHECK_WORD))
+# General advice ("Příště si zkontroluj, jestli je figura krytá.") with no move or square states no fact.
+GENERIC = re.compile(
+    r"^[\s\"„“']*(?:pravidlo|tip|příště|vždy|vždycky|nikdy|obecně|když|pokud|jestli|kdykoli|než|před|zapamatuj"
+    r"|pamatuj|nezapomeň|hlídej|kontroluj|zkontroluj|dávej|ujisti|zkus|snaž|nenechávej|nenech|nehraj|hraj|kryj"
+    r"|chraň|vyvíjej|rozvíjej|mysli|počítej|sleduj|podívej|dívej|pozor|rule|next\s+time|always|never|in\s+general"
+    r"|generally|whenever|when|if|before|remember|don[’']t|do\s+not|make\s+sure|check\s+whether|check\s+if"
+    r"|look\s+for|try\s+to|keep|watch|protect|defend|develop|castle|think|count|avoid)\b", re.IGNORECASE)
+# "jezdec na f3", "the knight on c6", "the d4 pawn", "pěšec d4": a claim that such a piece stands on that square.
+PIECE_AT = re.compile(
+    r"\b(?P<w>král\w*|dám(?:a|u|y|ou|ě)\b|věž\w*|střel\w*|jezd\w*|pěš\w*|figur\w*|kings?|queens?|rooks?|bishops?"
+    r"|knights?|pawns?|pieces?)\s+(?:(?:na|on|at)\s+(?:pol(?:i|e)\s+)?)?(?P<sq>[a-h][1-8])(?!\w)"
+    r"|\b(?:the\s+(?=[a-h][1-8][\s-])|(?=[a-h][1-8]-))(?P<sq2>[a-h][1-8])[\s-]"
+    r"(?P<w2>king|queen|rook|bishop|knight|pawn|piece)\b", re.IGNORECASE)
+# Possessives may stand one word before the piece ("your active knight"); a colour word only right before it
+# ("černého střelce", "the white knight"), so a subject ("černý může vzít střelce") is not taken for the owner.
+OWNER = re.compile(
+    r"(?:(?P<o>tv(?:ůj|oje|oji|ojí|ého|ému|ým|ou|é|á|í|ých|ými)|your|soupeřův|soupeřov\w*|opponent[’']s)"
+    r"\s+(?:[\w’']+\s+)?|(?P<c>bíl\w+|white(?:[’']s)?|čern\w+|black(?:[’']s)?)\s+)$", re.IGNORECASE)
 
 
 @dataclass
@@ -292,6 +623,11 @@ class Placed:
     board: chess.Board
     move: chess.Move
 
+    def after(self) -> chess.Board:
+        board = self.board.copy(stack=False)
+        board.push(self.move)
+        return board
+
 
 @dataclass
 class Mention:
@@ -300,13 +636,6 @@ class Mention:
     core: str
     placed: Placed | None
     compared: bool
-
-
-def _parse(board: chess.Board, core: str) -> chess.Move | None:
-    try:
-        return board.parse_san(to_english(core, czech_first=True))
-    except ValueError:
-        return None
 
 
 def _place(core: str, facts: Facts, ply: int | None) -> Placed | None:
@@ -349,7 +678,8 @@ def _groups(text: str, mentions: list[Mention]) -> list[list[Mention]]:
 
 
 def _verdicts_ok(clause: str, groups: list[list[Mention]], facts: Facts) -> bool:
-    """"X was better/best" needs a move the engine chose or graded well; "X is a mistake" one it graded so."""
+    """"X was better/best/good" needs a move the engine chose or graded so; "X is a mistake" one it graded so."""
+    recommend = RECOMMEND.search(clause) is not None
     for group in groups:
         subject = [m for m in group if not m.compared]
         if not subject:
@@ -358,14 +688,20 @@ def _verdicts_ok(clause: str, groups: list[list[Mention]], facts: Facts) -> bool
         before = VERDICT_BEFORE.search(clause[:group[0].start])
         word = after.group("w") if after else (
             before.group("w") or before.group("w2") or before.group("w3") or "better") if before else None
+        if word is None and recommend:
+            word = "best"
         if word is None:
             continue
         negative = NEGATIVE_WORD.match(word) is not None
+        mild = MILD_WORD.match(word) is not None
         for m in subject:
             keys = {(m.core, "")} | ({(m.core, m.placed.board.fen())} if m.placed else set())
-            if negative and not any(facts.grades.get(key, set()) & BAD_GRADES for key in keys):
+            grades = set().union(*(facts.grades.get(key, set()) for key in keys))
+            if negative and not grades & BAD_GRADES:
                 return False
-            if not negative and not keys & facts.endorsed:
+            if mild and not (keys & facts.endorsed or grades & (GOOD_GRADES | {"good"})):
+                return False
+            if not negative and not mild and not keys & facts.endorsed:
                 return False
     return True
 
@@ -396,8 +732,7 @@ def _roles(here: list[Placed], history: list[list[Placed]]) -> tuple[list[Placed
 
 
 def _after(actor: Placed, target: Placed) -> tuple[chess.Board, chess.Move | None] | None:
-    board = actor.board.copy(stack=False)
-    board.push(actor.move)
+    board = actor.after()
     if board.turn != target.board.turn:
         return None
     return board, _parse(board, target.core)
@@ -437,60 +772,386 @@ def _causes_ok(clause: str, local: list[Mention], history: list[list[Placed]], f
     return ok
 
 
+def _own_piece(gap: str, subject: list[Placed | None], you: chess.Color | None) -> bool:
+    """"Tvůj pěšec na c4 napadá…": the one piece named before the verb is the piece the subject move moved."""
+    words = list(PIECE_SUBJECT.finditer(gap))
+    if len(words) != 1 or not re.fullmatch(PIECE_WORDS, words[0].group(0), re.IGNORECASE):
+        return False
+    kind = _piece_type(words[0].group(0))
+    lead = gap[:words[0].start()]
+    for p in subject:
+        if p is None:
+            return False
+        mover = p.board.turn
+        if kind != (p.move.promotion or p.board.piece_type_at(p.move.from_square)):
+            return False
+        squares = re.findall(r"(?<!\w)[a-h][1-8](?!\w)", gap[words[0].end():])
+        if squares and squares != [chess.square_name(p.move.to_square)]:
+            return False
+        if re.search(r"\b(?:tv\w*|your)\s+$", lead, re.IGNORECASE) and you is not None and mover != you:
+            return False
+        if re.search(r"\b(?:soupeř\w*|opponent\W?s?)\s+$", lead, re.IGNORECASE) and (you is None or mover == you):
+            return False
+        if re.search(r"\b(?:bíl\w*|white)\s+$", lead, re.IGNORECASE) and mover != chess.WHITE:
+            return False
+        if re.search(r"\b(?:čern\w*|black)\s+$", lead, re.IGNORECASE) and mover != chess.BLACK:
+            return False
+    return True
+
+
 def _subject(clause: str, start: int, end: int, groups: list[list[Mention]],
-             history: list[list[Placed]]) -> list[Placed | None] | None:
-    """The moves doing what the verb says: right before it, in Czech also right after it, or "it"/"ten"."""
+             history: list[list[Placed]], you: chess.Color | None = None,
+             piece_ok: bool = False, side_ok: bool = False) -> tuple[list[Placed | None] | None, bool]:
+    """The moves doing what the verb says: right before it, in Czech also right after it, or "it"/"ten"; and
+    whether they only set the time ("po 10. Df3 může vzít…")."""
     for group in reversed(groups):
         if group[-1].end <= start and SUBJECT_GAP.fullmatch(clause[group[-1].end:start]):
-            return [m.placed for m in group if not m.compared]
+            anchored = ANCHOR.search(clause[:group[0].start]) is not None
+            subject = [m.placed for m in group if not m.compared]
+            # "po 9… d5 10. Df3 může vzít…": the time is after the last move of the group.
+            return (subject[-1:] if anchored else subject), anchored
     czech = CZECH_DEED.match(clause[start:end]) is not None
     for group in groups:
         if group[0].start < end:
             continue
         gap = clause[end:group[0].start]
-        if INSTRUMENT.fullmatch(gap) or (czech and re.fullmatch(r"\s*(?:\w+\s+){0,2}(?:\d{1,3}(?:\.|…)\s*)?", gap)):
-            return [m.placed for m in group if not m.compared]
+        if INSTRUMENT.fullmatch(gap) or COPULA.fullmatch(gap) or (czech and re.fullmatch(r"[\s,]*(?:\w+[\s,]+){0,2}(?:\d{1,3}(?:\.|…)\s*)?",
+                                                                 gap)):
+            return [m.placed for m in group if not m.compared], False
         break
-    if ANAPHOR.search(clause[:start]) and history:
-        return list(history[-1])
+    earlier = [g for g in groups if g[-1].end <= start]
+    if AFTER_WHICH.search(clause[:start]) and (earlier or history):
+        named = [m.placed for m in earlier[-1] if not m.compared] if earlier else list(history[-1])
+        return named[-1:], True
+    # "2. c4…, kterým napadáš", "it attacks": the move named last, in this clause or before it.
+    if ANAPHOR.search(clause[:start]) and (earlier or history):
+        return ([m.placed for m in earlier[-1] if not m.compared] if earlier else list(history[-1])), False
+    # "2. dxe5 je nejlepší tah a bereš pěšce": the move named earlier in the clause, else the last one named,
+    # unless another piece is named as the subject in between.
+    if earlier:
+        group = earlier[-1]
+        anchored = ANCHOR.search(clause[:group[0].start]) is not None
+        subject = [m.placed for m in group if not m.compared]
+        subject = subject[-1:] if anchored else subject
+        gap = clause[group[-1].end:start]
+    elif history:
+        subject, anchored, gap = list(history[-1]), False, clause[:start]
+    else:
+        return None, False
+    if PIECE_SUBJECT.search(gap) and not (piece_ok and _own_piece(gap, subject, you)):
+        # "4. Dd5 je chyba, soupeř může vzít pěšce": a side that can do it is the position after the move.
+        if side_ok and SIDE_CAN.search(gap) and not re.search(rf"\b(?:{PIECE_WORDS}|{ANY_PIECE})(?!\w)", gap,
+                                                              re.IGNORECASE):
+            return subject[-1:], True
+        return None, False
+    return subject, anchored
+
+
+def _piece_type(word: str) -> int | None:
+    """The piece a word names; None for "figura"/"piece" (any piece but a pawn or the king)."""
+    return next((t for prefix, t in PIECE_TYPE if word.lower().startswith(prefix)), None)
+
+
+def _kind_ok(piece: chess.Piece | None, kind: int | None) -> bool:
+    if piece is None:
+        return False
+    return piece.piece_type == kind if kind is not None else piece.piece_type not in (chess.PAWN, chess.KING)
+
+
+UNKNOWN = "?"
+
+
+def _actor(clause: str, match: re.Match, you: chess.Color | None) -> chess.Color | None | str:
+    """Who the verb says acts: a colour, None when the move's own side, UNKNOWN when it names an unknown "you"."""
+    verb = match.groupdict().get("verb2") or match.group(0).split()[0]
+    named = ACTOR_BEFORE.search(clause[:match.start()]) or ACTOR_AFTER.match(clause[match.end():])
+    word = named.group("a").lower() if named else ""
+    # "můžeš vzít", "musíš brát": the modal before the verb names the player.
+    modal = re.search(r"([\w’']+)\s+$", clause[:match.start()])
+    second = SECOND_PERSON.search(verb) or (modal is not None and SECOND_PERSON.search(modal.group(1))
+                                            and modal.group(1).lower() != "příliš")
+    if word in ("you", "jsi") or (second and not word):
+        return UNKNOWN if you is None else you
+    if word.startswith(("soupeř", "opponent")):
+        return UNKNOWN if you is None else not you
+    if word.startswith(("bíl", "white")):
+        return chess.WHITE
+    if word.startswith(("čern", "black")):
+        return chess.BLACK
     return None
 
 
-def _piece_type(word: str) -> int:
-    return next(t for prefix, t in PIECE_TYPE if word.lower().startswith(prefix))
+def _square_after(clause: str, end: int) -> int | None:
+    found = re.match(r"\s+(?:na|on|at)\s+([a-h][1-8])\b", clause[end:], re.IGNORECASE)
+    return chess.parse_square(found.group(1)) if found else None
 
 
-def _deeds_ok(clause: str, groups: list[list[Mention]], history: list[list[Placed]]) -> bool:
-    """"2… cxd4 takes the pawn" must be such a capture; "3. d5 attacks the knight" must attack one."""
-    for match in CAPTURE.finditer(clause):
-        subject = _subject(clause, match.start(), match.end(), groups, history)
-        if subject is None:
+def _taken(board: chess.Board, move: chess.Move) -> tuple[int, chess.Piece | None]:
+    if board.is_en_passant(move):
+        square = move.to_square + (-8 if board.turn == chess.WHITE else 8)
+    else:
+        square = move.to_square
+    return square, board.piece_at(square)
+
+
+def _captures(p: Placed, kind: int | None, square: int | None, actor, gain: bool, facts: Facts) -> bool:
+    if not p.board.is_capture(p.move) or (actor is not None and actor != p.board.turn):
+        return False
+    where, piece = _taken(p.board, p.move)
+    if not _kind_ok(piece, kind) or (square is not None and where != square):
+        return False
+    need = max(1, VALUES[piece.piece_type] - 2)
+    return not gain or facts.net.get((p.board.fen(), p.move.uci()), -99) >= need
+
+
+def _gains_after(p: Placed, kind: int | None, actor, facts: Facts) -> bool:
+    """"Po 9. e3 získáš jezdce": in a verified line through ``p`` its mover later takes such a piece and is up
+    by at least that much at the line's end, not counting what ``p`` itself takes."""
+    if actor is not None and actor != p.board.turn:
+        return False
+    piece = _taken(p.board, p.move)[1] if p.board.is_capture(p.move) else None
+    own = VALUES[piece.piece_type] if piece else 0
+    need = max(1, VALUES[kind] - 2) if kind else 1
+    later = facts.later.get((p.board.fen(), p.move.uci()), [])
+    return any(gain - own >= need and (kind is None or kind in taken) for gain, taken in later)
+
+
+def _can_capture(p: Placed, kind: int | None, square: int | None, actor) -> bool:
+    """After ``p`` the side to move has a legal capture of such a piece (on ``square``)."""
+    board = p.after()
+    if actor is not None and actor != board.turn:
+        return False
+    for move in board.legal_moves:
+        if board.is_capture(move):
+            where, piece = _taken(board, move)
+            if _kind_ok(piece, kind) and (square is None or where == square):
+                return True
+    return False
+
+
+def _attacks(p: Placed, kind: int | None, square: int | None, only_moved: bool = False) -> bool:
+    """After ``p`` the moved piece, or (unless ``only_moved``) a line it opened, attacks such an enemy piece."""
+    side = p.board.turn
+    after = p.after()
+    for target, piece in after.piece_map().items():
+        if piece.color == side or not _kind_ok(piece, kind) or (square is not None and target != square):
             continue
-        kind = _piece_type(match.group("piece") or match.group("piece2"))
-        for p in subject:
-            if p is None or not p.board.is_capture(p.move):
-                return False
-            taken = chess.PAWN if p.board.is_en_passant(p.move) else p.board.piece_type_at(p.move.to_square)
-            if taken != kind:
-                return False
-    for match in ATTACK.finditer(clause):
-        subject = _subject(clause, match.start(), match.end(), groups, history)
-        if subject is None:
+        if target in after.attacks(p.move.to_square):
+            return True
+        if only_moved:
             continue
-        kind = _piece_type(match.group("piece"))
-        for p in subject:
-            if p is None:
-                return False
-            board = p.board.copy(stack=False)
-            board.push(p.move)
-            side = p.board.turn
-            if not any(board.is_attacked_by(side, sq) for sq in board.pieces(kind, not side)):
-                return False
+        if after.is_attacked_by(side, target) and not p.board.is_attacked_by(side, target):
+            return True
+    return False
+
+
+def _deeds(clause: str, groups: list[list[Mention]], history: list[list[Placed]],
+           facts: Facts) -> tuple[list[tuple[int, int]], str | None, tuple[chess.Board, int] | None]:
+    """Spans of verified deeds of named moves, or the code of the first deed that does not hold; and the last
+    square a deed took or attacked on (with its board), for a following "ale je krytý"."""
+    spans: list[tuple[int, int]] = []
+    found = sorted(((m.start(), kind, m) for kind, pattern in DEEDS for m in pattern.finditer(clause)),
+                   key=lambda item: item[0])
+    prev: tuple[int, list[Placed | None], bool] | None = None
+    target: tuple[chess.Board, int] | None = None
+    for _start, kind, match in found:
+        if any(s <= match.start() < e for s, e in spans):
+            continue
+        if kind == "state":
+            target = _state_ok(clause, match, groups, history)
+            if target is None:
+                return spans, "defence", None
+            spans.append(match.span())
+            continue
+        # "bere pěšce na c6 a dává šach", "taking the knight and giving check": the same subject does both.
+        if prev is not None and not prev[2] and JOINED.fullmatch(clause[prev[0]:match.start()]):
+            subject, anchored = prev[1], False
+        else:
+            subject, anchored = _subject(clause, match.start(), match.end(), groups, history, facts.you,
+                                         piece_ok=kind in ("capture", "attack", "no_attack", "cover"),
+                                         side_ok=kind == "capture")
+        actor = _actor(clause, match, facts.you) if kind in ("capture", "attack", "no_attack", "cover") else None
+        if not subject or actor == UNKNOWN or any(p is None for p in subject):
+            return spans, "own_words", None
+        if kind == "capture":
+            word = match.group("piece") or match.group("piece2")
+            if word.lower().startswith(("kvalit", "exchange")):
+                return spans, "own_words", None
+            piece = _piece_type(word)
+            gain = bool(match.group("gain") or match.group("gain2"))
+            square = _square_after(clause, match.end())
+            for p in subject:
+                if not (_captures(p, piece, square, actor, gain, facts)
+                        or (anchored and not gain and _can_capture(p, piece, square, actor))
+                        or (anchored and gain and _gains_after(p, piece, actor, facts))):
+                    return spans, "deed", None
+            p = subject[-1]
+            if square is not None:
+                target = (p.after(), square) if anchored else (p.board, _taken(p.board, p.move)[0])
+            if not _adjective_ok(match.group(0), target):
+                return spans, "defence", None
+        elif kind == "attack":
+            piece = _piece_type(match.group("piece"))
+            square = _square_after(clause, match.end())
+            named = re.search(rf"\b(?:{PIECE_WORDS})(?!\w)", clause[:match.start()], re.IGNORECASE) is not None
+            if not all((actor is None or actor == p.board.turn) and _attacks(p, piece, square, only_moved=named)
+                       for p in subject):
+                return spans, "deed", None
+            if square is not None:
+                target = (subject[-1].after(), square)
+            if not _adjective_ok(match.group(0), target if square is not None else None):
+                return spans, "defence", None
+        elif kind == "no_attack":
+            for p in subject:
+                after = p.after()
+                if (actor is not None and actor != p.board.turn) or any(
+                        after.color_at(sq) == (not p.board.turn) for sq in after.attacks(p.move.to_square)):
+                    return spans, "deed", None
+        elif kind == "cover":
+            squares = [chess.parse_square(s) for s in re.findall(r"[a-h][1-8]", match.group("sq"))]
+            for p in subject:
+                reach = p.after().attacks(p.move.to_square)
+                if (actor is not None and actor != p.board.turn) or not all(sq in reach for sq in squares):
+                    return spans, "deed", None
+        elif kind == "only":
+            good = bool(match.group("good") or match.group("good2"))
+            # "the only good move" is the engine's fact; "the only move" with no word for good is the only legal one.
+            if not all(facts.only.get((p.board.fen(), p.move.uci())) in (("good", "legal") if good else ("legal",))
+                       for p in subject):
+                return spans, "deed", None
+        elif kind == "check":
+            negative = any(match.group(n) for n in ("n1", "n2", "n3", "n4"))
+            if any(p.after().is_check() == negative for p in subject):
+                return spans, "deed", None
+        else:
+            negative = any(match.group(n) for n in ("n1", "n2", "n3", "n4"))
+            lead = bool(match.group("lead") or match.group("lead2"))
+            for p in subject:
+                mate = (p.board.fen(), p.move.uci()) in facts.mating if lead else p.after().is_checkmate()
+                if mate == negative:
+                    return spans, "deed", None
+        spans.append(match.span())
+        prev = (match.end(), subject, anchored)
+    return spans, None, target
+
+
+def _state_ok(clause: str, match: re.Match, groups: list[list[Mention]],
+              history: list[list[Placed]]) -> tuple[chess.Board, int] | None:
+    """The named square holds such a piece, attacked and/or (un)defended as said, after the move named last:
+    that position and square, or None."""
+    if BEFORE_WORD.search(clause):
+        return None
+    earlier = [m.placed for g in groups for m in g if m.end <= match.start() and not m.compared]
+    placed = earlier[-1] if earlier else next((g[-1] for g in reversed(history) if g), None)
+    if placed is None:
+        return None
+    board = placed.after()
+    square = chess.parse_square((match.group("sq") or match.group("sq2") or match.group("sq3")).lower())
+    piece = board.piece_at(square)
+    if not _kind_ok(piece, _piece_type(match.group("piece") or match.group("piece2") or match.group("piece3"))):
+        return None
+    state = (match.group("state") or match.group("state2")).lower()
+    if ("napaden" in state or "attacked" in state) and not board.attackers(not piece.color, square):
+        return None
+    said = re.search(r"(ne|un|not\s+)?(?:kryt|defended|protected)", state)
+    if said is not None and bool(board.attackers(piece.color, square)) == bool(said.group(1)):
+        return None
+    return board, square
+
+
+def _adjective_ok(words: str, target: tuple[chess.Board, int] | None) -> bool:
+    """"napadáš nekrytého pěšce na c4": a word for defended or not on the piece taken or attacked holds there."""
+    adj = re.search(r"\b(?:(ne)kryt\w*|kryt\w*|(un)defended|(un)protected|defended|protected)\b", words, re.IGNORECASE)
+    if adj is None:
+        return True
+    if target is None:
+        return False
+    board, square = target
+    piece = board.piece_at(square)
+    if piece is None:
+        return False
+    return bool(board.attackers(piece.color, square)) != bool(adj.group(1) or adj.group(2) or adj.group(3))
+
+
+def _defended_ok(clause: str, target: tuple[chess.Board, int] | None) -> bool | None:
+    """"…na c6, ale je krytý", "…, which is defended": None when the clause says nothing else, else whether the
+    piece just taken or attacked is defended (as the claims count it) as the clause says."""
+    tail = DEFENDED_TAIL.fullmatch(clause)
+    if tail is None:
+        return None
+    if target is None:
+        return False
+    board, square = target
+    piece = board.piece_at(square)
+    if piece is None:
+        return False
+    defended = bool(board.attackers(piece.color, square))
+    return defended != bool(tail.group("neg") or tail.group("neg2"))
+
+
+def _positions(at: int, mentions: list[Mention], history: list[list[Placed]], facts: Facts) -> list[chess.Board]:
+    """The positions a sentence talks about at offset ``at``: around the last move named before it, else the
+    verified positions of the request."""
+    prior = [m.placed for m in mentions if m.end <= at and m.placed is not None]
+    placed = prior[-1] if prior else next((group[-1] for group in reversed(history) if group), None)
+    if placed is not None:
+        return [placed.board, placed.after()]
+    return [chess.Board(fen) for fen in facts.current]
+
+
+def _pieces_ok(clause: str, offset: int, mentions: list[Mention], history: list[list[Placed]], facts: Facts) -> bool:
+    """"tvůj jezdec na g7", "the pawn on c4": that piece of that colour stands there in the position meant."""
+    for match in PIECE_AT.finditer(clause):
+        word = match.group("w") or match.group("w2")
+        square = chess.parse_square((match.group("sq") or match.group("sq2")).lower())
+        kind = _piece_type(word)
+        owner = OWNER.search(clause[max(0, match.start() - 40):match.start()])
+        color: chess.Color | None = None
+        if owner:
+            o = (owner.group("o") or owner.group("c")).lower()
+            if o.startswith(("tv", "your", "soupeř", "opponent")):
+                if facts.you is None:
+                    return False
+                color = facts.you if o.startswith(("tv", "your")) else not facts.you
+            else:
+                color = chess.WHITE if o.startswith(("bíl", "white")) else chess.BLACK
+        positions = _positions(offset + match.start(), mentions, history, facts)
+        if not any(_kind_ok(b.piece_at(square), kind) and (color is None or b.piece_at(square).color == color)
+                   for b in positions):
+            return False
     return True
 
 
+def _overlaps(span: tuple[int, int], spans: list[tuple[int, int]]) -> bool:
+    return any(s < span[1] and span[0] < e for s, e in spans)
+
+
+def _clause_problem(clause: str, offset: int, local: list[Mention], groups: list[list[Mention]],
+                    mentions: list[Mention], seen: list[list[Placed]], facts: Facts,
+                    pending: list[tuple[str, str]], generic: bool, state: dict) -> str | None:
+    defended = _defended_ok(clause, state.get("target"))
+    if defended is not None:
+        return None if defended else "defence"
+    if not _verdicts_ok(clause, groups, facts):
+        return "verdict"
+    if not _causes_ok(clause, local, seen, facts, pending):
+        return "cause"
+    spans, code, target = _deeds(clause, groups, seen, facts)
+    state["target"] = target
+    if code:
+        return code
+    if not generic:
+        for name, pattern in DETECTORS:
+            for match in pattern.finditer(clause):
+                if not _overlaps(match.span(), spans):
+                    return name
+    if not _pieces_ok(clause, offset, mentions, seen, facts):
+        return "piece_on"
+    return None
+
+
 def _claims_ok(text: str, facts: Facts, history: list[list[Placed]], pending: list[tuple[str, str]],
-               cuts: list[str] | None = None) -> str | None:
+               cuts: list[str], rejected: list[tuple[str, str]], generic: bool) -> str | None:
     """Check the claims clause by clause; an unverified clause and the rest of its sentence are cut off."""
     mentions = _mentions(text, facts)
     bounds, last = [], 0
@@ -499,20 +1160,21 @@ def _claims_ok(text: str, facts: Facts, history: list[list[Placed]], pending: li
         last = brk.end()
     bounds.append((last, len(text)))
     seen = list(history)
+    state: dict = {}
     for i, (start, end) in enumerate(bounds):
         clause = text[start:end]
         local = [Mention(m.start - start, m.end - start, m.core, m.placed, m.compared)
                  for m in mentions if start <= m.start < end]
         groups = _groups(clause, local)
-        if not (_verdicts_ok(clause, groups, facts) and _causes_ok(clause, local, seen, facts, pending)
-                and _deeds_ok(clause, groups, seen)):
+        code = _clause_problem(clause, start, local, groups, mentions, seen, facts, pending, generic, state)
+        if code:
+            rejected.append((text[start:].strip(), code))
             if i == 0:
                 return None
             kept = text[:bounds[i - 1][1]].rstrip(" ,;:–—\u00a0")
             ending = text.rstrip()[-1:] if text.rstrip()[-1:] in (".", "!", "?", "…") else ""
             history[:] = seen
-            if cuts is not None:
-                cuts.append(text[bounds[i][0]:])
+            cuts.append(text[bounds[i][0]:])
             return kept + ("" if kept.endswith((".", "!", "?", "…")) else ending)
         seen += [[m.placed for m in group if m.placed is not None] for group in groups
                  if any(m.placed is not None for m in group)]
@@ -520,8 +1182,25 @@ def _claims_ok(text: str, facts: Facts, history: list[list[Placed]], pending: li
     return text
 
 
-def _sentence_ok(sentence: str, facts: Facts, lang: str = "cs", history: list[list[Placed]] | None = None,
-                 pending: list[tuple[str, str]] | None = None, cuts: list[str] | None = None) -> str | None:
+def _generic(text: str) -> bool:
+    if CITED.search(text) or not GENERIC.match(text) or re.search(r"(?<!\w)[a-h][1-8](?!\w)", text):
+        return False
+    return not any(not names_square(text, m.start(), m.group(0)) for m in SAN_TOKEN.finditer(text))
+
+
+def _sentence_ok(sentence: str, facts: Facts, lang: str, history: list[list[Placed]],
+                 pending: list[tuple[str, str]], cuts: list[str], rejected: list[tuple[str, str]],
+                 copied: frozenset[str] = frozenset()) -> str | None:
+    if POISON in sentence:
+        rejected.append((sentence, "unknown_claim"))
+        return None
+    # Words the model copied itself fit its own sentence; a [T#] is put in place as a whole clause only.
+    for cited in CITED.finditer(sentence):
+        if cited.group(0) in copied:
+            continue
+        if not (PLACE_BEFORE.search(sentence[:cited.start()]) and PLACE_AFTER.match(sentence[cited.end():])):
+            rejected.append((sentence, "claim_inline"))
+            return None
     runs: list[list[tuple[int, int, str, str]]] = []
     previous_end = None
     for match in SAN_TOKEN.finditer(sentence):
@@ -531,6 +1210,7 @@ def _sentence_ok(sentence: str, facts: Facts, lang: str = "cs", history: list[li
             if names_square(sentence, match.start(), token):
                 previous_end = None
                 continue
+            rejected.append((sentence, "move"))
             return None
         item = (match.start(), match.end(), core, token[len(bare(token)):])
         glued = previous_end is not None and RUN_GLUE.fullmatch(sentence[previous_end:match.start()])
@@ -546,14 +1226,17 @@ def _sentence_ok(sentence: str, facts: Facts, lang: str = "cs", history: list[li
             start, end, core, claimed = run[0]
             printed = _signed(core, claimed, facts)
             if printed is None:
+                rejected.append((sentence, "move"))
                 return None
             replacements.append((start, end, in_language(printed, lang)))
             continue
         verified = facts.sequence([core for _s, _e, core, _c in run])
         if verified is None:
+            rejected.append((sentence, "move"))
             return None
         for (start, end, _core, claimed), san in zip(run, verified):
             if claimed == "#" and not san.endswith("#"):
+                rejected.append((sentence, "move"))
                 return None
             replacements.append((start, end, in_language(san, lang)))
     out, last = [], 0
@@ -563,44 +1246,104 @@ def _sentence_ok(sentence: str, facts: Facts, lang: str = "cs", history: list[li
         last = end
     out.append(sentence[last:])
     text = "".join(out)
-    if (MATE_WORD.search(text) or MATE_WORD_EN.search(text)) and not facts.mate:
-        return None
-    if GAIN_WORD.search(text) or GAIN_WORD_EN.search(text):
-        claimed = max((value for pattern, value in PIECE_VALUE if pattern.search(text)), default=0)
-        if claimed and facts.material < claimed - 1:
+    for match in [*PERCENT.finditer(text), *DECIMAL.finditer(text)]:
+        if match.group(0).replace(" ", "") not in facts.numbers and match.group(0) not in facts.numbers:
+            rejected.append((sentence, "number"))
             return None
-    if facts.occupied:
-        for match in [*PIECE_ON.finditer(text), *PIECE_ON_EN.finditer(text)]:
-            letter = next(v for k, v in PIECE_WORD.items() if match.group(1).lower().startswith(k))
-            if (letter, match.group(2)) not in facts.occupied:
-                return None
-    for match in PERCENT.finditer(text):
-        if match.group(0).replace(" ", "") not in facts.numbers:
-            return None
-    for match in DECIMAL.finditer(text):
-        if match.group(0) not in facts.numbers:
-            return None
-    return _claims_ok(text, facts, [] if history is None else history, [] if pending is None else pending, cuts)
+    return _claims_ok(text, facts, history, pending, cuts, rejected, _generic(text))
+
+
+def _verbatim(wording: str) -> re.Pattern:
+    """A claim copied word for word, whatever the spacing, case or "…"/"..." of its move numbers."""
+    parts = [re.escape(word).replace("…", r"(?:…|\.\.\.?)") for word in re.split(r"[\s\u00a0]+", wording) if word]
+    return re.compile(r"(?<!\w)" + r"[\s\u00a0]*".join(parts) + r"(?!\w)", re.IGNORECASE)
+
+
+def _cite(text: str, facts: Facts, lang: str) -> tuple[str, list[Claim], frozenset[str]]:
+    """Cited claims (and claims copied word for word) become sentinels; an unknown citation becomes POISON."""
+    used: list[Claim] = []
+    copied: set[str] = set()
+
+    def mark(claim: Claim, copy: bool = False) -> str:
+        used.append(claim)
+        char = chr(SENTINEL + len(used) - 1)
+        if copy:
+            copied.add(char)
+        return char
+
+    def cite(match: re.Match) -> str:
+        out = []
+        for key in re.split(r"\s*[,;]\s*", match.group(1)):
+            claim = facts.lookup(key)
+            out.append(POISON if claim is None else mark(claim))
+        return "; ".join(out)
+
+    text = CITE.sub(cite, text)
+    for claim in sorted(facts.claims.values(), key=lambda c: -len(c.cs)):
+        pattern = _verbatim(claim.en if lang == "en" else claim.cs)
+        text = pattern.sub(lambda _m, c=claim: mark(c, copy=True), text)
+    return RAW_CITE.sub(POISON, text), used, frozenset(copied)
+
+
+def _render(text: str, used: list[Claim], lang: str) -> str:
+    def words(match: re.Match) -> str:
+        claim = used[ord(match.group(0)) - SENTINEL]
+        wording = claim.en if lang == "en" else claim.cs
+        at_start = not text[:match.start()].strip(" \u00a0\"„“'")
+        return wording[:1].upper() + wording[1:] if at_start else wording
+    return CITED.sub(words, text)
+
+
+def _shown(text: str, used: list[Claim]) -> str:
+    """A rejected fragment as the model wrote it: claims back as ``[T3]``."""
+    text = CITED.sub(lambda m: f"[{used[ord(m.group(0)) - SENTINEL].id}]", text)
+    return text.replace(POISON, "[?]")
 
 
 def check(text: str, facts: Facts, lang: str = "cs") -> Checked:
     paragraphs, dropped = [], 0
     history: list[list[Placed]] = []
+    if facts.topic is not None:
+        board = chess.Board(facts.topic[0])
+        move = chess.Move.from_uci(facts.topic[1])
+        history.append([Placed(bare(to_czech(board.san(move))), (board.fullmove_number - 1) * 2
+                               + (board.turn == chess.BLACK), board, move)])
     pending: list[tuple[str, str]] = []
     cuts: list[str] = []
+    rejected: list[tuple[str, str]] = []
     text = MOVE_NUMBER.sub(lambda m: m.group(1) + "\u00a0", MARKDOWN.sub("", text))
     text = MOVE_NUMBER_TIGHT.sub(lambda m: m.group(1) + "\u00a0", text)
+    text, used, copied = _cite(text, facts, lang)
+    # "[T6] Lepší bylo…", "[T6] [T7]": a citation the model did not end with a full stop still ends its sentence.
+    text = CITE_GAP.sub(lambda m: m.group(1) + ("" if m.group(1) in copied else ".") + m.group(2), text)
+
+    # "…napadáš pěšce na d5 [T3].": a citation put after a sentence like a footnote is a sentence of its own.
+    def footnote(m: re.Match) -> str:
+        if m.group(2) in copied or PLACE_BEFORE.search(text[:m.start()]):
+            return m.group(0)
+        return "." + m.group(1) + m.group(2)
+    text = FOOTNOTE.sub(footnote, text)
+
+    # A footnote inside a sentence repeats what the sentence says, which is checked on its own: it is left out.
+    def inner(m: re.Match) -> str:
+        if m.group(2) in copied or PLACE_BEFORE.search(text[:m.start()]):
+            return m.group(0)
+        return ""
+    text = MID_FOOTNOTE.sub(inner, text)
     for paragraph in PARAGRAPH.split(text.strip()):
         kept = []
         for sentence in SENTENCE_END.split(paragraph.strip()):
             sentence = sentence.strip()
             if not sentence:
                 continue
-            ok = _sentence_ok(sentence, facts, lang, history, pending, cuts)
+            ok = _sentence_ok(sentence, facts, lang, history, pending, cuts, rejected, copied)
             if ok is None:
                 dropped += 1
             else:
-                kept.append(ok)
+                shown = _render(ok, used, lang)
+                # "… [T3]" at the end of a text: the claim's sentence still ends with a full stop.
+                kept.append(shown if SENTENCE_STOP.search(shown) else shown + ".")
         if kept:
             paragraphs.append(" ".join(kept))
-    return Checked("\n\n".join(paragraphs), dropped + len(cuts), list(dict.fromkeys(pending)))
+    return Checked("\n\n".join(paragraphs), dropped + len(cuts), list(dict.fromkeys(pending)),
+                   [(_shown(fragment, used), code) for fragment, code in rejected])

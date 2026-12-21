@@ -2,11 +2,14 @@
 
 Three tiers map to deployments: ``main`` (review and questions), ``fast`` (short live comments
 in training) and ``deep`` (on-demand "explain more"). Unset optional tiers fall back to ``main``.
+Every call logs its token usage and duration by purpose (comment, review, short, more, ask; "-retry" when the
+validator sent the text back), so the cost of each function can be read from the logs.
 """
 
 from __future__ import annotations
 
 import logging
+import time
 
 log = logging.getLogger(__name__)
 
@@ -54,10 +57,11 @@ class LLM:
         return self._client
 
     async def complete(self, instructions: str, prompt: str, tier: str = "main", max_output_tokens: int = 1500,
-                       effort: str | None = "low") -> str:
+                       effort: str | None = "low", purpose: str = "other") -> str:
         """Return the model's text answer; reasoning tokens count toward ``max_output_tokens``."""
         import openai
 
+        started = time.monotonic()
         client = self._get_client()
         model = self.deployment(tier)
         kwargs: dict = {"model": model, "instructions": instructions, "input": prompt,
@@ -71,6 +75,10 @@ class LLM:
                 raise
             kwargs.pop("reasoning")
             response = await client.responses.create(**kwargs)
+        usage = getattr(response, "usage", None)
+        log.info("llm usage purpose=%s tier=%s input_tokens=%s output_tokens=%s seconds=%.2f", purpose, tier,
+                 getattr(usage, "input_tokens", None), getattr(usage, "output_tokens", None),
+                 time.monotonic() - started)
         return (response.output_text or "").strip()
 
     async def close(self) -> None:

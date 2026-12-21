@@ -264,7 +264,8 @@ export interface CoachAnswer {
   ply: number;
   moves: string[];
   /** The move the question was about, when one was recognised. */
-  checked: { san: string; uci: string; legal: true } | { text: string; legal: false } | null;
+  /** `after`: moves the question named first ("2… e6" in "3. d5 after 2… e6"), numbered, English SAN. */
+  checked: { san: string; uci: string; legal: true; after?: string } | { text: string; legal: false } | null;
   answer: CoachText;
 }
 

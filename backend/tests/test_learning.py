@@ -254,12 +254,14 @@ def test_live_comments_only_in_training_and_validated(coached):
     game = h.new_game(mode="training", timeControl="untimed")
     assert game["coachComments"] is True
     state = h.wait_bot(h.move(game, "e2e4").json())
-    h.llm.replies = ["Tah e4 obsazuje střed. Lepší bylo Dh5."]
+    h.llm.replies = ["Tah e4 obsazuje střed. Lepší bylo Dh5.", "Tah e4 obsazuje střed."]
     first = h.post(f"/api/games/{game['id']}/coach/comment", {"ply": 0})
     assert first.status_code == 200, first.text
     body = first.json()
     assert body["text"] == "Tah e4 obsazuje střed." and (body["ply"], body["uci"], body["san"]) == (0, "e2e4", "e4")
     assert h.llm.calls[-1]["tier"] == "fast"
+    retry = h.llm.calls[-1]["prompt"]
+    assert "neprošla kontrolou faktů" in retry and "Lepší bylo Dh5" in retry, "a rejected text is written again"
     calls = len(h.llm.calls)
     assert h.post(f"/api/games/{game['id']}/coach/comment", {"ply": 0}).json() == body
     assert len(h.llm.calls) == calls
@@ -288,9 +290,11 @@ def test_live_comment_offers_an_equally_good_move_as_an_example(coached):
     english = h.client.put("/api/me/settings", json={"language": "en"},
                            headers={"X-CSRF-Token": h.csrf, "Origin": "http://localhost:5173"})
     assert english.status_code == 200
-    h.llm.replies = ["You could take a pawn, for example 3. Jxd5 or 3. exd5. That wins the queen."]
+    h.llm.replies = ["You could take a pawn, for example 3. Jxd5 or 3. exd5. That wins the queen.",
+                     "You could take a pawn, for example 3. Jxd5 or 3. exd5."]
     body = h.post(f"/api/games/{game['id']}/coach/comment", {"ply": 4}).json()
     prompt = h.llm.calls[-1]["prompt"]
+    assert "That wins the queen" in prompt, "the rejected sentence goes back to the model with its reason"
     assert "betterMove" in prompt and "equallyGoodIs" in prompt and "for example" in prompt
     assert body["text"].replace("\u00a0", " ") == "You could take a pawn, for example 3. Nxd5 or 3. exd5.", \
         "a comment is cached per language and checked like a Czech one"
