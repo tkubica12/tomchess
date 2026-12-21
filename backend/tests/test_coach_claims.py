@@ -1,0 +1,780 @@
+"""Verified claims (LLM-3): the coach audit's errors, cut answers and misread questions, in Czech and English.
+
+Every chess fact reaches the player either as a claim computed by code from the position it is about, or as a
+statement about a named move that the validator replays on the board. Anything else is sent back to the model with
+the reasons, and when that fails too the player gets a short answer built from the verified claims alone.
+"""
+
+import asyncio
+import random
+import re
+
+import chess
+
+from tomchess.analysis.classify import summarise
+from tomchess.coach import claims as C
+from tomchess.coach import notation
+from tomchess.coach.service import Coach, _before, _forced, move_facts
+from tomchess.coach.validate import Facts, check
+from tomchess.engines.core import EvalLine
+from tomchess.storage import MemoryRepository
+
+from .conftest import make_settings
+from .test_review import SICILIAN, comment_on_nc6, pos
+
+NBSP = "\u00a0"
+GAME_A = "e4 c5 d4 Nc6 dxc5 Nf6 Bc4 e6 Bg5 a6 Nc3 Bxc5 Nh3 h6 Bf4 Bd4 Qh5 d5 exd5".split()
+GAME_C = "d4 c5 c4 e6 d5 exd5".split()
+GAME_D = "c4 e5 g3 Bd6 Nf3 Nc6 d4 exd4 Nxd4 Ne5 Nf5 Bb4+ Bd2 Bxd2+ Qxd2 Nxc4 Qc3 d5 Nxg7+ Kf8".split()
+
+
+def board_after(moves: list[str]) -> chess.Board:
+    board = chess.Board()
+    for san in moves:
+        board.push_san(san)
+    return chess.Board(board.fen())
+
+
+def cz(board: chess.Board, sans: list[str]) -> list[str]:
+    b = board.copy()
+    out = []
+    for san in sans:
+        move = b.parse_san(san)
+        out.append(notation.to_czech(b.san(move)))
+        b.push(move)
+    return out
+
+
+def plain(text: str) -> str:
+    return text.replace(NBSP, " ")
+
+
+def codes(text: str, facts: Facts, lang: str) -> list[str]:
+    return [code for _fragment, code in check(text, facts, lang).rejected]
+
+
+def cite(facts: Facts, cs_text: str) -> str:
+    return f"[{facts.texts[cs_text]}]"
+
+
+# ------------------------------------------------------------------ audit errors
+
+
+def test_game_a_the_piece_taken_and_who_gains_come_from_the_line_position():
+    # After 10. exd5 Bxf2+ 11. Kxf2 Nxh5 Black takes White's queen on h5, not "you win the knight on h5".
+    board = board_after(GAME_A)
+    facts = Facts(you=chess.WHITE)
+    facts.root(board)
+    facts.add_line(cz(board, ["Bxf2+", "Kxf2", "Nxh5"]), board)
+    assert codes("Po 10… Sxf2+ 11. Kxf2 získáš jezdce na h5.", facts, "cs") == ["deed"]
+    assert codes("After 10… Bxf2+ 11. Kxf2 you win the knight on h5.", facts, "en") == ["deed"]
+    assert codes("Po 10… Sxf2+ 11. Kxf2 získáš dámu na h5.", facts, "cs") == ["deed"], "the opponent takes it"
+    assert check("Po 10… Sxf2+ 11. Kxf2 Jxh5 ti soupeř vezme dámu na h5.", facts).rejected == []
+    assert check("After 10… Bxf2+ 11. Kxf2 Nxh5 the opponent takes your queen on h5.", facts, "en").rejected == []
+    taken = "11…" + NBSP + "Jxh5 (ve variantě po 10…" + NBSP + "Sxf2+) bere tvou dámu na h5"
+    assert plain(check(f"Pozor na šach. {cite(facts, taken)}.", facts).text) == \
+        "Pozor na šach. 11… Jxh5 (ve variantě po 10… Sxf2+) bere tvou dámu na h5."
+    assert plain(check(f"Watch the check. {cite(facts, taken)}.", facts, "en").text) == \
+        "Watch the check. 11… Nxh5 (in the line after 10… Bxf2+) takes your queen on h5."
+
+
+def test_game_a_what_a_move_can_take_is_read_after_the_move_it_follows():
+    # After 9… d5 10. Qf3 the piece on c4 is White's bishop from 4. Bc4: 10… dxc4 takes a bishop, not a pawn.
+    board = board_after(GAME_A[:-1])
+    facts = Facts(you=chess.WHITE)
+    facts.root(board)
+    facts.add_line(cz(board, ["Qf3", "dxc4"]), board)
+    assert codes("Po 10. Df3 může černý vzít pěšce na c4.", facts, "cs") == ["deed"]
+    assert codes("After 10. Qf3 Black can take the pawn on c4.", facts, "en") == ["deed"]
+    assert check("Po 10. Df3 může černý vzít střelce na c4.", facts).rejected == []
+    assert check("After 10. Qf3 Black can take the bishop on c4.", facts, "en").rejected == []
+    assert codes("Po 10. Df3 můžeš vzít střelce na c4.", facts, "cs") == ["deed"], "it is Black who can take"
+
+
+def test_forced_only_with_one_legal_move_or_a_second_choice_a_mistake_worse():
+    # After 8… Bd4 the engine rates 9. Qd3, Qe2 and Qd2 alike: "9. Dd3 je vynucené" is not a fact.
+    board = board_after(GAME_A[:16])
+    facts = Facts(you=chess.WHITE)
+    facts.add_line(cz(board, ["Qd3"]), board, endorse_from=0)
+
+    def line(uci, cp):
+        return {"pv": [uci], "cp": cp, "mate": None, "wdl": None}
+
+    _forced(facts, board, [line("d1d3", 40), line("d1e2", 30)])
+    for text, lang, code in (("9. Dd3 je vynucený tah.", "cs", "forcing"), ("Musíš hrát 9. Dd3.", "cs", "forcing"),
+                             ("9. Dd3 je jediný dobrý tah.", "cs", "deed"), ("9. Qd3 is forced.", "en", "forcing"),
+                             ("9. Qd3 is the only move.", "en", "deed"),
+                             ("9. Qd3 is the only good move.", "en", "deed")):
+        assert codes(text, facts, lang) == [code], text
+    _forced(facts, board, [line("d1d3", 40), line("d1e2", -250)])
+    only = "9." + NBSP + "Dd3 je jediný dobrý tah; ostatní tahy engine hodnotí výrazně hůř"
+    assert plain(check(f"{cite(facts, only)}.", facts, "en").text) == \
+        "9. Qd3 is the only good move; the engine rates every other move clearly worse."
+    # Said of the named move, the engine's fact may be put in own words; "the only move" means the only legal one.
+    assert check("9. Dd3 je jediný dobrý tah.", facts).rejected == []
+    assert check("9. Qd3 is the only good move.", facts, "en").rejected == []
+    assert check("Jediný dobrý tah je 9. Dd3.", facts).rejected == []
+    assert check("The only good move was 9. Qd3.", facts, "en").rejected == []
+    assert codes("9. Qd3 is the only move.", facts, "en") == ["deed"]
+    assert codes("9. Dd3 je vynucený tah.", facts, "cs") == ["forcing"]
+
+
+def test_game_d_defence_is_read_from_the_attackers_and_defenders_of_the_square():
+    # After 11. Bg2 the queen on c3 defends the knight on g7 along c3–g7, so Kxg7 is illegal.
+    board = board_after(GAME_D)
+    assert board.fen() == "r1bq1knr/ppp2pNp/8/3p4/2n5/2Q3P1/PP2PP1P/RN2KB1R w KQ - 1 11"
+    move = board.parse_san("Bg2")
+    facts = Facts(you=chess.WHITE)
+    facts.root(board, _before(board, move))
+    facts.add_line(cz(board, ["Bg2"]), board, detail=True)
+    assert codes("11. Sg2 nechává černému nekrytou figuru na g7.", facts, "cs")[0] in ("defence", "piece_on")
+    assert codes("11. Bg2 leaves your knight on g7 undefended.", facts, "en") == ["defence"]
+    defended = "po 11." + NBSP + "Sg2 je tvůj jezdec na g7 napadený, ale krytý"
+    assert plain(check(f"Král na f8 jezdce nevezme; {cite(facts, defended)}.", facts).text) == \
+        "Král na f8 jezdce nevezme; po 11. Sg2 je tvůj jezdec na g7 napadený, ale krytý."
+    assert plain(check(f"{cite(facts, defended)}.", facts, "en").text) == \
+        "After 11. Bg2 your knight on g7 is attacked but defended."
+
+
+def test_game_c_structure_and_material_are_counted_on_the_board_the_sentence_is_about():
+    board = board_after(GAME_C)
+    facts = Facts(you=chess.WHITE)
+    facts.root(board)
+    facts.add_line(cz(board, ["Bf4", "d4", "e3", "Nf6", "Nf3", "dxe3", "fxe3"]), board, endorse_from=1)
+    facts.add_line(cz(board, ["cxd5", "Nf6", "Nc3", "g6", "e4", "d6", "h3", "Bg7"]), board, endorse_from=0)
+    # After 7. fxe3 only e3 stands on the e-file: no doubled pawns, but an isolated one.
+    assert "structure" in codes("In the engine line, you challenge it with e3, and after Nf6 and Nf3, Black trades "
+                                "it with dxe3; you recapture with fxe3, leaving you with doubled e-pawns.", facts, "en")
+    assert "structure" in codes("Po 7. fxe3 máš zdvojené pěšce na sloupci e.", facts, "cs")
+    assert not any("zdvojené" in c.cs and "sloupci e" in c.cs for c in facts.claims.values())
+    isolated = "na konci varianty 4." + NBSP + "Sf4 … 7." + NBSP + "fxe3 máš izolovaného pěšce na e3"
+    assert plain(check(f"{cite(facts, isolated)}.", facts, "en").text) == \
+        "At the end of the line 4. Bf4 … 7. fxe3 you have an isolated pawn on e3."
+    # 4. cxd5 only wins back the pawn: material is level at the end of the line.
+    assert "material" in codes("It’s the engine’s best move: Black replies with Nf6 without taking back, and you’re "
+                               "still a pawn up at the end of the verified line.", facts, "en")
+    assert "material" in codes("Po 7… Sg7 máš pořád pěšce navíc.", facts, "cs")
+    level = "na konci varianty 4." + NBSP + "cxd5 … 7…" + NBSP + "Sg7 je materiál vyrovnaný"
+    assert plain(check(f"Tah 4. cxd5 je tu nejlepší. {cite(facts, level)}.", facts).text) == \
+        "Tah 4. cxd5 je tu nejlepší. Na konci varianty 4. cxd5 … 7… Sg7 je materiál vyrovnaný."
+    assert plain(check(f"{cite(facts, 'v této pozici má soupeř navíc pěšce')}.", facts, "en").text) == \
+        "In this position the opponent has an extra pawn."
+
+
+def test_citations_are_checked_and_never_shown_raw():
+    board = board_after(GAME_C)
+    facts = Facts(you=chess.WHITE)
+    facts.root(board)
+    facts.add_line(cz(board, ["cxd5"]), board, detail=True)
+    claim = facts.texts["v této pozici má soupeř navíc pěšce"]
+    assert check(f"Hraj aktivně. [{claim}].", facts).rejected == []
+    for text, code in ((f"Hraj aktivně. [T99].", "unknown_claim"), ("Hraj aktivně. [T].", "unknown_claim"),
+                       (f"Kvůli [{claim}] hraj aktivně.", "claim_inline"), (f"Jak říká {claim}, hraj.", "unknown_claim")):
+        result = check(text, facts)
+        assert [c for _f, c in result.rejected] == [code], text
+        assert "[T" not in result.text and not re.search(r"\bT\d", result.text)
+    # A whole claim may follow a joining word: it is a clause, nothing has to be declined.
+    assert plain(check(f"Protože [{claim}], hraj aktivně.", facts).text) == \
+        "Protože v této pozici má soupeř navíc pěšce, hraj aktivně."
+    both = check(f"Hraj aktivně; [{claim}, {facts.texts['4.' + NBSP + 'cxd5 bere soupeřova pěšce na d5']}].", facts)
+    assert plain(both.text) == ("Hraj aktivně; v této pozici má soupeř navíc pěšce; "
+                                "4. cxd5 bere soupeřova pěšce na d5.")
+
+
+def test_the_same_fact_in_own_words_is_rejected_but_its_citation_passes():
+    board = board_after(GAME_C)
+    facts = Facts(you=chess.WHITE)
+    facts.root(board)
+    best = board.parse_san("cxd5")
+    facts.add_line(cz(board, ["cxd5", "Nf6"]), board, endorse_from=0, detail=True)
+    facts.add_only_good(board, best)
+    facts.add_no_mate()
+    pairs = [
+        ("v této pozici má soupeř navíc pěšce", "material", "Soupeř je o pěšce napřed.", "Black is a pawn up."),
+        ("v této pozici má soupeř zdvojené pěšce na sloupci d", "structure", "Černý má na sloupci d zdvojené pěšce.",
+         "Black's d-pawns are doubled."),
+        ("v této pozici je soupeřův pěšec na d5 napadený a nekrytý", "defence", "Pěšec na d5 visí.",
+         "The pawn on d5 is hanging."),
+        ("4." + NBSP + "cxd5 je jediný dobrý tah; ostatní tahy engine hodnotí výrazně hůř", "forcing",
+         "4. cxd5 je vynucený tah.", "4. cxd5 is forced."),
+        (C.NO_MATE[0], "mate", "Mat tu nehrozí.", "There is no mate here."),
+    ]
+    for claim, code, own_cs, own_en in pairs:
+        assert claim in facts.texts, claim
+        assert code in codes(own_cs, facts, "cs"), own_cs
+        assert code in codes(own_en, facts, "en"), own_en
+        assert check(f"{cite(facts, claim)}.", facts, "cs").rejected == []
+        assert check(f"{cite(facts, claim)}.", facts, "en").rejected == []
+    # What a named move takes, attacks or whether it checks may be said in own words: it is replayed on the board.
+    assert check("Tah 4. cxd5 bere pěšce na d5.", facts).rejected == []
+    assert plain(check("Tah 4. cxd5 nedává šach.", facts).text) == "Tah 4. cxd5 nedává šach.", "a claim copied inline"
+    assert codes("Tah 4. cxd5 dává šach.", facts, "cs") == ["deed"]
+    assert codes("4. cxd5 takes a knight.", facts, "en") == ["deed"]
+
+
+def test_a_deed_belongs_to_the_move_named_earlier_in_the_sentence_and_is_replayed():
+    board = board_after(GAME_C)
+    facts = Facts(you=chess.WHITE)
+    facts.root(board)
+    facts.add_line(cz(board, ["cxd5", "Nf6"]), board)
+    facts.add_line(cz(board, ["Nf3", "Nf6", "cxd5"]), board)
+    facts.add_line(cz(board, ["e3", "d4"]), board)
+    for text, lang in (("4. cxd5 je přirozený tah a bereš pěšce na d5.", "cs"),
+                       ("Zahraj 4. cxd5, které bere pěšce na d5.", "cs"),
+                       ("Zahraj 4. cxd5, kterým bereš pěšce na d5.", "cs"),
+                       ("4. cxd5 je přirozený tah a získáváš pěšce zpět.", "cs"),
+                       ("Zahraj 4. Jf3, po kterém získáš pěšce.", "cs"),
+                       ("4. cxd5 is a natural move and you take the pawn on d5.", "en"),
+                       ("Play 4. cxd5, which takes the pawn on d5.", "en"),
+                       ("Play 4. Nf3, after which you win a pawn.", "en")):
+        assert check(text, facts, lang).rejected == [], text
+    for text, lang, code in (("4. cxd5 je přirozený tah a bereš jezdce na d5.", "cs", "deed"),
+                             ("Zahraj 4. Jf3, po kterém získáš jezdce.", "cs", "deed"),
+                             ("Zahraj 4. e3, po kterém získáváš pěšce.", "cs", "deed"),
+                             ("4. cxd5 je přirozený tah a tvůj jezdec bere pěšce na d5.", "cs", "own_words"),
+                             ("4. cxd5 je přirozený tah a soupeř bere pěšce na d5.", "cs", "own_words"),
+                             ("Play 4. Nf3, after which you win a knight.", "en", "deed"),
+                             ("4. cxd5 is a natural move and the opponent takes the pawn on d5.", "en", "own_words")):
+        found = codes(text, facts, lang)
+        assert found and found[0] in ({code} if code == "deed" else {"deed", "own_words"}), (text, found)
+
+
+def test_the_commented_move_is_the_subject_and_only_the_piece_it_moved_may_be_named():
+    board = board_after("e4 e5 Nf3 Nc6".split())
+    move = board.parse_san("Bb5")
+    facts = Facts(you=chess.WHITE, topic=(board.fen(), move.uci()))
+    facts.root(board)
+    facts.add_line(cz(board, ["Bb5"]), board, detail=True)
+    for text, lang in (("Vyvíjíš střelce a napadáš jezdce na c6.", "cs"),
+                       ("Tvůj střelec na b5 napadá jezdce na c6.", "cs"),
+                       ("Hraješ aktivně. 3. Sb5 je známý tah, kterým napadáš jezdce na c6.", "cs"),
+                       ("You develop the bishop and attack the knight on c6.", "en"),
+                       ("Your bishop on b5 attacks the knight on c6.", "en"),
+                       ("You play actively. 3. Bb5 is a known move, which attacks the knight on c6.", "en")):
+        assert check(text, facts, lang).rejected == [], text
+    for text, lang in (("Napadáš pěšce na e5.", "cs"),
+                       ("Tvůj jezdec napadá jezdce na c6.", "cs"),
+                       ("Tvůj střelec na c4 napadá jezdce na c6.", "cs"),
+                       ("Soupeřův střelec napadá jezdce na c6.", "cs"),
+                       ("Soupeř napadá jezdce na c6.", "cs"),
+                       ("You attack the pawn on e5.", "en"),
+                       ("Your knight attacks the knight on c6.", "en"),
+                       ("The opponent attacks the knight on c6.", "en")):
+        assert codes(text, facts, lang), text
+    # The squares the moved piece attacks and whether it checks are replayed too.
+    for text, lang in (("Tvůj střelec na b5 napadá pole a4 a c4.", "cs"), ("Your bishop on b5 attacks a4 and c4.", "en"),
+                       ("You develop the bishop, attacking a4 and c4.", "en")):
+        assert check(text, facts, lang).rejected == [], text
+    for text, lang in (("Tvůj střelec napadá pole d4.", "cs"), ("3. Sb5 je zároveň šach.", "cs"),
+                       ("Šachem napadáš jezdce na c6.", "cs"), ("3. Bb5 is a check as well.", "en"),
+                       ("3. Bb5 leaves your bishop on b5 to be taken.", "en")):
+        assert codes(text, facts, lang), text
+    # The state of a named square after the move: attacked, defended, as the claims count it.
+    for text, lang in (("Jezdec na c6 je napadený, ale krytý.", "cs"), ("Tvůj střelec na b5 je nekrytý.", "cs"),
+                       ("Po tahu zůstává soupeřův jezdec na c6 napadený a krytý.", "cs"),
+                       ("Napadáš krytého jezdce na c6.", "cs"),
+                       ("You attack the defended knight on c6.", "en"),
+                       ("The knight on c6 is attacked but defended.", "en"),
+                       ("Your bishop on b5 is undefended.", "en")):
+        assert check(text, facts, lang).rejected == [], text
+    for text, lang in (("Tvůj střelec na b5 je napadený.", "cs"), ("Jezdec na c6 je nekrytý.", "cs"),
+                       ("Napadáš nekrytého jezdce na c6.", "cs"), ("You attack the undefended knight on c6.", "en"),
+                       ("Napadáš nekrytého jezdce.", "cs"),
+                       ("Před tahem je jezdec na c6 nekrytý.", "cs"), ("Jezdec na c6 visí.", "cs"),
+                       ("The knight on c6 is undefended.", "en"), ("Your c6 pawn is attacked.", "en"),
+                       ("The knight on c6 is hanging.", "en")):
+        assert codes(text, facts, lang)[:1] in (["defence"], ["piece_on"]), text
+
+
+def test_what_the_opponent_can_take_after_the_named_move_is_read_after_it():
+    board = board_after(GAME_C)
+    facts = Facts(you=chess.WHITE)
+    facts.root(board)
+    facts.add_line(cz(board, ["Nf3", "dxc4"]), board)
+    assert check("4. Jf3 je přirozený tah, ale soupeř může vzít pěšce na c4.", facts).rejected == []
+    assert check("4. Nf3 is natural, but the opponent can take the pawn on c4.", facts, "en").rejected == []
+    assert codes("4. Jf3 je přirozený tah, ale soupeř může vzít jezdce na f3.", facts, "cs") == ["deed"]
+    assert codes("4. Nf3 is natural, but the opponent can take the knight on f3.", facts, "en") == ["deed"]
+    assert codes("4. Jf3 je přirozený tah, ale soupeřův pěšec může vzít pěšce na c4.", facts, "cs")
+
+
+def test_joined_verbs_share_their_subject_and_a_defended_target_is_read_from_the_board():
+    board = board_after("e4 e5 Nf3 d6 Bc4 h6".split())
+    facts = Facts(you=chess.WHITE)
+    facts.root(board)
+    facts.add_line(cz(board, ["Bxf7+"]), board)
+    facts.add_line(cz(board, ["Bb5+"]), board)
+    for text, lang in (("4. Sxf7+ bere pěšce na f7 a dává šach.", "cs"),
+                       ("4. Bxf7+ takes the pawn on f7 and gives check.", "en"),
+                       ("Zahraj 4. Sxf7+, které bere pěšce na f7 a zároveň dává šach.", "cs"),
+                       ("Play 4. Bxf7+, taking that pawn and giving check.", "en"),
+                       ("4. Sxf7+ bere pěšce na f7, ale je krytý.", "cs"),
+                       ("4. Bxf7+ takes the pawn on f7, but it is defended.", "en")):
+        assert check(text, facts, lang).rejected == [], text
+    for text, lang, code in (("4. Sxf7+ bere pěšce na f7 a dává mat.", "cs", "deed"),
+                             ("4. Bxf7+ takes the pawn on f7, which is undefended.", "en", "defence"),
+                             ("4. Sxf7+ bere pěšce na f7, ale je nekrytý.", "cs", "defence"),
+                             ("4. Bb5+ gives check, but it is defended.", "en", "defence")):
+        assert codes(text, facts, lang) == [code], text
+
+
+def test_a_citation_after_a_sentence_is_a_sentence_and_a_square_before_pawn_is_a_square():
+    board = board_after(GAME_C)
+    facts = Facts(you=chess.WHITE)
+    facts.root(board)
+    material = cite(facts, "v této pozici má soupeř navíc pěšce")
+    for text, shown in ((f"Hraj aktivně {material}.", "Hraj aktivně. V této pozici má soupeř navíc pěšce."),
+                        (f"Hraj aktivně {material}", "Hraj aktivně. V této pozici má soupeř navíc pěšce."),
+                        (f"Hraj aktivně, protože {material}.",
+                         "Hraj aktivně, protože v této pozici má soupeř navíc pěšce.")):
+        result = check(text, facts)
+        assert result.rejected == [] and plain(result.text) == shown, text
+    assert notation.names_square("your e4 pawn is weak", 5, "e4")
+    assert not notation.names_square("after e4 you can castle", 6, "e4")
+    facts.add_line(cz(board, ["cxd5", "Nf6"]), board)
+    take = cite(facts, "4." + NBSP + "cxd5 bere soupeřova pěšce na d5")
+    for text, shown, lang in ((f"4. cxd5 bere pěšce na d5 {take}, ale hraj opatrně.",
+                               "4. cxd5 bere pěšce na d5, ale hraj opatrně.", "cs"),
+                              (f"4. cxd5 takes the pawn on d5 {take} and you play actively.",
+                               "4. cxd5 takes the pawn on d5 and you play actively.", "en"),
+                              (f"{material} 4. cxd5 bere pěšce na d5.",
+                               "V této pozici má soupeř navíc pěšce. 4. cxd5 bere pěšce na d5.", "cs")):
+        result = check(text, facts, lang)
+        assert result.rejected == [] and plain(result.text) == shown, text
+    assert codes(f"Kvůli {material} hraj aktivně.", facts, "cs") == ["claim_inline"]
+
+
+def test_a_move_that_attacks_nothing_is_read_from_the_board():
+    board = board_after(GAME_C)
+    move = board.parse_san("Nf3")
+    facts = Facts(you=chess.WHITE, topic=(board.fen(), move.uci()))
+    facts.root(board)
+    facts.add_line(cz(board, ["Nf3"]), board, detail=True)
+    for text, lang in (("Tvůj jezdec napadá pole e5 a g5, ale žádnou figuru soupeře.", "cs"),
+                       ("4. Jf3 nenapadá žádnou figuru soupeře.", "cs"),
+                       ("Your knight attacks no enemy piece.", "en"),
+                       ("Your knight on f3 attacks e5 and g5, but no enemy piece.", "en")):
+        assert check(text, facts, lang).rejected == [], text
+    bishop = board_after("e4 e5 Nf3 Nc6".split())
+    bb5 = bishop.parse_san("Bb5")
+    facts = Facts(you=chess.WHITE, topic=(bishop.fen(), bb5.uci()))
+    facts.add_line(cz(bishop, ["Bb5"]), bishop, detail=True)
+    for text, lang in (("Tvůj střelec nenapadá žádnou figuru soupeře.", "cs"),
+                       ("Tvůj střelec napadá pole a4 a c4, ale žádnou figuru soupeře.", "cs"),
+                       ("Your bishop attacks no enemy piece.", "en")):
+        assert codes(text, facts, lang) == ["deed"], text
+
+
+def test_space_and_the_queenside_are_not_material_or_a_queen():
+    board = board_after(GAME_C)
+    facts = Facts(you=chess.WHITE)
+    facts.root(board)
+    facts.add_line(cz(board, ["Nf3", "Nf6"]), board)
+    assert check("4. Jf3 je přirozený tah a získáváš prostor na dámském křídle.", facts).rejected == []
+    assert check("4. Nf3 is a natural move, gaining space for a later pawn push.", facts, "en").rejected == []
+    assert codes("4. Jf3 je přirozený tah a získáváš pěšce na dámském křídle.", facts, "cs")
+    assert check("You played White in the Horwitz Defense.", facts, "en").rejected == []
+    assert codes("Your pawn is defended.", facts, "en") == ["defence"]
+
+
+def test_a_live_comment_lists_only_the_claims_a_short_comment_needs():
+    sent = comment_on_nc6(["Dobrý tah."], "cs")
+    prompt = sent["prompts"][0]
+    assert "napadený a nekrytý" in prompt and "bere soupeřova pěšce na d4" in prompt
+    assert "nedává šach" not in prompt and "zdvojené" not in prompt and "vyrovnaný" not in prompt
+    assert "vyhlídky" not in sent["systems"][0], "no percentages in the facts, no rule about them"
+
+
+def test_a_citation_without_a_full_stop_still_ends_its_sentence():
+    board = board_after(GAME_C)
+    facts = Facts(you=chess.WHITE)
+    facts.root(board)
+    facts.add_line(cz(board, ["cxd5", "Nf6"]), board)
+    material = cite(facts, "v této pozici má soupeř navíc pěšce")
+    take = cite(facts, "4." + NBSP + "cxd5 bere soupeřova pěšce na d5")
+    result = check(f"{material} {take} Hraj aktivně.", facts)
+    assert result.rejected == []
+    assert plain(result.text) == ("V této pozici má soupeř navíc pěšce. 4. cxd5 bere soupeřova pěšce na d5. "
+                                  "Hraj aktivně.")
+    result = check(f"{material} {take} Play actively.", facts, "en")
+    assert result.rejected == []
+    assert plain(result.text) == ("In this position the opponent has an extra pawn. 4. cxd5 takes the opponent's pawn on "
+                                  "d5. Play actively.")
+
+
+# --------------------------------------------------------------- the property
+
+
+PIECE_CS = {"pěšec": chess.PAWN, "pěšce": chess.PAWN, "pěšců": chess.PAWN, "jezdec": chess.KNIGHT,
+            "jezdce": chess.KNIGHT, "jezdců": chess.KNIGHT, "střelec": chess.BISHOP, "střelce": chess.BISHOP,
+            "střelců": chess.BISHOP, "věž": chess.ROOK, "věže": chess.ROOK, "věží": chess.ROOK, "dáma": chess.QUEEN,
+            "dámu": chess.QUEEN, "dámy": chess.QUEEN, "dam": chess.QUEEN, "král": chess.KING, "krále": chess.KING}
+VALUE = {chess.PAWN: 1, chess.KNIGHT: 3, chess.BISHOP: 3, chess.ROOK: 5, chess.QUEEN: 9, chess.KING: 100}
+SIDE = {"máš": "you", "má soupeř": "them", "soupeř má": "them", "má bílý": chess.WHITE, "bílý má": chess.WHITE,
+        "má černý": chess.BLACK, "černý má": chess.BLACK}
+SIDES = "|".join(sorted(SIDE, key=len, reverse=True))
+OWNERS = "tvůj|tvoje|tvého|tvou|soupeřův|soupeřova|soupeřovu|bílý|bílá|bílého|bílou|černý|černá|černého|černou"
+# "3…\u00a0exd4 (ve variantě po 1.\u00a0e4)": a move deeper in a line names the line's first move.
+LABEL = r"(?P<label>\S+\u00a0\S+)(?: \(ve variantě po (?P<first>\S+\u00a0\S+)\))?"
+CLAIM_PATTERNS = {
+    "level": re.compile(r"^(?P<where>.+) je materiál vyrovnaný$"),
+    "material": re.compile(rf"^(?P<where>.+?) (?P<s1>{SIDES}) navíc (?P<a>.+?)(?: a (?P<s2>{SIDES}) navíc (?P<b>.+))?$"),
+    "structure": re.compile(rf"^(?P<where>.+?) (?P<side>{SIDES}) (?P<kind>zdvojené|izolovaného|izolované|volného|volné)"
+                            r" pěšce na (?:sloupci |sloupcích )?(?P<items>.+)$"),
+    "piece": re.compile(rf"^(?P<where>.+?) je (?P<owner>{OWNERS}) (?P<piece>\w+) na (?P<sq>[a-h][1-8]) (?P<state>"
+                        r"napaden[ýá] a nekryt[ýá]|napaden[ýá] levnější figurou|napaden[ýá], ale kryt[ýá]"
+                        r"|vázan[ýá] ke králi)$"),
+    "reach": re.compile(rf"^po {LABEL} (?P<verb>napadá|nenapadá) (?P<owner>{OWNERS}) (?P<piece>\w+) na "
+                        r"(?P<sq>[a-h][1-8]) (?P<rest>.+)$"),
+    "check": re.compile(rf"^{LABEL} (?P<state>dává mat|dává šach|nedává šach)$"),
+    "capture": re.compile(rf"^{LABEL} bere (?P<owner>{OWNERS}) (?P<piece>\w+) na (?P<sq>[a-h][1-8])$"),
+    "only": re.compile(rf"^{LABEL} je jediný možný tah$"),
+}
+
+
+def _owner_color(word: str, you: chess.Color | None) -> chess.Color:
+    if word.startswith("tv"):
+        return you
+    if word.startswith("soupeř"):
+        return not you
+    return chess.WHITE if word.startswith("bíl") else chess.BLACK
+
+
+def _side_color(word: str, you: chess.Color | None) -> chess.Color:
+    side = SIDE[word]
+    return you if side == "you" else (not you) if side == "them" else side
+
+
+def _counts(text: str) -> dict[int, int]:
+    out = {}
+    for item in re.split(r", | a ", text):
+        n, word = re.fullmatch(r"(?:(\d+) )?(\w+)", item).groups()
+        out[PIECE_CS[word]] = int(n or 1)
+    return out
+
+
+def _verify(claim: str, places: dict[str, chess.Board], moves: dict[str, tuple[chess.Board, chess.Move]],
+            you: chess.Color | None, first: str) -> str:
+    """Checks one Czech claim with python-chess alone; returns its kind."""
+    for kind, pattern in CLAIM_PATTERNS.items():
+        m = pattern.match(claim)
+        if not m:
+            continue
+        if kind in ("level", "material", "structure", "piece"):
+            board = places[m["where"]]
+        else:
+            before, move = moves[m["label"]]
+            board = before.copy(stack=False)
+            board.push(move)
+            # Only the line's first move goes without the line named.
+            assert m["first"] == (None if m["label"] == first else first), claim
+        if kind == "level":
+            assert all(len(board.pieces(p, True)) == len(board.pieces(p, False)) for p in VALUE if p != chess.KING)
+        elif kind == "material":
+            stated = {}
+            for side, items in ((m["s1"], m["a"]), (m["s2"], m["b"])):
+                if side:
+                    color = _side_color(side, you)
+                    for piece, n in _counts(items).items():
+                        stated[piece] = n if color == chess.WHITE else -n
+            real = {p: len(board.pieces(p, True)) - len(board.pieces(p, False)) for p in VALUE if p != chess.KING}
+            assert stated == {p: d for p, d in real.items() if d}, (claim, board.fen())
+        elif kind == "structure":
+            color = _side_color(m["side"], you)
+            own = [chess.square_file(s) for s in board.pieces(chess.PAWN, color)]
+            for item in re.split(r", | a ", m["items"]):
+                if m["kind"] == "zdvojené":
+                    assert own.count(chess.FILE_NAMES.index(item)) >= 2, (claim, board.fen())
+                    continue
+                square = chess.parse_square(item)
+                assert board.piece_at(square) == chess.Piece(chess.PAWN, color), (claim, board.fen())
+                f, r = chess.square_file(square), chess.square_rank(square)
+                if m["kind"].startswith("izol"):
+                    assert f - 1 not in own and f + 1 not in own, (claim, board.fen())
+                else:
+                    for t in board.pieces(chess.PAWN, not color):
+                        ahead = chess.square_rank(t) > r if color == chess.WHITE else chess.square_rank(t) < r
+                        assert not (abs(chess.square_file(t) - f) <= 1 and ahead), (claim, board.fen())
+        elif kind == "piece":
+            square = chess.parse_square(m["sq"])
+            color = _owner_color(m["owner"], you)
+            piece = board.piece_at(square)
+            assert piece == chess.Piece(PIECE_CS[m["piece"]], color), (claim, board.fen())
+            state = m["state"]
+            if state.startswith("váz"):
+                assert board.is_pinned(color, square), (claim, board.fen())
+            else:
+                attackers = board.attackers(not color, square)
+                defended = bool(board.attackers(color, square))
+                assert attackers, (claim, board.fen())
+                if "nekryt" in state:
+                    assert not defended, (claim, board.fen())
+                else:
+                    cheaper = min(VALUE[board.piece_type_at(a)] for a in attackers) < VALUE[piece.piece_type]
+                    assert defended and cheaper == ("levnější" in state), (claim, board.fen())
+        elif kind == "reach":
+            square = chess.parse_square(m["sq"])
+            piece = board.piece_at(square)
+            assert square == move.to_square and piece.color == _owner_color(m["owner"], you)
+            assert piece.piece_type == PIECE_CS[m["piece"]], (claim, board.fen())
+            hit = sorted(board.attacks(square))
+            enemies = [s for s in hit if board.piece_at(s) and board.piece_at(s).color != piece.color]
+            rest = m["rest"].removesuffix(" (vidlička)")
+            if m["verb"] == "nenapadá":
+                assert rest == "žádné pole" and not hit
+            elif enemies:
+                named = re.findall(rf"({OWNERS}) (\w+) na ([a-h][1-8])", rest)
+                assert [chess.parse_square(s) for _o, _p, s in named] == enemies, (claim, board.fen())
+                for owner, word, s in named:
+                    assert board.piece_at(chess.parse_square(s)) == chess.Piece(PIECE_CS[word],
+                                                                                _owner_color(owner, you))
+            else:
+                names = re.fullmatch(r"pole (.+), ale žádnou figuru soupeře", rest).group(1)
+                assert re.split(r", | a ", names) == [chess.square_name(s) for s in hit], (claim, board.fen())
+        elif kind == "check":
+            assert (m["state"] == "dává mat") == board.is_checkmate()
+            assert (m["state"] != "nedává šach") == board.is_check()
+        elif kind == "capture":
+            assert before.is_capture(move)
+            square = chess.parse_square(m["sq"])
+            taken = before.piece_at(square)
+            assert taken == chess.Piece(PIECE_CS[m["piece"]], _owner_color(m["owner"], you)), (claim, before.fen())
+            assert square == move.to_square or (before.is_en_passant(move) and
+                                                chess.square_file(square) == chess.square_file(move.to_square))
+        elif kind == "only":
+            assert before.legal_moves.count() == 1
+        return kind
+    raise AssertionError(f"claim of unknown form: {claim}")
+
+
+def _random_line(rng: random.Random) -> tuple[chess.Board, list[chess.Move]]:
+    board = chess.Board()
+    for _ in range(rng.randrange(0, 40)):
+        moves = list(board.legal_moves)
+        captures = [m for m in moves if board.is_capture(m)]
+        if not moves:
+            break
+        board.push(rng.choice(captures if captures and rng.random() < 0.6 else moves))
+    start = chess.Board(board.fen())
+    line = []
+    for _ in range(rng.randrange(1, 9)):
+        moves = list(board.legal_moves)
+        if not moves:
+            break
+        captures = [m for m in moves if board.is_capture(m)]
+        move = rng.choice(captures if captures and rng.random() < 0.6 else moves)
+        line.append(move)
+        board.push(move)
+    return start, line
+
+
+def test_every_claim_of_random_lines_agrees_with_python_chess():
+    rng = random.Random(20261221)
+    seen: dict[str, int] = {}
+    for _ in range(250):
+        start, line = _random_line(rng)
+        if not line:
+            continue
+        you = rng.choice([chess.WHITE, chess.BLACK, None])
+        facts = Facts(you=you)
+        facts.root(start)
+        sans, places, moves = [], {"v této pozici": start}, {}
+        b = start.copy(stack=False)
+        first = C.label(b, line[0])
+        for move in line:
+            lbl = C.label(b, move)
+            sans.append(notation.to_czech(b.san(move)))
+            moves[lbl] = (b.copy(stack=False), move)
+            b.push(move)
+            places[f"po {lbl}"] = places[f"na konci varianty {first} … {lbl}"] = b.copy(stack=False)
+        facts.add_line(sans, start, detail=True)
+        for claim in facts.claims.values():
+            kind = _verify(claim.cs, places, moves, you, first)
+            seen[kind] = seen.get(kind, 0) + 1
+            squares = lambda t: sorted(re.findall(r"(?<![\w])[a-h][1-8](?![\w])", t))  # noqa: E731
+            assert claim.en and squares(claim.en) == squares(claim.cs), claim
+        # Nothing is left out: every capture and check of the line, and the material at its start.
+        texts = [c.cs for c in facts.claims.values()]
+        for lbl, (before, move) in moves.items():
+            if before.is_capture(move):
+                assert any(t.startswith(lbl) and " bere " in t for t in texts), lbl
+            if before.gives_check(move):
+                assert any(t.startswith(lbl) and " dává " in t for t in texts), lbl
+        assert any(t.startswith("v této pozici") and ("materiál" in t or "navíc" in t) for t in texts)
+    assert set(seen) >= {"level", "material", "piece", "reach", "check", "capture"}, seen
+
+
+# ------------------------------------------------------ cut answers and questions
+
+
+class Model:
+    """The model's answers in order (the last one repeats); an answer may be a function of the prompt."""
+
+    enabled = True
+
+    def __init__(self, *answers):
+        self.answers = list(answers)
+        self.prompts: list[str] = []
+
+    async def complete(self, instructions, prompt, tier="main", max_output_tokens=1500, effort="low", **_kw):
+        self.prompts.append(prompt)
+        answer = self.answers.pop(0) if len(self.answers) > 1 else self.answers[0]
+        return answer(prompt) if callable(answer) else answer
+
+
+def cited(wording: str, then: str = ""):
+    """An answer citing the verified claim with this wording, looked up in the prompt's list."""
+    def answer(prompt):
+        ids = re.findall(rf"\[(T\d+)\] {re.escape(wording)}\"", prompt)
+        assert ids, wording
+        return f"{then}[{ids[0]}].".strip()
+    return answer
+
+
+class DeepEngines:
+    """Engine lines for chosen positions, scores from White's side; other moves get a level line."""
+
+    def __init__(self, lines):
+        self.lines = lines
+
+    async def ensure_ready(self, timeout=60):
+        return True
+
+    async def deep_eval(self, board, depth=16, max_time_s=1.5, multipv=1, root_moves=None):
+        key = (board.fen(), root_moves[0].uci() if root_moves else None)
+        found = self.lines.get(key) or ([([root_moves[0].uci()], 0)] if root_moves else [])
+        return [EvalLine(pv=pv, cp=cp, mate=None, wdl=(0, 1000, 0)) for pv, cp in found][:multipv]
+
+    quick_eval = deep_eval
+
+
+def ask(question, fen, human, lines, answers, lang, ply=0, positions=None):
+    model = Model(*answers)
+    coach = Coach(MemoryRepository(), model, DeepEngines(lines), make_settings())
+    analysis = {"positions": positions or [{"fen": fen}], "moves": []}
+    game = {"gameId": "g-ask", "humanColor": human}
+    result = asyncio.run(coach.ask("user-1", game, analysis, ply, [], question, lang))
+    return result, model.prompts
+
+
+def test_questions_read_move_numbers_and_sides_in_both_notations():
+    board = chess.Board(SICILIAN)
+    e6, d5 = chess.Move.from_uci("e7e6"), chess.Move.from_uci("d4d5")
+    for text in ("Can White play 3.d5 after 2...e6?", "Can White play 3.d5 after 2...e6? Which pawn is captured by "
+                 "2...cxd4?", "After 2..e6, is 3. d5 good?", "Může bílý po 2...e6 zahrát 3.d5?",
+                 "Může bílý po 2… e6 zahrát 3. d5?", "Co když po e6 bílý zahraje d5?"):
+        parsed = notation.parse_question(board, text)
+        assert (parsed.prefix, parsed.asked, parsed.problem) == ([e6], d5, None), text
+    follow_up = notation.parse_question(board, "Is 2...Nc6 checkmate? After 3.d5, must my knight go back to b8?")
+    assert (follow_up.prefix, follow_up.asked) == ([], chess.Move.from_uci("b8c6")), "3.d5 comes after the move asked"
+    then = notation.parse_question(board, "Je po 2...Jc6 vynucený mat? Co napadá 3.d5?")
+    assert (then.prefix, then.asked) == ([chess.Move.from_uci("b8c6")], d5)
+    for text, problem, side in (("Proč ne 3.d5?", "wrong_side", chess.WHITE), ("Can White play d5?", "wrong_side",
+                                chess.WHITE), ("Proč ne 7… e6?", "wrong_number", chess.BLACK),
+                                ("Why not 2. d5?", "wrong_side", chess.WHITE)):
+        parsed = notation.parse_question(board, text)
+        assert (parsed.asked, parsed.problem, parsed.side) == (None, problem, side), text
+    assert notation.parse_question(board, "Proč ne 2…d5?").asked == chess.Move.from_uci("d7d5")
+
+
+def test_a_question_about_the_other_sides_move_is_answered_after_the_named_move():
+    after_e6 = chess.Board(SICILIAN)
+    after_e6.push_san("e6")
+    lines = {(after_e6.fen(), None): [(["d4d5", "g8f6", "b1c3"], 40), (["g1f3", "d7d5"], 30)]}
+    answer = "Ano. Bílý tu může zahrát 3. d5 a podle enginu je to nejlepší tah."
+    result, prompts = ask("Může bílý po 2...e6 zahrát 3.d5?", SICILIAN, "black", lines, [answer], "cs")
+    assert result["checked"] == {"san": "d5", "uci": "d4d5", "legal": True, "after": "2… e6"}
+    assert result["moves"] == ["e7e6"] and plain(result["answer"]["text"]) == answer
+    assert '"tah": "d5"' in prompts[0] and '"naTahu": "bílý"' in prompts[0]
+
+    english, _ = ask("Can White play 3.d5 after 2...e6?", SICILIAN, "black", lines,
+                     ["Yes. 3. d5 is the engine's best move here."], "en")
+    assert english["checked"]["after"] == "2… e6"
+    assert plain(english["answer"]["text"]) == "Yes. 3. d5 is the engine's best move here."
+
+    misread, prompts = ask("Can Black play 3.d5?", SICILIAN, "black", lines, ["unused"], "en")
+    assert misread["checked"] is None and not prompts
+    assert misread["answer"]["text"].startswith("In this position Black is to move, so 3. d5 for White can't")
+    cs, _ = ask("Proč ne 7… e6?", SICILIAN, "black", lines, ["unused"], "cs")
+    assert cs["answer"]["text"].startswith("Číslo tahu v otázce (7… e6) nesedí na tuto pozici: tady je na řadě 2. tah")
+
+    # Asked at the position after 2… Nc6 about 2… e6: the question is about the move that led there.
+    after_nc6 = chess.Board(SICILIAN)
+    after_nc6.push_san("Nc6")
+    earlier, _ = ask("Why not 2...e6?", None, "black", {(SICILIAN, None): [(["c5d4"], 30)]}, ["Fine."], "en", ply=1,
+                     positions=[{"fen": SICILIAN}, {"fen": after_nc6.fen()}])
+    assert earlier["ply"] == 0 and earlier["checked"]["uci"] == "e7e6"
+
+
+AFTER_NC6 = "r1bqkbnr/pp1ppppp/2n5/2p5/3PP3/8/PPP2PPP/RNBQKBNR w KQkq - 1 3"
+NC6_LINES = {(SICILIAN, None): [(["c5d4", "g1f3", "e7e5"], 30)],
+             (SICILIAN, "b8c6"): [(["b8c6", "d4d5", "c6b8"], 150)],
+             (AFTER_NC6, None): [(["d4d5", "c6b8", "f2f4"], 150)]}
+
+
+def test_a_rejected_answer_is_written_again_not_cut():
+    # B, question 2: the cut answer kept only "d5 attacks c6, Nb8". Now the model hears why and answers again.
+    first = "No, Nc6 doesn’t force mate; it’s a mistake. The pawn advance d5 attacks your knight on c6."
+    result, prompts = ask("Does 2...Nc6 force mate? What does 3.d5 attack?", SICILIAN, "black", NC6_LINES,
+                          [first, cited("the verified lines show no forced mate", "No. 2… Nc6 is a mistake. ")], "en")
+    assert plain(result["answer"]["text"]) == "No. 2… Nc6 is a mistake. The verified lines show no forced mate."
+    assert len(prompts) == 2 and "Your previous answer failed the fact check" in prompts[1]
+    assert "Rejected parts:" in prompts[1] and "doesn’t force mate" in prompts[1]
+
+    # A, question 2, in Czech: the same, and when every attempt fails the player gets the verified facts.
+    result, prompts = ask("Vede 2...Jc6 k vynucenému matu?", SICILIAN, "black", NC6_LINES,
+                          ["Ne, 2… Jc6 nevede k vynucenému matu, ale tah je chyba."], "cs")
+    assert len(prompts) == 3, "two retries"
+    text = plain(result["answer"]["text"])
+    assert text.startswith("2… Jc6: chyba.") and "Ověřené varianty neukazují vynucený mat." in text
+    assert text.endswith("Engine tu doporučuje 2… cxd4.") and "nevede k vynucenému matu" not in text
+    # "Is there a forced mate after 2… Nc6?" asks about the position after it.
+    after, _ = ask("Je po 2...Jc6 vynucený mat?", SICILIAN, "black", NC6_LINES, ["Ne, mat tu není."], "cs")
+    assert after["moves"] == ["b8c6"] and plain(after["answer"]["text"]) == \
+        "Ověřené varianty neukazují vynucený mat. Engine tu doporučuje 3. d5."
+
+
+def test_a_fallback_answer_keeps_what_the_question_asked():
+    # D, question 2: "Is 11. Nh5 mate, check or a retreat? What does my knight on h5 attack?" was cut to one
+    # unrelated sentence. Without a passing answer the player still gets check, reach and mate from the claims.
+    fen = "r1bq1knr/ppp2pNp/8/3p4/2n5/2Q3P1/PP2PP1P/RN2KB1R w KQ - 1 11"
+    lines = {(fen, None): [(["g7h5", "d8g5", "h5f4"], 120), (["f1g2", "d8f6"], 60)]}
+    wrong = "11. Jh5 je ústup a nedává šach. V ověřené variantě po Dg5 zahraješ Jf4 a napadneš dámu."
+    result, _ = ask("Je 11.Jh5 mat, šach, nebo jen ústup? Co můj jezdec na h5 napadá?", fen, "white", lines,
+                    [wrong], "cs")
+    assert plain(result["answer"]["text"]) == (
+        "11. Jh5: nejlepší tah podle enginu. 11. Jh5 nedává šach. Po 11. Jh5 napadá tvůj jezdec na h5 pole g3, f4, "
+        "f6 a g7, ale žádnou figuru soupeře. Ověřené varianty neukazují vynucený mat. Engine tu doporučuje 11. Jh5.")
+    english, _ = ask("Is 11.Nh5 mate, check or just a retreat?", fen, "white", lines, ["11. Nh5 is mate."], "en")
+    assert plain(english["answer"]["text"]) == (
+        "11. Nh5: the engine's best move. 11. Nh5 is not check. After 11. Nh5 your knight on h5 attacks g3, f4, f6 "
+        "and g7, but no enemy piece. The verified lines show no forced mate. The engine recommends 11. Nh5 here.")
+
+
+def test_explain_more_is_written_again_or_built_from_the_claims_and_keeps_its_variants():
+    # B, "Explain more": dropping the 2… cxd4 sentence left "After 3. Nf3" without its branch.
+    after_nc6 = chess.Board(SICILIAN)
+    after_nc6.push_san("Nc6")
+    positions = [pos(SICILIAN, [300, 400, 300], [(["c5d4", "g1f3", "e7e5"], [300, 400, 300]),
+                                                 (["e7e6", "b1c3"], [320, 400, 280])], played="b8c6"),
+                 pos(after_nc6.fen(), [600, 300, 100], [(["d4d5", "c6b8"], [600, 300, 100])])]
+    positions[1]["ply"] = 1
+    analysis = {"positions": positions, **summarise(positions, "black")}
+    game = {"gameId": "g-b", "revision": 1, "humanColor": "black", "mode": "training"}
+    data, facts, variants = move_facts(analysis, game, 0)
+    assert any(v["id"].endswith("better") for v in variants), "the played move keeps its engine variants"
+    assert move_facts(analysis, game, 1)[0]["pozice"]["fen"] == after_nc6.fen(), "the final position works too"
+
+    torso = ("Better is 2… cxd4, removing White’s d4-pawn. 2… cxd4 takes the pawn on e4. After 3. Nf3, you play "
+             "3… e5 to support your pawn on d4.")
+    good = "Better is 2… cxd4, removing White’s d4-pawn. After 3. Nf3, you play 3… e5."
+    model = Model(torso, good)
+    coach = Coach(MemoryRepository(), model, DeepEngines({}), make_settings())
+    result = asyncio.run(coach.explain("user-1", game, analysis, 0, True, "en"))
+    assert plain(result["text"]) == good and "2… cxd4 takes the pawn on e4" in model.prompts[1]
+
+    model = Model(torso)
+    coach = Coach(MemoryRepository(), model, DeepEngines({}), make_settings())
+    fallback = plain(asyncio.run(coach.explain("user-1", {**game, "gameId": "g-b2"}, analysis, 0, True, "en"))["text"])
+    assert len(model.prompts) == 3 and "After 3. Nf3" not in fallback
+    assert fallback.startswith("2… Nc6 is graded") and "2… cxd4 was better." in fallback

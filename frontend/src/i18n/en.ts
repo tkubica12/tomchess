@@ -314,6 +314,7 @@ export const en: Record<MessageKey, string> = {
   "ask.at": "about the position after {move}",
   "ask.atStart": "about the starting position",
   "ask.checked": "Got it: you're asking about the move {move}.",
+  "ask.checkedAfter": "Got it: you're asking about the move {move} after {after}.",
   "ask.illegal": "The move {move} isn't possible here.",
   "ask.you": "You",
 

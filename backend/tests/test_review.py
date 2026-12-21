@@ -131,15 +131,17 @@ def test_czech_and_english_notation_are_both_understood():
 
 
 def test_validator_drops_unverified_moves_and_claims():
-    facts = Facts(moves={"Jf3", "Sc4", "e5", "Jxe5"}, material=3, mate=False, numbers={"62%"},
-                  endorsed={("e5", "")}, grades={("Sc4", ""): {"inaccuracy"}})
+    facts = Facts(moves={"Jf3", "Sc4", "e5", "Jxe5"}, numbers={"62%"}, endorsed={("e5", "")},
+                  grades={("Sc4", ""): {"inaccuracy"}}, you=chess.WHITE)
     text = ("Zahrál jsi Jf3. Lepší bylo Nc3. Po Sc4 dáš mat. Získáš dámu. Ztratíš jezdce. "
             "Šance klesla na 62 %. Šance je 40 %. Pole f7 je slabé. Hraj d4. Příště zahraj Nf3.")
-    assert check(text, facts).text == ("Zahrál jsi Jf3. Ztratíš jezdce. Šance klesla na 62 %. "
-                                       "Pole f7 je slabé. Příště zahraj Jf3.")
-    assert check(text, facts).dropped == 5
-    numbered = check("Tahem **4. Jxe5** jsi vzal pěšce. Po 4… e5 hraj Sc4.\n\nPravidlo: kryj figury.", facts)
-    assert numbered.text == "Tahem 4.\u00a0Jxe5 jsi vzal pěšce. Po 4…\u00a0e5 hraj Sc4.\n\nPravidlo: kryj figury."
+    checked = check(text, facts)
+    assert checked.text == "Zahrál jsi Jf3. Šance klesla na 62 %. Pole f7 je slabé. Příště zahraj Jf3."
+    assert checked.dropped == 6
+    assert [code for _fragment, code in checked.rejected] == ["move", "own_words", "own_words", "material", "number",
+                                                               "move"], "every rejection says why"
+    numbered = check("Tahem **4. Jxe5** jsi hrál aktivně. Po 4… e5 hraj Sc4.\n\nPravidlo: kryj figury.", facts)
+    assert numbered.text == "Tahem 4.\u00a0Jxe5 jsi hrál aktivně. Po 4…\u00a0e5 hraj Sc4.\n\nPravidlo: kryj figury."
     tight = check("Tah 3.Sc4 je nepřesný. Lepší bylo 3…e5.", facts)
     assert tight.text == "Tah 3.\u00a0Sc4 je nepřesný. Lepší bylo 3…\u00a0e5."
     assert MOVE_NUMBER_TIGHT.sub("#", "ztráta 2.5 bodu") == "ztráta 2.5 bodu"
@@ -161,42 +163,48 @@ def test_validator_takes_signs_order_squares_and_material_from_the_verified_posi
     assert check("Zahraj e4+.", only_e4).text == "Zahraj e4."
 
     italian = "r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4"
-    facts = Facts()
+    facts = Facts(you=chess.WHITE)
     facts.add_line(["Sxf7+", "Kxf7", "Jxe5+"], chess.Board(italian))
-    assert check("Po Sxf7 Kxf7 Jxe5 máš zpátky pěšce.", facts).text == "Po Sxf7+ Kxf7 Jxe5+ máš zpátky pěšce."
+    assert check("Po Sxf7 Kxf7 Jxe5 máš zpátky pěšce.", facts).rejected[0][1] == "material", \
+        "material is stated only by citing a verified claim"
+    end = facts.texts["na konci varianty 4.\u00a0Sxf7+ … 5.\u00a0Jxe5+ máš navíc 2 pěšce a soupeř má navíc střelce"]
+    assert check(f"Po Sxf7 Kxf7 Jxe5 hraješ aktivně. [{end}]", facts).text == (
+        "Po Sxf7+ Kxf7 Jxe5+ hraješ aktivně. Na konci varianty 4.\u00a0Sxf7+ … 5.\u00a0Jxe5+ máš navíc 2 pěšce a "
+        "soupeř má navíc střelce."), "a claim ending the text gets its full stop"
     assert check("Hraj 4. Sxf7 4… Kxf7.", facts).text == "Hraj 4.\u00a0Sxf7+ 4…\u00a0Kxf7."
     assert check("Po Sxf7 Jxe5 vyhraješ.", facts).dropped == 1, "moves out of their verified order"
-    assert check("Jezdec na c6 kryje pěšce.", facts).dropped == 0
-    assert check("Jezdec na d4 kryje pěšce.", facts).dropped == 1, "no knight stands on d4 in any verified position"
-    assert facts.material == 1
-    assert check("Získáš pěšce.", facts).dropped == 0
-    assert check("Získáš jezdce.", facts).dropped == 1
+    assert check("Tvůj jezdec na f3 je aktivní.", facts).dropped == 0
+    assert check("Jezdec na d4 je aktivní.", facts).rejected[0][1] == "piece_on", "no knight stands on d4"
+    assert check("Soupeřův jezdec na f3 je aktivní.", facts).rejected[0][1] == "piece_on", "the f3 knight is yours"
+    assert check("Jezdec na c6 kryje pěšce.", facts).rejected[0][1] == "defence"
+    assert check("Získáš pěšce.", facts).dropped == 1
 
 
 def test_english_text_gets_the_same_checks_and_english_notation():
-    facts = Facts(moves={"Jf3", "Sc4", "e5", "Jxe5"}, material=3, mate=False, numbers={"62%"})
+    facts = Facts(moves={"Jf3", "Sc4", "e5", "Jxe5"}, numbers={"62%"}, you=chess.WHITE)
     text = ("You played Nf3. Nc3 was better. After Bc4 you deliver mate. You win the queen. You lose a knight. "
             "Your outlook fell to 62 %. It is 40 %. The f7 square is weak. Play d4. Next time play Jf3.")
     checked = check(text, facts, "en")
-    assert checked.text == ("You played Nf3. You lose a knight. Your outlook fell to 62 %. "
-                            "The f7 square is weak. Next time play Nf3.")
-    assert checked.dropped == 5
+    assert checked.text == "You played Nf3. Your outlook fell to 62 %. The f7 square is weak. Next time play Nf3."
+    assert checked.dropped == 6
     assert check("Bc4 is checkmate.", facts, "en").dropped == 1
     assert check("Then you get mated.", facts, "en").dropped == 1
     assert check("Získáš dámu.", facts, "en").dropped == 1, "a Czech claim is checked in an English text too"
-    assert check("The material is level.", facts, "en").dropped == 0
-    assert check("4. Jxe5 wins a pawn.", facts, "en").text == "4.\u00a0Nxe5 wins a pawn."
+    assert check("The material is level.", facts, "en").dropped == 1, "material only as a cited claim"
     assert check("Zahrál jsi Nf3.", facts).text == "Zahrál jsi Jf3."
 
     italian = "r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4"
-    line = Facts()
+    line = Facts(you=chess.WHITE)
     line.add_line(["Sxf7+", "Kxf7", "Jxe5+"], chess.Board(italian))
-    assert check("After Bxf7 Kxf7 Nxe5 you get the pawn back.", line, "en").text == \
-        "After Bxf7+ Kxf7 Nxe5+ you get the pawn back."
-    assert check("The knight on c6 defends the pawn.", line, "en").dropped == 0
-    assert check("The knight on d4 defends the pawn.", line, "en").dropped == 1
-    assert check("You win a pawn.", line, "en").dropped == 0
-    assert check("You win a knight.", line, "en").dropped == 1
+    assert check("5. Jxe5 takes a pawn.", line, "en").text == "5.\u00a0Nxe5+ takes a pawn."
+    assert check("5. Nxe5 takes a knight.", line, "en").rejected[0][1] == "deed"
+    assert check("After Bxf7 Kxf7 Nxe5 you get the pawn back.", line, "en").rejected[0][1] == "material"
+    assert check("Your knight on f3 is active.", line, "en").dropped == 0
+    assert check("The knight on d4 is active.", line, "en").rejected[0][1] == "piece_on"
+    assert check("The knight on c6 defends the pawn.", line, "en").rejected[0][1] == "defence"
+    assert check("You win a pawn.", line, "en").dropped == 1
+    assert check("4. Bxf7 wins a pawn.", line, "en").rejected[0][1] == "deed", \
+        "the bishop is lost for it by the end of the verified line"
 
 
 SICILIAN = "rnbqkbnr/pp1ppppp/8/2p5/3PP3/8/PPP2PPP/RNBQKBNR b KQkq - 0 2"  # 1. e4 c5 2. d4, Black to move
@@ -213,17 +221,23 @@ class ScriptedEngines:
         return [EvalLine(pv=pv, cp=cp, mate=None, wdl=(0, 1000, 0)) for pv, cp in self.lines.get(key, [])][:multipv]
 
 
-class OneReply:
+class Replies:
+    """The model's answers in order; the last one repeats."""
+
     enabled = True
 
-    def __init__(self, text):
-        self.text = text
+    def __init__(self, *texts):
+        self.texts = list(texts)
+        self.prompts: list[str] = []
+        self.systems: list[str] = []
 
-    async def complete(self, instructions, prompt, tier="main", max_output_tokens=1500, effort="low"):
-        return self.text
+    async def complete(self, instructions, prompt, tier="main", max_output_tokens=1500, effort="low", **_kw):
+        self.prompts.append(prompt)
+        self.systems.append(instructions)
+        return self.texts.pop(0) if len(self.texts) > 1 else self.texts[0]
 
 
-def comment_on_nc6(reply, lang, d5_after_e6=40):
+def comment_on_nc6(replies, lang, d5_after_e6=40):
     """The live comment on 2… Nc6: 2… cxd4 is best, 2… e6 as good, and the engine's reply to 2… e6 is 3. d5."""
     after_e6 = chess.Board(SICILIAN)
     after_e6.push_san("e6")
@@ -234,33 +248,43 @@ def comment_on_nc6(reply, lang, d5_after_e6=40):
     game = {"gameId": "g-sicilian", "mode": "training", "status": "active", "coachComments": True,
             "moves": [{"by": "bot", "uci": "e2e4", "san": "e4"}, {"by": "human", "uci": "c7c5", "san": "c5"},
                       {"by": "bot", "uci": "d2d4", "san": "d4"}, {"by": "human", "uci": "b8c6", "san": "Nc6"}]}
-    coach = Coach(MemoryRepository(), OneReply(reply), ScriptedEngines(lines), make_settings())
-    return asyncio.run(coach.comment("user-1", game, 3, lang))
+    llm = Replies(*([replies] if isinstance(replies, str) else replies))
+    coach = Coach(MemoryRepository(), llm, ScriptedEngines(lines), make_settings())
+    result = asyncio.run(coach.comment("user-1", game, 3, lang))
+    return {**result, "prompts": llm.prompts, "systems": llm.systems}
 
 
 def test_a_move_claimed_to_prevent_another_must_make_it_impossible_or_clearly_worse():
     # EN-01: after 2… e6 the push 3. d5 stays legal and is the engine's first choice; only 2… cxd4 removes it.
-    english = comment_on_nc6("2… Nc6 lets White push 3. d5 and chase your knight. "
-                             "2… cxd4 or 2… e6 was better; both avoid that push.", "en")
+    plain = lambda text: text.replace("\u00a0", " ")  # noqa: E731
+    fixed_en = "2… Nc6 lets White push 3. d5 and chase your knight. 2… cxd4 or 2… e6 was better."
+    english = comment_on_nc6(["2… Nc6 lets White push 3. d5 and chase your knight. "
+                              "2… cxd4 or 2… e6 was better; both avoid that push.", fixed_en], "en")
     assert english["cls"] == "inaccuracy"
-    assert english["text"].replace("\u00a0", " ") == ("2… Nc6 lets White push 3. d5 and chase your knight. "
-                                                      "2… cxd4 or 2… e6 was better.")
-    czech = comment_on_nc6("2… Jc6 pustí bílého do 3. d5 a ten vyžene jezdce. "
-                           "Lepší bylo 2… cxd4 nebo 2… e6, oba tahy tomu postupu zabrání.", "cs")
-    assert czech["text"].replace("\u00a0", " ") == ("2… Jc6 pustí bílého do 3. d5 a ten vyžene jezdce. "
-                                                    "Lepší bylo 2… cxd4 nebo 2… e6.")
+    assert plain(english["text"]) == fixed_en, "the claim is sent back and the answer written again, not cut"
+    assert "both avoid that push" in english["prompts"][1] and "prevents or allows" in english["prompts"][1]
+    fixed_cs = "2… Jc6 pustí bílého do 3. d5 a ten vyžene jezdce. Lepší bylo 2… cxd4 nebo 2… e6."
+    czech = comment_on_nc6(["2… Jc6 pustí bílého do 3. d5 a ten vyžene jezdce. "
+                            "Lepší bylo 2… cxd4 nebo 2… e6, oba tahy tomu postupu zabrání.", fixed_cs], "cs")
+    assert plain(czech["text"]) == fixed_cs
+    assert "zabrání" in czech["prompts"][1] and "něčemu zabrání nebo něco dovolí" in czech["prompts"][1]
 
     true_en = "2… Nc6 lets White push 3. d5. Only 2… cxd4 avoids that push. Only 2… cxd4 takes the pawn on d4."
-    assert comment_on_nc6(true_en, "en")["text"].replace("\u00a0", " ") == true_en
+    first_try = comment_on_nc6(true_en, "en")
+    assert plain(first_try["text"]) == true_en and len(first_try["prompts"]) == 1
     true_cs = "2… Jc6 pustí bílého do 3. d5. Postupu 3. d5 zabrání jen 2… cxd4. Pěšce na d4 odstraní jen 2… cxd4."
-    assert comment_on_nc6(true_cs, "cs")["text"].replace("\u00a0", " ") == true_cs
+    assert plain(comment_on_nc6(true_cs, "cs")["text"]) == true_cs
 
+    # Wrong both times: the player gets the verified grade and the better move, never a fragment.
     wrong = comment_on_nc6("2… Nc6 lets White push 3. d5. 2… e6 takes the pawn. 2… e6 avoids 3. d5. "
                            "3. d5 attacks your bishop. 2… Nc6 was best.", "en")
-    assert wrong["text"].replace("\u00a0", " ") == "2… Nc6 lets White push 3. d5."
+    assert plain(wrong["text"]) == "2… Nc6: inaccuracy. 2… cxd4 was better."
+    retry = plain(wrong["prompts"][1])
+    for fragment in ("2… e6 takes the pawn", "2… e6 avoids 3. d5", "3. d5 attacks your bishop", "2… Nc6 was best"):
+        assert fragment in retry, fragment
     wrong_cs = comment_on_nc6("2… Jc6 pustí bílého do 3. d5. Pěšce odstraní 2… e6. Po 2… e6 už 3. d5 není možné. "
                               "2… cxd4 je chyba. Místo 2… cxd4 bylo lepší 2… Jc6.", "cs")
-    assert wrong_cs["text"].replace("\u00a0", " ") == "2… Jc6 pustí bílého do 3. d5."
+    assert plain(wrong_cs["text"]) == "Tah 2… Jc6: nepřesnost. Lepší bylo 2… cxd4."
 
     # When the engine finds the push clearly worse after 2… e6, the same claim holds.
     held = comment_on_nc6("2… cxd4 or 2… e6 was better; both avoid that push.", "en", d5_after_e6=-150)
@@ -287,7 +311,7 @@ class FakeLLM:
         self.calls: list[dict] = []
         self.down = False
 
-    async def complete(self, instructions, prompt, tier="main", max_output_tokens=1500, effort="low"):
+    async def complete(self, instructions, prompt, tier="main", max_output_tokens=1500, effort="low", **_kw):
         self.calls.append({"tier": tier, "prompt": prompt})
         if self.down:
             raise RuntimeError("model down")
@@ -345,10 +369,12 @@ def test_finished_game_gets_full_review_automatically(coached):
 
 def test_explanations_are_validated_cached_and_use_the_deep_model_for_more(coached):
     gid = finished_game(coached)["game"]["id"]
-    coached.llm.replies = ["Tah e4 obsazuje střed. Lepší bylo Dh5.", "Podrobněji: e4 uvolní střelce i dámu."]
+    coached.llm.replies = ["Tah e4 obsazuje střed. Lepší bylo Dh5.", "Tah e4 obsazuje střed.",
+                           "Podrobněji: e4 uvolní střelce i dámu."]
     first = coached.post(f"/api/games/{gid}/coach/explain", {"ply": 0, "more": False})
     assert first.status_code == 200
     assert first.json()["text"] == "Tah e4 obsazuje střed."
+    assert "ověřenáTvrzení" in coached.llm.calls[-2]["prompt"] and "Dh5" in coached.llm.calls[-1]["prompt"]
     calls = len(coached.llm.calls)
     again = coached.post(f"/api/games/{gid}/coach/explain", {"ply": 0, "more": False})
     assert again.json() == first.json() and len(coached.llm.calls) == calls
@@ -359,7 +385,7 @@ def test_explanations_are_validated_cached_and_use_the_deep_model_for_more(coach
 
 def test_questions_are_answered_from_engine_calculation(coached):
     gid = finished_game(coached)["game"]["id"]
-    coached.llm.replies = ["Po Jf3 je pozice v pořádku. Dh5 by nefungovalo."]
+    coached.llm.replies = ["Po Jf3 je pozice v pořádku. Dh5 by nefungovalo.", "Po Jf3 je pozice v pořádku."]
     answer = coached.post(f"/api/games/{gid}/coach/ask", {"ply": 0, "moves": [], "question": "Proč ne Jf3?"})
     assert answer.status_code == 200, answer.text
     body = answer.json()
@@ -542,14 +568,14 @@ def test_english_account_gets_english_coach_and_keeps_each_language_apart(coache
     assert h.post(f"/api/games/{gid}/coach/review").json()["lang"] == "en"
     assert len(h.llm.calls) == calls + 1, "a summary is generated once per language"
 
-    h.llm.replies = ["e4 takes the centre. Qh5 was better."]
+    h.llm.replies = ["e4 takes the centre. Qh5 was better.", "e4 takes the centre."]
     explained = h.post(f"/api/games/{gid}/coach/explain", {"ply": 0, "more": False}).json()
     assert explained["text"] == "e4 takes the centre."
     prompt = h.llm.calls[-1]["prompt"]
     assert prompt.startswith("Explain this move") and "Facts (JSON)" in prompt and "movePlayed" in prompt
     assert not CZECH_LETTERS.search(prompt), prompt
 
-    h.llm.replies = ["After Nf3 the position is fine. Qh5 would not work."]
+    h.llm.replies = ["After Nf3 the position is fine. Qh5 would not work.", "After Nf3 the position is fine."]
     answer = h.post(f"/api/games/{gid}/coach/ask", {"ply": 0, "moves": [], "question": "Why not Jf3?"}).json()
     assert answer["checked"]["san"] == "Nf3" and answer["answer"]["text"] == "After Nf3 the position is fine."
     assert "askedMove" in h.llm.calls[-1]["prompt"]

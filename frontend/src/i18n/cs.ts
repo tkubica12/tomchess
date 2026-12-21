@@ -315,6 +315,7 @@ export const cs = {
   "ask.at": "k pozici po {move}",
   "ask.atStart": "k výchozí pozici",
   "ask.checked": "Rozumím: ptáš se na tah {move}.",
+  "ask.checkedAfter": "Rozumím: ptáš se na tah {move} po {after}.",
   "ask.illegal": "Tah {move} tu není možný.",
   "ask.you": "Ty",
 

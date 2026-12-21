@@ -5,7 +5,7 @@ import { IconSend } from "../app/icons";
 import { figurine } from "../lib/chess";
 import { czechSanToFigurine } from "../lib/coachText";
 import { t, tCode } from "../i18n";
-import { CoachProse, tMove } from "./CoachProse";
+import { CoachProse, numberedFigurines, tMove, tMoves } from "./CoachProse";
 import { Dots } from "./SummaryCard";
 
 export interface AskContext {
@@ -95,9 +95,14 @@ export function AskCard({ gameId, context, activeVariantId, onJump, onShowLine }
                 <div className="rv-thread__a">
                   {item.answer.checked && (
                     <p className={`rv-thread__checked${item.answer.checked.legal ? "" : " is-illegal"}`}>
-                      {item.answer.checked.legal
-                        ? tMove("ask.checked", figurine(item.answer.checked.san))
-                        : tMove("ask.illegal", czechSanToFigurine(item.answer.checked.text))}
+                      {!item.answer.checked.legal
+                        ? tMove("ask.illegal", czechSanToFigurine(item.answer.checked.text))
+                        : item.answer.checked.after
+                          ? tMoves("ask.checkedAfter", {
+                              move: figurine(item.answer.checked.san),
+                              after: numberedFigurines(item.answer.checked.after),
+                            })
+                          : tMove("ask.checked", figurine(item.answer.checked.san))}
                     </p>
                   )}
                   {item.answer.checked?.legal !== false && (
