@@ -481,6 +481,7 @@ export const en: Record<MessageKey, string> = {
   "error.import_too_large": "That's too many games at once. Try a shorter period.",
 
   "live.tab": "Coach",
+  "live.estimate": "Quick estimate",
   "live.switch": "Comments after each move",
   "live.empty": "After each of your moves, your coach will briefly say what happened here.",
   "live.off": "Your coach is quiet. Turn comments on whenever you like.",

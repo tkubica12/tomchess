@@ -69,8 +69,8 @@ MORE_TASK = ("Vysvětli tento tah podrobněji v 5–8 větách: myšlenku nebo h
 ASK_TASK = ("Odpověz přímo na každou část otázky. Začni všemi citacemi z povinnéCitace, bez přeformulování. "
             "Je-li uveden seznam možnéDůvody, přidej z něj aspoň jednu citaci jako konkrétní důvod. "
             "Neodbočuj k jiným tahům ani k procentům.")
-COMMENT_TASK = ("Okomentuj právě zahraný tah v tréninku. Vyber dvě citace: známku tahu a jeho nejdůležitější "
-                "důsledek. U chyby přidej třetí citaci, co bylo lepší. Nejvýš 30 slov.")
+COMMENT_TASK = ("Vyber pouze odkazy ve tvaru [T4]. [T7]. Žádná slova. Nejprve známku, pak případný užitečný "
+                "důsledek, u chyby i lepší možnost.")
 REVIEW_TASK = ("Napiš krátké shrnutí partie (2–3 věty) a ke každému klíčovému momentu 2–3 věty výkladu. "
                "Odpověz pouze jako JSON ve tvaru {\"summary\": \"...\", \"moments\": {\"<ply>\": \"...\"}} "
                "s klíči ply z faktů. Pro summary vyber výsledek z tvrzeníShrnutí a jeden poučný moment. "
@@ -102,8 +102,8 @@ TASKS_EN = {
     "ask": ("Answer each part of the question directly. Start with all requiredCitations, without paraphrasing. "
             "If possibleReasons is present, include at least one of those citations as a concrete reason. "
             "Do not stray to other moves or percentages."),
-    "comment": ("Comment on the move just played in training. Pick two citations: its grade and the most important "
-                "consequence. For a mistake, add a third citation saying what was better. At most 30 words."),
+    "comment": ("Return IDs only, e.g. [T4]. [T7]. No words. Select the grade first, then a useful consequence "
+                "if available. For a mistake, also select a better move."),
     "review": ("Write a short summary of the game (2–3 sentences) and 2–3 sentences of explanation for each key moment. "
                "Answer only as JSON in the form {\"summary\": \"...\", \"moments\": {\"<ply>\": \"...\"}} "
                "with the ply keys from the facts. For summary select the result from summaryClaims and one "
@@ -213,14 +213,24 @@ def _compact_grade(text: str, data: dict, lang: str) -> str:
     return text
 
 
-def _recommend(facts: Facts, board: chess.Board, san: list[str]) -> None:
+def _game_line(facts: Facts, analysis: dict, ply: int) -> list[str]:
+    if ply >= len(analysis["moves"]) or not (mine := analysis["moves"][ply].get("mine")):
+        return []
+    facts.game_moves = {p["fen"]: uci for p, uci in zip(analysis["positions"][ply:], mine["moves"])}
+    return [notation.to_czech(san) for san in mine["san"]]
+
+
+def _recommend(facts: Facts, board: chess.Board, san: list[str], played: list[str]) -> None:
     if not san:
         return
     first = C.label(board, board.parse_san(notation.to_english(san[0])))
     facts.add_claim(f"engine doporučuje {first}", f"the engine recommends {notation.english_text(first)}")
     if len(san) > 1:
         line = _numbered(board, san[:4])
-        facts.add_claim(f"zkus si přehrát variantu {line}", f"try playing through {notation.english_text(line)}")
+        if any(a != b for a, b in zip(san[:4], played)):
+            facts.add_claim(f"jiná možnost je {line}", f"another option is {notation.english_text(line)}")
+        else:
+            facts.add_claim(f"zkus si přehrát variantu {line}", f"try playing through {notation.english_text(line)}")
 
 
 TIPS = (
@@ -313,6 +323,7 @@ def move_facts(analysis: dict, game: dict, ply: int, prefix: str = "T") -> tuple
     }
     data["pozice"]["vyhlídkyHráče%"] = _pct(ep(pos["eval"], human))
     variants: list[dict] = []
+    game_line = _game_line(facts, analysis, ply)
     if ply < len(analysis["moves"]):
         a = analysis["moves"][ply]
         san_cz = notation.to_czech(a["san"])
@@ -368,7 +379,7 @@ def move_facts(analysis: dict, game: dict, ply: int, prefix: str = "T") -> tuple
         facts.add_line(cz, board, endorse_from=0 if index == 0 else 1)
         others.append({"tahy": cz, "vyhlídkyTáhnoucího%": _pct(ep(line, pos["turn"]))})
         if index == 0:
-            _recommend(facts, board, cz)
+            _recommend(facts, board, cz, game_line)
     if others:
         data["nejlepšíVariantyEnginu"] = others
     _mates(facts, board, pos.get("lines", [])[:3])
@@ -467,11 +478,11 @@ def _retry_note(previous: tuple[str, list[tuple[str, str]]], lang: str) -> str:
 
 
 def _sentences(facts: Facts, ids: list[str], lang: str, limit: int = 3, quiet: bool = False) -> list[str]:
-    """Verified claims as whole sentences; ``quiet`` also keeps "does not give check"."""
+    """Keep quiet details only when they answer the question directly."""
     out: list[str] = []
     for cid in ids:
         claim = facts.lookup(cid)
-        if claim is None or (not quiet and claim.cs.endswith("nedává šach")):
+        if claim is None or (not quiet and not facts.useful(claim.id)):
             continue
         words = claim.en if lang == "en" else claim.cs
         sentence = words[:1].upper() + words[1:] + "."
@@ -784,10 +795,13 @@ class Coach:
             if again.problem is None and (again.asked is not None or again.prefix):
                 ply, board, parsed = ply - 1, earlier, again
         if parsed.problem == "illegal":
+            polar = any(s.polar and s.topics.intersection({"play", "capture", "check", "mate", "forced"})
+                        for s in parsed.subjects)
+            en = f"{'No, ' if polar else ''}{parsed.token} cannot be played in this position."
+            cs = f"{'Ne, tah' if polar else 'Tah'} {parsed.token} v této pozici zahrát nejde."
             return {"question": question, "ply": ply, "moves": branch,
                     "checked": {"text": parsed.token, "legal": False},
-                    "answer": {"text": (f"{parsed.token} cannot be played in this position." if lang == "en" else
-                                        f"Tah {parsed.token} v této pozici zahrát nejde."), "variants": []}}
+                    "answer": {"text": en if lang == "en" else cs, "variants": []}}
         if parsed.problem is not None:
             return {"question": question, "ply": ply, "moves": branch, "checked": None,
                     "answer": {"text": _misread(parsed, board, lang), "variants": []}}
@@ -805,6 +819,7 @@ class Coach:
         human = game["humanColor"]
         facts = Facts(you=_color(human))
         facts.root(board)
+        game_line = [] if branch else _game_line(facts, analysis, ply)
         top = await self.engines.deep_eval(board, depth=16, max_time_s=1.5, multipv=min(2, board.legal_moves.count()))
         if not top or not top[0].pv:
             raise CoachError(503, "engines_not_ready")
@@ -821,7 +836,7 @@ class Coach:
             "pozice": {"naTahu": COLOR_CZ[mover], "hráčHraje": "bílými" if human == "white" else "černými", "fen": fen},
             "nejlepšíTah": {"varianta": best_cz, "vyhlídkyTáhnoucího%": _pct(best_ep)},
         }
-        _recommend(facts, board, best_cz)
+        _recommend(facts, board, best_cz, game_line)
         facts.add_claim(*C.outlook(board, chess.Move.from_uci(best["uci"]), _pct(best_ep)))
         checked = None
         played = None
@@ -867,7 +882,8 @@ class Coach:
             variants += move_variants
         facts.add_no_mate()
         best_move = chess.Move.from_uci(best["uci"])
-        plan = questions.plan(parsed, board, played, best_move, facts, verdict_id)
+        second = chess.Move.from_uci(top[1].pv[0]) if len(top) > 1 and top[1].pv else None
+        plan = questions.plan(parsed, board, played, best_move, facts, verdict_id, second)
         text = None
         if not plan.unknown:
             await self._spend(user_id)
@@ -1009,6 +1025,6 @@ def _ask_fallback(facts: Facts, plan: questions.AnswerPlan, lang: str) -> str:
     elif plan.unknown and plan.subject:
         parts += _sentences(facts, _move_ids(facts, *plan.subject), lang, 1)
     if plan.unknown or not parts:
-        parts.insert(0, "I can't verify that reliably right now." if english else
+        parts.insert(1 if plan.lead else 0, "I can't verify that reliably right now." if english else
                      "Tohle teď neumím spolehlivě ověřit.")
     return " ".join(dict.fromkeys(parts))

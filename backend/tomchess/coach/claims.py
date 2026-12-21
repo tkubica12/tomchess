@@ -120,8 +120,8 @@ def motion_claims(board: chess.Board, move: chess.Move, you: chess.Color | None)
         claims.append((f"tahem {lbl} se {subject} vrací na základní řadu",
                        f"with {en}, {actor} returns to the back rank"))
     if end in ("e4", "e5", "d4", "d5"):
-        claims.append((f"tahem {lbl} obsazuje {subject} centrální pole {end}",
-                       f"with {en}, {actor} occupies the central square {end}"))
+        claims.append((f"tahem {lbl} obsazuje {subject} střed",
+                       f"with {en}, {actor} occupies a central square"))
     elif end[0] in "ah" or end[1] in "18":
         claims.append((f"po {lbl} stojí {subject} na okraji šachovnice na {end}",
                        f"after {en}, {actor} is on the edge of the board on {end}"))
@@ -146,16 +146,21 @@ def outlook(board: chess.Board, move: chess.Move, after: int, before: int | None
 
 
 def where_line_end(first: str, last: str) -> tuple[str, str]:
-    """The end of a line, named with its first move so it is not taken for the game or another line."""
+    """The end of a line, named with the first move that differs from the game."""
     return (f"na konci varianty {first} … {last}",
             f"at the end of the line {english_text(first)} … {english_text(last)}")
 
 
-def in_line(lbl: str, first: str | None) -> tuple[str, str]:
-    """A move deeper in a line names the line it belongs to: "3… exd4 (ve variantě po 1. e4)"."""
-    if not first:
+def branch_after(anchor: str, played: bool) -> tuple[str, str]:
+    if played:
+        return f"v partii po {anchor}", f"in the game after {english_text(anchor)}"
+    return f"ve variantě po {anchor}", f"in the line after {english_text(anchor)}"
+
+
+def in_line(lbl: str, context: tuple[str, str] | None) -> tuple[str, str]:
+    if not context:
         return lbl, english_text(lbl)
-    return f"{lbl} (ve variantě po {first})", f"{english_text(lbl)} (in the line after {english_text(first)})"
+    return f"{lbl} ({context[0]})", f"{english_text(lbl)} ({context[1]})"
 
 
 def _owner_cs(color: chess.Color, you: chess.Color | None, case: str, gender: str) -> str:
@@ -175,12 +180,10 @@ def _owner_en(color: chess.Color, you: chess.Color | None) -> str:
     return "your" if color == you else "the opponent's"
 
 
-def _side_cs(color: chess.Color, you: chess.Color | None) -> tuple[str, str]:
-    """(verb first, subject first): ("máš", "máš"), ("má soupeř", "soupeř má"), ("má bílý", "bílý má")."""
+def _side_cs(color: chess.Color, you: chess.Color | None) -> str:
     if you is None:
-        name = "bílý" if color == chess.WHITE else "černý"
-        return f"má {name}", f"{name} má"
-    return ("máš", "máš") if color == you else ("má soupeř", "soupeř má")
+        return "má bílý" if color == chess.WHITE else "má černý"
+    return "máš" if color == you else "má soupeř"
 
 
 def _side_en(color: chess.Color, you: chess.Color | None) -> tuple[str, str]:
@@ -216,18 +219,22 @@ def material(board: chess.Board, you: chess.Color | None, where: tuple[str, str]
             minus.append((piece, -d))
     if not plus and not minus:
         return f"{where[0]} je materiál vyrovnaný", f"{where[1]} material is level"
-    me_cs, opp_cs = _side_cs(me, you), _side_cs(not me, you)
-    me_en, opp_en = _side_en(me, you), _side_en(not me, you)
-    a_cs = _join([_count_cs(p, n) for p, n in plus], "a")
-    b_cs = _join([_count_cs(p, n) for p, n in minus], "a")
-    a_en = _join([_count_en(p, n) for p, n in plus], "and")
-    b_en = _join([_count_en(p, n) for p, n in minus], "and")
     if plus and minus:
-        return (f"{where[0]} {me_cs[0]} navíc {a_cs} a {opp_cs[1]} navíc {b_cs}",
-                f"{where[1]} {me_en[0]} {me_en[1]} {a_en} and {opp_en[0]} {opp_en[1]} {b_en}")
-    if plus:
-        return f"{where[0]} {me_cs[0]} navíc {a_cs}", f"{where[1]} {me_en[0]} {me_en[1]} {a_en}"
-    return f"{where[0]} {opp_cs[0]} navíc {b_cs}", f"{where[1]} {opp_en[0]} {opp_en[1]} {b_en}"
+        balance = sum(VALUES[p] * n for p, n in plus) - sum(VALUES[p] * n for p, n in minus)
+        if not balance:
+            return (f"{where[0]} je bodová hodnota materiálu přibližně stejná",
+                    f"{where[1]} the material is roughly equal in value")
+        ahead = me if balance > 0 else not me
+        n = abs(balance)
+        unit = "bod" if n == 1 else "body" if n < 5 else "bodů"
+        who, verb = _side_en(ahead, you)
+        return (f"{where[0]} {_side_cs(ahead, you)} v materiálu asi o {n} {unit} víc",
+                f"{where[1]} {who} {verb} about {n} more {'point' if n == 1 else 'points'} of material")
+    ahead, extra = (me, plus) if plus else (not me, minus)
+    who, verb = _side_en(ahead, you)
+    cs = _join([_count_cs(p, n) for p, n in extra], "a")
+    en = _join([_count_en(p, n) for p, n in extra], "and")
+    return f"{where[0]} {_side_cs(ahead, you)} navíc {cs}", f"{where[1]} {who} {verb} {en}"
 
 
 def structure(board: chess.Board, color: chess.Color) -> dict[str, list[str]]:
@@ -256,7 +263,7 @@ def structure_claims(board: chess.Board, you: chess.Color | None, where: tuple[s
     for color in (first, not first):
         now = structure(board, color)
         old = structure(since, color) if since is not None else {"doubled": [], "isolated": [], "passed": []}
-        side_cs, side_en = _side_cs(color, you)[0], _side_en(color, you)
+        side_cs, side_en = _side_cs(color, you), _side_en(color, you)
         for kind in ("doubled", "isolated", "passed"):
             items = [x for x in now[kind] if x not in old[kind]]
             if not items:
@@ -305,9 +312,9 @@ def attacked_claims(board: chess.Board, you: chess.Color | None, where: tuple[st
 
 
 def reach_claim(board: chess.Board, move: chess.Move, you: chess.Color | None,
-                first: str | None = None) -> tuple[str, str]:
+                context: tuple[str, str] | None = None) -> tuple[str, str]:
     """What the moved piece attacks right after ``move``: enemy pieces, or the squares when there are none."""
-    lbl, lbl_en = in_line(label(board, move), first)
+    lbl, lbl_en = in_line(label(board, move), context)
     after = board.copy(stack=False)
     after.push(move)
     return piece_reach(after, move.to_square, you, (f"po {lbl}", f"after {lbl_en}"),
@@ -353,8 +360,8 @@ def pinned_claims(board: chess.Board, you: chess.Color | None, where: tuple[str,
     return out
 
 
-def check_claim(board: chess.Board, move: chess.Move, first: str | None = None) -> tuple[str, str]:
-    lbl, en = in_line(label(board, move), first)
+def check_claim(board: chess.Board, move: chess.Move, context: tuple[str, str] | None = None) -> tuple[str, str]:
+    lbl, en = in_line(label(board, move), context)
     after = board.copy(stack=False)
     after.push(move)
     if after.is_checkmate():
@@ -365,10 +372,10 @@ def check_claim(board: chess.Board, move: chess.Move, first: str | None = None) 
 
 
 def capture_claim(board: chess.Board, move: chess.Move, you: chess.Color | None,
-                  first: str | None = None, *, include_origin: bool = False) -> tuple[str, str] | None:
+                  context: tuple[str, str] | None = None, *, include_origin: bool = False) -> tuple[str, str] | None:
     if not board.is_capture(move):
         return None
-    lbl, lbl_en = in_line(label(board, move), first)
+    lbl, lbl_en = in_line(label(board, move), context)
     square = capture_square(board, move)
     taken = board.piece_at(square)
     _nom, acc, _few, _many, gender = CS[taken.piece_type]
@@ -388,6 +395,18 @@ def capture_square(board: chess.Board, move: chess.Move) -> int:
     if board.is_en_passant(move):
         return move.to_square + (-8 if board.turn == chess.WHITE else 8)
     return move.to_square
+
+
+def capture_option(board: chess.Board, square: int, actor: chess.PieceType | None,
+                   possible: bool, where: tuple[str, str]) -> tuple[str, str]:
+    name = chess.square_name(square)
+    if actor:
+        subject = f"{_owner_cs(board.turn, None, 'nom', CS[actor][4])} {CS[actor][0]}"
+        actor_en = f"{_owner_en(board.turn, None)} {EN[actor]}"
+    else:
+        subject, actor_en = ("bílý", "White") if board.turn else ("černý", "Black")
+    return (f"{where[0]} {subject} {'může' if possible else 'nemůže'} brát na {name}",
+            f"{where[1]}, {actor_en} {'can' if possible else 'cannot'} capture on {name}")
 
 
 def square_attack(board: chess.Board, square: int, target: int, where: tuple[str, str],
@@ -417,10 +436,11 @@ def square_control(board: chess.Board, square: int, where: tuple[str, str], defe
     return f"{where[0]} pole {name} {verb} {cs}", f"{where[1]} {name} is {verb_en} by {en}"
 
 
-def only_legal_claim(board: chess.Board, move: chess.Move, first: str | None = None) -> tuple[str, str] | None:
+def only_legal_claim(board: chess.Board, move: chess.Move,
+                     context: tuple[str, str] | None = None) -> tuple[str, str] | None:
     if board.legal_moves.count() != 1:
         return None
-    lbl, lbl_en = in_line(label(board, move), first)
+    lbl, lbl_en = in_line(label(board, move), context)
     return f"{lbl} je jediný možný tah", f"{lbl_en} is the only legal move"
 
 

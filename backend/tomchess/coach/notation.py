@@ -147,7 +147,7 @@ PIECE_TYPE = (("pawn", chess.PAWN), ("pěš", chess.PAWN), ("knight", chess.KNIG
               ("bishop", chess.BISHOP), ("střel", chess.BISHOP), ("rook", chess.ROOK), ("věž", chess.ROOK),
               ("queen", chess.QUEEN), ("dám", chess.QUEEN), ("king", chess.KING), ("král", chess.KING))
 TOPICS = {
-    "capture": r"takes?|taking|took|captures?|captured|recaptur\w*|(?:se)?ber\w*|(?:se)?vezm\w*|vzít|vzal\w*|braní",
+    "capture": r"takes?|taking|took|captures?|captured|recaptur\w*|(?:se)?ber\w*|(?:se)?vezm\w*|vzít|brát|vzal\w*|braní",
     "attack": r"attack\w*|hits?|controls?|targets?|napad\w*|(?:za)?útoč\w*|kontroluj\w*|ohrož\w*",
     "check": r"check|checks|checking|šach|šachu|šachem|šachuj\w*",
     "mate": r"checkmate|mate|mat(?:u|em)?",
@@ -155,6 +155,9 @@ TOPICS = {
                  r"\s+(?:\w+\s+){0,2}(?:pawn|piece|rook|bishop|knight|queen|pěš\w*|figur\w*|věž\w*|střel\w*|"
                  r"jezd\w*|dám\w*)|navíc|pawn up|pawn down|overall|celkově"),
     "play": r"(?:can|could|may|můž\w*|lze|jde)\b[^?;]{0,54}\b(?:play|hrát|zahrát|táhnout)|legal|legální",
+    "forced": (r"must|have to|forced|only (?:legal |possible |good )?move|musí\w*|vynucen\w*|"
+               r"jedin\w* (?:možný |legální |dobrý )?tah"),
+    "only_good": r"only good move|jedin\w* dobr\w* tah",
     "why": r"why|proč|důvod\w*|reason|what does that achieve",
     "best": r"best move|nejlepší tah|what (?:should|would|can) (?:I|you) play|co (?:mám |měl bych |můžu )?(?:hrát|zahrát)",
     "defence": r"(?:un)?defend\w*|protect\w*|(?:ne)?kryt\w*|kryj\w*",
@@ -162,6 +165,19 @@ TOPICS = {
 TOPIC_PATTERNS = {kind: re.compile(rf"\b(?:{words})\b", re.IGNORECASE) for kind, words in TOPICS.items()}
 MY_MOVE = re.compile(r"\b(?:my (?:last )?move|did I|do I|svým tahem|můj (?:poslední )?tah|mým tahem|"
                      r"dávám|napadám|beru|zahrál jsem)\b", re.IGNORECASE)
+OPEN_QUESTION = re.compile(r"\b(?:what|which|who|why|how|where|co|kter\w*|jak\w*|proč|kdo|kde|čím|"
+                           r"not|isn't|doesn't|není|nedáv\w*|neber\w*|nemůž\w*)\b", re.I)
+
+
+def _pieces(text: str) -> tuple[chess.PieceType, ...]:
+    return tuple(kind for word in re.findall(r"\w+", text.lower()) for prefix, kind in PIECE_TYPE
+                 if word.startswith(prefix) and not word.startswith(("dámsk", "královsk")) and word != "dám")
+
+
+def _question_square(text: str, start: int, token: str) -> bool:
+    # "Can the king take g7?" names a target, not a pawn move. Keep the prose validator separate.
+    return names_square(text, start, token) or bool(SQUARE.fullmatch(token) and re.search(
+        r"\b(?:takes?|captures?|brát|vzít|bere|vezme)\s+$", text[:start], re.I))
 
 
 @dataclass(frozen=True)
@@ -176,28 +192,50 @@ class Subject:
     side: chess.Color | None
     number: int | None
     attacker: bool
+    polar: bool
+    capturer: chess.PieceType | None
+    capture_side: chess.Color | None
+    victim: chess.PieceType | None
 
 
 def _subject(text: str) -> Subject:
     topics = {kind for kind, pattern in TOPIC_PATTERNS.items() if pattern.search(text)}
-    if "best" in topics:
+    if topics.intersection({"best", "forced"}):
         topics.discard("play")
     if "mate" in topics and re.search(r"\b(?:forc\w*|vynuc\w*|vede|hroz\w*|threat\w*)\b", text, re.I):
         topics.remove("mate")
+        topics.discard("forced")
         topics.add("forced_mate")
     squares, tokens = [], []
     for start, token in located_tokens(text):
-        if names_square(text, start, token):
+        if _question_square(text, start, token):
             squares.append(chess.parse_square(token))
         else:
             tokens.append((start, token))
-    pieces = tuple(kind for word in re.findall(r"\w+", text.lower()) for prefix, kind in PIECE_TYPE
-                   if word.startswith(prefix) and not word.startswith(("dámsk", "královsk")) and word != "dám")
+    if not topics and tokens and re.search(r"\b(?:can|could|may|můž\w*|lze|jde)\b", text[:tokens[-1][0]], re.I):
+        if not text[tokens[-1][0] + len(tokens[-1][1]):].strip():
+            topics.add("play")
+    pieces = _pieces(text)
+    # In “is the knight protected by my queen, or can the king take it?” only the king is the actor.
+    clause = re.split(r"\b(?:or|nebo)\b", text, flags=re.I)[-1]
+    polar = not OPEN_QUESTION.search(re.split(r"\s+(?:and|a)\s+", clause, flags=re.I)[0])
+    if len(topics.intersection({"check", "mate", "capture", "play", "forced"})) > 1:
+        polar = False
+    capturer = capture_side = victim = None
+    if capture := TOPIC_PATTERNS["capture"].search(clause):
+        head = re.split(r"[,;]|\b(?:can|could|may|můž\w*)\b", clause[:capture.start()], flags=re.I)[-1]
+        actor, target = _pieces(head), _pieces(clause[capture.end():])
+        capturer = actor[-1] if actor else None
+        victim = target[0] if target else None
+        if side_word := re.search(r"\b(white|black|čern\w*|bíl\w*)\b", head, re.I):
+            capture_side = side_word[1].lower().startswith(("white", "bíl"))
+    elif re.search(r"\b(?:or|nebo)\b", text, re.I):
+        polar = False
     side, number = _hints(text, tokens[0][0])[:2] if tokens else (None, None)
     attacker = bool(re.search(r"\b(?:what does|what (?:is|can) my|which squares|co (?:můj|moje|napadá)|"
                               r"která pole|jaká pole)\b", text, re.I))
     return Subject(frozenset(topics), tuple(squares), pieces, bool(MY_MOVE.search(text)),
-                   tokens[0][1] if tokens else None, side, number, attacker)
+                   tokens[0][1] if tokens else None, side, number, attacker, polar, capturer, capture_side, victim)
 
 
 @dataclass
@@ -248,7 +286,7 @@ def _parse_moves(board: chess.Board, text: str) -> Question:
     found = []
     previous_end = None
     for start, token in located_tokens(text):
-        if names_square(text, start, token):
+        if _question_square(text, start, token):
             continue
         side, number, after = _hints(text, start)
         # "po 9...d5 10.Df3 tahem dxc4": the contiguous sequence belongs to "po".

@@ -42,6 +42,7 @@ export function CoachCard({ state, coach }: { state: GameState; coach: LiveCoach
                 <span className="live__move">
                   {item.comment.cls && <ClassGlyph cls={item.comment.cls} labelled />}
                   {label(item.ply)}
+                  {i === 0 && item.comment.cls && <span className="live__estimate">{t("live.estimate")}</span>}
                 </span>
                 <CoachProse text={{ text: item.comment.text, variants: [] }} />
               </li>

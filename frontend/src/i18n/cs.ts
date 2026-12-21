@@ -482,6 +482,7 @@ export const cs = {
   "error.import_too_large": "Tolik partií najednou nezvládnu. Zkus kratší období.",
 
   "live.tab": "Trenér",
+  "live.estimate": "Rychlý odhad",
   "live.switch": "Komentáře po tahu",
   "live.empty": "Po každém tvém tahu tu trenér krátce řekne, co se stalo.",
   "live.off": "Trenér mlčí. Zapni komentáře, až budeš chtít.",
