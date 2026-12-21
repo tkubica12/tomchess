@@ -159,7 +159,7 @@ export const api = {
     request<TryResult>(`/api/games/${encodeURIComponent(id)}/try`, { method: "POST", body }),
   continueFrom: (id: string, body: { ply: number; moves: string[]; color?: Color }) =>
     request<GameState>(`/api/games/${encodeURIComponent(id)}/continue`, { method: "POST", body }),
-  explain: (id: string, body: { ply: number; more: boolean }) =>
+  explain: (id: string, body: { ply: number }) =>
     request<CoachText>(`/api/games/${encodeURIComponent(id)}/coach/explain`, { method: "POST", body }),
   ask: (id: string, body: { ply: number; moves: string[]; question: string }) =>
     request<CoachAnswer>(`/api/games/${encodeURIComponent(id)}/coach/ask`, { method: "POST", body }),

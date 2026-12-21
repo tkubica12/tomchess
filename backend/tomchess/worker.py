@@ -79,15 +79,17 @@ class AnalysisWorker:
                 and prior.get("gameRevision") == game["revision"]:
             analysis, outcome = prior, "already_done"
         else:
-            analysis, outcome = await self._analyse(user_id, game, coach_ready), "done"
+            analysis, outcome = await self._analyse(user_id, game), "done"
         await self._complete(user_id, game, analysis)
-        if coach_ready and (analysis.get("coach") or {}).get("status") == "pending":
-            status = await self._fill_coach(user_id, game)
-            if outcome == "already_done" and status is not None:
-                outcome = "coach_completed"
+        if coach_ready:
+            try:
+                await self.coach.review(game, analysis, await account_lang(self.repo, user_id))
+            except Exception:
+                # The board and drills are already available. Opening the review can resume a lost lease.
+                log.exception("coach preparation failed; keeping the completed engine review")
         return outcome
 
-    async def _analyse(self, user_id: str, game: dict, coach_ready: bool) -> dict:
+    async def _analyse(self, user_id: str, game: dict) -> dict:
         game_id = game["gameId"]
         started = self.now()
         await self._set_game_analysis(user_id, game_id, {"status": "running", "startedAt": started})
@@ -116,7 +118,6 @@ class AnalysisWorker:
                        "maia": details.get("maia", ""), "humanElo": human_elo},
             "positions": positions,
             **summarise(positions, game["humanColor"]),
-            "coach": {"status": "pending" if coach_ready else "disabled"},
             "createdAt": started,
             "completedAt": completed,
         }
@@ -138,25 +139,6 @@ class AnalysisWorker:
             "status": "done", "version": analysis["version"], "completedAt": analysis.get("completedAt")})
         if self.now() - (game.get("endedAt") or 0) <= SETTLE_WINDOW_MS:
             await settle_game(self.repo, progress, user_id, game)
-
-    async def _fill_coach(self, user_id: str, game: dict) -> str | None:
-        """Write the coach review only over a still pending one, so a retry from the API is never overwritten."""
-        for _ in range(3):
-            found = await self.repo.get(user_id, analysis_item_id(game["gameId"]))
-            if found is None:
-                return None
-            analysis, etag = found
-            if (analysis.get("coach") or {}).get("status") != "pending":
-                return None
-            started = self.now()
-            analysis["coach"] = await self.coach.review(game, analysis, await account_lang(self.repo, user_id))
-            try:
-                await self.repo.replace(analysis, etag)
-            except (Conflict, NotFound):
-                continue
-            log.info("coach review %s in %.1f s", analysis["coach"]["status"], (self.now() - started) / 1000)
-            return analysis["coach"]["status"]
-        return None
 
     async def give_up(self, body: dict) -> None:
         user_id, game_id = body.get("userId"), body.get("gameId")

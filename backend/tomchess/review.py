@@ -2,10 +2,8 @@
 
 from __future__ import annotations
 
-import logging
-
 import chess
-from fastapi import Depends, FastAPI
+from fastapi import BackgroundTasks, Depends, FastAPI
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
@@ -20,26 +18,8 @@ from .coach.service import Coach, CoachError
 from .engines import opponents
 from .games.service import GameError, GameService
 from .i18n import account_lang
-from .storage import Conflict, NotFound
 
-log = logging.getLogger(__name__)
-
-# A review still "pending" this long after the analysis finished was lost with its worker; it may be retried.
-COACH_PENDING_STALE_MS = 5 * 60 * 1000
 INTERNAL_FIELDS = ("id", "type", "userId", "_etag", "_rid", "_self", "_attachments", "_ts", "ttl", "coachByLang")
-
-
-def coach_in(analysis: dict, lang: str) -> dict:
-    """The coach's game summary in ``lang``.
-
-    The first summary is written in the account language of its time. Until it is done its state (pending, error,
-    disabled) holds for every language; a finished summary in another language is stored under ``coachByLang`` and
-    ``missing`` tells the client to ask for it once, so old games are never translated in bulk.
-    """
-    primary = analysis.get("coach") or {}
-    if primary.get("status") != "done" or primary.get("lang", "cs") == lang:
-        return primary
-    return (analysis.get("coachByLang") or {}).get(lang) or {"status": "missing"}
 
 
 class BranchIn(BaseModel):
@@ -58,7 +38,6 @@ class ContinueIn(BranchIn):
 
 class ExplainIn(BaseModel):
     ply: int = Field(ge=0, le=1000)
-    more: bool = False
 
 
 class AskIn(BranchIn):
@@ -138,9 +117,10 @@ def register_review(app: FastAPI, repo, engines, games: GameService, coach: Coac
                 doc = await requeue_if_lost(games, enqueue, user.user_id, doc)
         body = None if analysis is None else {k: v for k, v in analysis.items() if k not in INTERNAL_FIELDS}
         if body is not None:
+            await no_live_rated_game(user.user_id)
             lang = await account_lang(repo, user.user_id)
             body["opening"] = localized(body.get("opening"), lang)
-            body["coach"] = coach_in(analysis, lang)
+            body["coach"] = await coach.study(user.user_id, doc, analysis, lang).state()
         xp = None
         if analysis is not None and progress is not None:
             xp = await progress.award(user.user_id, f"review:{game_id}", "review", counters={"reviews": 1})
@@ -204,8 +184,7 @@ def register_review(app: FastAPI, repo, engines, games: GameService, coach: Coac
     async def explain(game_id: str, body: ExplainIn, user: SessionUser = Depends(require_user)):
         await no_live_rated_game(user.user_id)
         doc, analysis = await ready_analysis(user.user_id, game_id)
-        return await coach.explain(user.user_id, doc, analysis, body.ply, body.more,
-                                   await account_lang(repo, user.user_id))
+        return await coach.explain(user.user_id, doc, analysis, body.ply, await account_lang(repo, user.user_id))
 
     @app.post("/api/games/{game_id}/coach/ask")
     async def ask(game_id: str, body: AskIn, user: SessionUser = Depends(require_user)):
@@ -215,32 +194,13 @@ def register_review(app: FastAPI, repo, engines, games: GameService, coach: Coac
                                await account_lang(repo, user.user_id))
 
     @app.post("/api/games/{game_id}/coach/review")
-    async def retry_review(game_id: str, user: SessionUser = Depends(require_user)):
+    async def retry_review(game_id: str, background: BackgroundTasks, user: SessionUser = Depends(require_user)):
         await no_live_rated_game(user.user_id)
-        doc, _analysis = await ready_analysis(user.user_id, game_id)
+        doc, analysis = await ready_analysis(user.user_id, game_id)
         if not coach.enabled:
             raise CoachError(503, "coach_unavailable")
-        lang = await account_lang(repo, user.user_id)
-        for _ in range(3):
-            found = await repo.get(user.user_id, analysis_item_id(game_id))
-            if found is None:
-                raise GameError(404, "analysis_not_ready")
-            analysis, etag = found
-            state = coach_in(analysis, lang)
-            stuck = state.get("status") == "pending" and \
-                games.now() - (analysis.get("completedAt") or 0) >= COACH_PENDING_STALE_MS
-            if state.get("status") == "done" or (state.get("status") == "pending" and not stuck):
-                return state
-            review = await coach.review(doc, analysis, lang)
-            primary = analysis.get("coach") or {}
-            if primary.get("status") == "done" and primary.get("lang", "cs") != lang:
-                analysis.setdefault("coachByLang", {})[lang] = review
-            else:
-                analysis["coach"] = review
-            try:
-                await repo.replace(analysis, etag)
-                return review
-            except (Conflict, NotFound):
-                continue
-        raise GameError(409, "write_conflict")
-
+        study = coach.study(user.user_id, doc, analysis, await account_lang(repo, user.user_id))
+        state, acquired = await study.reserve()
+        if acquired:
+            background.add_task(study.prepare)
+        return state

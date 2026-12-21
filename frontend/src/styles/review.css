@@ -282,8 +282,10 @@
 }
 
 .review__boardwrap {
-  display: flex;
-  gap: var(--space-3);
+  display: grid;
+  grid-template-columns: var(--evalw) minmax(0, 1fr);
+  gap: var(--space-2) var(--space-3);
+  align-items: center;
 }
 
 .review__board {
@@ -343,6 +345,19 @@
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.review__return {
+  min-height: var(--touch);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.review__return svg {
+  width: 1.1rem;
+  flex: none;
 }
 
 .review--variant .review__caption-name,
@@ -473,47 +488,56 @@
   background: var(--drawer-3);
 }
 
-.wdl {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  align-items: center;
-  gap: 0.15rem var(--space-4);
-  min-height: var(--wdl);
-  font-size: var(--step--1);
+.position-facts {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  font-size: var(--step-0);
   color: var(--ink-2);
   font-variant-numeric: tabular-nums;
 }
 
-.wdl__item {
-  display: inline-flex;
+.review summary {
+  cursor: pointer;
+}
+
+.position-facts summary {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   align-items: center;
-  gap: 0.4rem;
+  gap: 0.15rem var(--space-3);
+  min-height: var(--wdl);
+  list-style: none;
+}
+
+.position-facts summary span {
   white-space: nowrap;
 }
 
-.wdl__key {
-  width: 0.65rem;
-  height: 0.65rem;
-  border-radius: 2px;
+.position-facts strong,
+.position-facts summary:hover {
+  color: var(--ink);
 }
 
-.wdl__key--white {
-  background: var(--side-white);
-  box-shadow: 0 0 0 1px var(--ink-3);
+.position-facts__help {
+  width: 1.2rem;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  text-align: center;
+  font-weight: 750;
+  line-height: 1.1rem;
 }
 
-.wdl__key--draw {
-  background: #7e93ab;
+.position-facts__body {
+  display: grid;
+  gap: var(--space-2);
+  margin: var(--space-2) auto;
+  max-width: 65ch;
+  line-height: 1.5;
 }
 
-.wdl__key--black {
-  background: var(--side-black);
-  box-shadow: 0 0 0 1px var(--ink-3);
-}
-
-.wdl--empty {
-  color: var(--ink-3);
+.review__stage:has(.position-facts[open]) {
+  position: static;
 }
 
 /* ------------------------------------------------------------------ graph */
@@ -687,6 +711,12 @@ button.san--best:hover {
   text-indent: 1.25em;
 }
 
+.rv-coach .prose p + p,
+.rv-move__coach .prose p + p {
+  text-indent: 0;
+  margin-top: var(--space-2);
+}
+
 .prose__lines {
   list-style: none;
   margin: var(--space-2) 0 0;
@@ -823,9 +853,7 @@ button.san--best:hover {
 .rv-opening__name {
   min-width: 0;
   font-weight: 700;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 }
 
 .rv-acc__caption,
@@ -1120,11 +1148,6 @@ button.san--best:hover {
   flex: none;
 }
 
-.rv-move__facts {
-  padding: 0 var(--space-4);
-  line-height: 1.75rem;
-}
-
 .rv-chips {
   list-style: none;
   display: flex;
@@ -1150,20 +1173,6 @@ button.san--best:hover {
   color: var(--cls-blunder);
 }
 
-.rv-move__chance-label {
-  color: var(--card-ink-2);
-}
-
-.rv-move__chance-values {
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.rv-move__chance-values .is-down {
-  color: var(--cls-mistake);
-}
-
 .rv-move__human {
   color: var(--card-ink-2);
 }
@@ -1187,10 +1196,24 @@ button.san--best:hover {
 
 /* Four ways to look at the decision; each key matches its arrow colour on the board. */
 .rv-branches {
-  padding: var(--space-3) var(--space-4) 0;
+  margin: var(--space-2) var(--space-4);
+  line-height: 1.6;
+}
+
+.rv-branches summary,
+.prose__more summary,
+.rv-engine__line summary {
+  color: var(--card-ink);
+  line-height: var(--touch);
+  font-weight: 740;
+}
+
+.rv-branches[open] {
+  padding-bottom: var(--space-2);
 }
 
 .rv-branches__tabs {
+  margin-top: var(--space-2);
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
@@ -1215,7 +1238,7 @@ button.san--best:hover {
   line-height: 1.15;
   text-align: left;
   white-space: nowrap;
-  transition: transform 140ms var(--ease-out), background-color 140ms var(--ease-out), border-color 140ms var(--ease-out);
+  transition: transform 140ms var(--ease-out), border-color 140ms var(--ease-out);
 }
 
 .rv-branch:hover {
@@ -1284,15 +1307,11 @@ button.san--best:hover {
   padding: var(--space-4) var(--space-4) 0;
 }
 
-.rv-move__coach .rv-coach__title {
-  margin-bottom: calc(-1 * var(--space-3));
-}
-
 .rv-move__actions {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
-  padding: var(--space-4);
+  padding: var(--space-4) var(--space-4) 0;
 }
 
 .rv-move__actions .btn {
@@ -1834,10 +1853,6 @@ a.result__analysis--link:hover .result__analysis-label {
     order: 2;
   }
 
-  .review__stage > .wdl {
-    order: 3;
-  }
-
   .review__side .rv-summary {
     order: 4;
   }
@@ -1863,11 +1878,34 @@ a.result__analysis--link:hover .result__analysis-label {
   }
 
   .review__boardwrap {
-    flex-direction: column;
-    gap: var(--space-3);
+    grid-template-columns: minmax(5.5rem, 1fr) auto;
+    gap: var(--space-1) var(--space-3);
+  }
+
+  .position-facts {
+    grid-area: 1 / 2;
+  }
+
+  .position-facts summary {
+    gap: var(--space-2);
+    min-height: var(--touch);
+    font-size: var(--step--1);
+  }
+
+  .review__meta {
+    font-size: var(--step--1);
+    white-space: normal;
+    line-height: 1.3;
+  }
+
+  .position-facts[open],
+  .review__boardwrap:has(.position-facts[open]) .evalbar {
+    grid-column: 1 / -1;
+    grid-row: auto;
   }
 
   .review__board {
+    grid-column: 1 / -1;
     width: 100%;
     height: auto;
     aspect-ratio: 1;

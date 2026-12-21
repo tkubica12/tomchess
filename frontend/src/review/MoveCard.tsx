@@ -1,8 +1,8 @@
-import type { Analysis, CoachText, MoveRecord, Variant } from "../api/types";
+import type { Analysis, MoveRecord, Variant } from "../api/types";
 import { IconRetry } from "../app/icons";
 import { figurine } from "../lib/chess";
 import { t } from "../i18n";
-import { CoachProse, VariantLine, tMove } from "./CoachProse";
+import { CoachProse, CoachLines, VariantLine, tMove } from "./CoachProse";
 import { Dots } from "./SummaryCard";
 import { BAD, capitalize, classLabelKey, reasonKey } from "./classes";
 import { percent } from "./evalFormat";
@@ -22,7 +22,7 @@ interface MoveCardProps {
   coach: CoachEntry | undefined;
   onBranch: (kind: BranchKind, variant: Variant) => void;
   onBack: () => void;
-  onExplain: (more: boolean) => void;
+  onExplain: () => void;
   onShowCoachLine: (variant: Variant) => void;
   onTry: () => void;
 }
@@ -58,10 +58,10 @@ export function MoveCard(props: MoveCardProps) {
     .map(reasonKey)
     .filter((k): k is NonNullable<typeof k> => k !== null && !(topGrade && k === "why.best_move"));
   const coachOn = analysis && analysis.coach.status !== "disabled";
-  const moment: CoachText | undefined = analysis?.coach.moments?.[String(index)];
-  const more = props.coach?.more;
-  const explanation = more ?? moment ?? props.coach?.short;
-  const loading = props.coach?.loading;
+  const explanation = analysis?.coach.moments?.[String(index)] ?? props.coach?.explanation;
+  const loading = !explanation && (props.coach?.loading || analysis?.coach.preparing?.includes(index));
+  const canExplain = coachOn && !explanation && !loading;
+  const canTry = mine && a && BAD.has(a.cls);
   const variantOf = (kind: BranchKind): Variant | null => (a ? a[kind] : null);
   const humanTop = mine ? analysis?.positions[index]?.human?.[0] : undefined;
 
@@ -77,19 +77,14 @@ export function MoveCard(props: MoveCardProps) {
 
       {coachOn && (explanation || loading || props.coach?.error) && (
         <div className="rv-move__coach">
-          {explanation && <h3 className="rv-coach__title">{t("review.coach")}</h3>}
-          {explanation && (
-            <div className="rv-said">
-              <CoachProse text={explanation} onShow={props.onShowCoachLine} activeId={props.activeVariantId} />
-            </div>
-          )}
+          {explanation && <CoachProse text={explanation} />}
           {loading && (
             <p className="rv-wait" role="status">
               <Dots />
               {t("coach.thinking")}
             </p>
           )}
-          {props.coach?.error && !loading && (
+          {props.coach?.error && canExplain && (
             <p className="rv-move__error" role="alert">
               {props.coach.error}
             </p>
@@ -97,8 +92,28 @@ export function MoveCard(props: MoveCardProps) {
         </div>
       )}
 
+      {a && !explanation && san.endsWith("#") && !loading && (
+        <p className="rv-move__note">{mine ? t("review.mateYou") : t("review.mateThem")}</p>
+      )}
+      {(canExplain || canTry) && (
+        <div className="rv-move__actions">
+          {canExplain && (
+            <button type="button" className="btn btn--quiet" onClick={props.onExplain}>
+              {t("coach.explain")}
+            </button>
+          )}
+          {canTry && (
+            <button type="button" className="btn btn--quiet" onClick={props.onTry}>
+              <IconRetry />
+              {t("review.replayMove")}
+            </button>
+          )}
+        </div>
+      )}
+
       {a && (
-        <div className="rv-move__facts">
+        <details className="rv-branches" key={index}>
+          <summary>{t("branch.playLines")}</summary>
           {(reasons.length > 0 || a.missedMate) && (
             <ul className="rv-chips" aria-label={t("branch.label")}>
               {a.missedMate ? <li className="rv-chip rv-chip--alert">{t("why.mateIn", { n: a.missedMate })}</li> : null}
@@ -111,28 +126,9 @@ export function MoveCard(props: MoveCardProps) {
                 ))}
             </ul>
           )}
-          {/* After mate the odds say nothing ("100 % → 100 %"); one sentence says why the game is over. */}
-          {san.endsWith("#") ? (
-            <p className="rv-move__chance">{mine ? t("review.mateYou") : t("review.mateThem")}</p>
-          ) : (
-            <p className="rv-move__chance">
-              <span className="rv-move__chance-label">{mine ? t("review.chanceYou") : t("review.chanceThem")}</span>{" "}
-              <span className="rv-move__chance-values">
-                {percent(a.epBefore)} <span aria-hidden="true">→</span>
-                <span className="sr-only">,</span> <strong className={a.epAfter < a.epBefore - 0.02 ? "is-down" : ""}>{percent(a.epAfter)}</strong>
-              </span>
-            </p>
-          )}
           {a.best && a.best.uci !== a.uci ? (
             <p className="rv-move__best">
-              {t("review.bestWas")}{" "}
-              {a.better ? (
-                <button type="button" className="san san--chip san--best" onClick={() => props.onBranch("better", a.better as Variant)}>
-                  {figurine(a.best.san)}
-                </button>
-              ) : (
-                <span className="san san--chip san--best">{figurine(a.best.san)}</span>
-              )}
+              {t("review.bestWas")} <span className="san san--chip san--best">{figurine(a.best.san)}</span>
             </p>
           ) : a.cls === "great" || a.cls === "brilliant" ? (
             <p className="rv-move__best">{t("review.wasBest")}</p>
@@ -147,16 +143,11 @@ export function MoveCard(props: MoveCardProps) {
                   : tMove("branch.humanTop", figurine(humanTop.san), { p: percent(humanTop.p) })}
               </p>
             ) : null)}
-        </div>
-      )}
-
-      {a && (
-        <div className="rv-branches">
           <div className="rv-branches__tabs" role="group" aria-label={t("branch.label")}>
             {BRANCHES.map((kind) => {
               const variant = variantOf(kind);
               if (!variant || variant.moves.length === 0) return null;
-              const label = kind === "refutation" && !mine ? t("branch.punish") : t(`branch.${kind}`);
+              const label = kind === "mine" ? t("branch.game") : kind === "refutation" && !mine ? t("branch.punish") : t(`branch.${kind}`);
               return (
                 <button
                   key={kind}
@@ -184,23 +175,10 @@ export function MoveCard(props: MoveCardProps) {
               </div>
             </div>
           )}
-        </div>
-      )}
-
-      {a && ((coachOn && !more) || (mine && BAD.has(a.cls))) && (
-        <div className="rv-move__actions">
-          {coachOn && !more && (
-            <button type="button" className="btn btn--quiet" disabled={Boolean(loading)} onClick={() => props.onExplain(Boolean(explanation))}>
-              {t(explanation ? "coach.more" : "coach.explain")}
-            </button>
+          {explanation && explanation.variants.length > 0 && (
+            <CoachLines variants={explanation.variants} onShow={props.onShowCoachLine} activeId={props.activeVariantId} />
           )}
-          {mine && BAD.has(a.cls) && (
-            <button type="button" className="btn btn--quiet" onClick={props.onTry}>
-              <IconRetry />
-              {t("review.replayMove")}
-            </button>
-          )}
-        </div>
+        </details>
       )}
     </section>
   );

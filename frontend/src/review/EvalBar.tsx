@@ -1,6 +1,7 @@
-import type { Color, Eval } from "../api/types";
+import type { Color, Eval, GameResult } from "../api/types";
+import { reasonText } from "../game/result";
 import { formatPercent, t } from "../i18n";
-import { expectedPoints, formatEval, wdlPercents } from "./evalFormat";
+import { expectedPoints, formatEval, materialBalance, playerOdds } from "./evalFormat";
 
 /**
  * White's share of the game as a bar: one column of the graph. Vertical beside the board on
@@ -27,25 +28,31 @@ export function EvalBar({ ev, orientation, busy }: { ev: Eval | null; orientatio
   );
 }
 
-/** "Výhra bílého 61 % · Remíza 30 % · Výhra černého 9 %", always from White's view. */
-export function WdlLine({ ev }: { ev: Eval | null }) {
-  if (!ev) return <p className="wdl wdl--empty">{t("eval.none")}</p>;
-  const [w, d, l] = wdlPercents(ev.wdl);
-  const pc = formatPercent;
+/** A flag fall or resignation does not change the engine's assessment of the last board. */
+export function PositionFacts({ fen, ev, player, result }: {
+  fen: string;
+  ev: Eval | null;
+  player: Color;
+  result: GameResult | null;
+}) {
+  const balance = materialBalance(fen, player);
+  const odds = ev ? playerOdds(ev, player) : null;
   return (
-    <p className="wdl" aria-label={`${t("wdl.label")}: ${t("wdl.white", { p: pc(w) })}, ${t("wdl.draw", { p: pc(d) })}, ${t("wdl.black", { p: pc(l) })}`}>
-      <span className="wdl__item">
-        <i className="wdl__key wdl__key--white" aria-hidden="true" />
-        {t("wdl.white", { p: pc(w) })}
-      </span>
-      <span className="wdl__item">
-        <i className="wdl__key wdl__key--draw" aria-hidden="true" />
-        {t("wdl.draw", { p: pc(d) })}
-      </span>
-      <span className="wdl__item">
-        <i className="wdl__key wdl__key--black" aria-hidden="true" />
-        {t("wdl.black", { p: pc(l) })}
-      </span>
-    </p>
+    <details className="position-facts">
+      <summary>
+        <span>{t("eval.material")} <strong>{balance > 0 ? `+${balance}` : String(balance).replace("-", "−")}</strong></span>
+        <span>{t("eval.yourWin")} <strong>{odds ? formatPercent(odds.win) : "–"}</strong></span>
+        <span className="position-facts__help" aria-hidden="true">?</span>
+        <span className="sr-only">{t("eval.explain")}</span>
+      </summary>
+      <div className="position-facts__body">
+        {result && <p><strong>{result.score}</strong> · {reasonText(result.reason)}. {t("eval.final")}</p>}
+        <p>{odds ? t("eval.breakdown", {
+          win: formatPercent(odds.win), draw: formatPercent(odds.draw), loss: formatPercent(odds.loss),
+        }) : t("eval.none")}</p>
+        <p>{t("eval.materialHelp")}</p>
+        <p>{t("eval.graphHelp")}</p>
+      </div>
+    </details>
   );
 }

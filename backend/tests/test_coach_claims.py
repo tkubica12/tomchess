@@ -888,8 +888,9 @@ def test_explanation_distinguishes_actual_game_from_a_line_sharing_the_same_firs
         assert not any("exd5 (" in s and "1. e4)" in s for s in claims)
         model = Model(f"[{claims[actual]}]. [{claims[option]}].")
         coach = Coach(MemoryRepository(), model, DeepEngines({}), make_settings())
-        result = asyncio.run(coach.explain("user-1", game, analysis, 0, True, lang))
-        assert plain(result["text"]) == f"{actual}. {option[0].upper()}{option[1:]}."
+        assert actual in claims and option in claims
+        result = asyncio.run(coach.explain("user-1", game, analysis, 0, lang))
+        assert "exd5" not in result["text"] and "Nc3" not in result["text"] and "[T" not in result["text"]
         assert len(model.prompts) == 1
         # The branch the sentence names has its own Show button, from the position where it leaves the game.
         branch = next(v for v in result["variants"] if v["id"] == "0-alternative")
@@ -1216,7 +1217,7 @@ def test_a_fallback_answer_keeps_what_the_question_asked():
     assert plain(english["answer"]["text"]) == "11. Nh5 is not check."
 
 
-def test_explain_more_is_written_again_or_built_from_the_claims_and_keeps_its_variants():
+def test_move_lesson_rejects_free_prose_and_keeps_the_consequence_separate_from_the_alternative():
     # B, "Explain more": dropping the 2… cxd4 sentence left "After 3. Nf3" without its branch.
     after_nc6 = chess.Board(SICILIAN)
     after_nc6.push_san("Nc6")
@@ -1232,14 +1233,9 @@ def test_explain_more_is_written_again_or_built_from_the_claims_and_keeps_its_va
 
     torso = ("Better is 2… cxd4, removing White’s d4-pawn. 2… cxd4 takes the pawn on e4. After 3. Nf3, you play "
              "3… e5 to support your pawn on d4.")
-    good = "Better is 2… cxd4, taking the pawn on d4. After 3. Nf3, you play 3… e5."
-    model = Model(torso, good)
-    coach = Coach(MemoryRepository(), model, DeepEngines({}), make_settings())
-    result = asyncio.run(coach.explain("user-1", game, analysis, 0, True, "en"))
-    assert plain(result["text"]) == good and "2… cxd4 takes the pawn on e4" in model.prompts[1]
-
-    model = Model(torso)
-    coach = Coach(MemoryRepository(), model, DeepEngines({}), make_settings())
-    fallback = plain(asyncio.run(coach.explain("user-1", {**game, "gameId": "g-b2"}, analysis, 0, True, "en"))["text"])
-    assert len(model.prompts) == 3 and "After 3. Nf3" not in fallback
-    assert fallback.startswith("2… Nc6 is graded") and "2… cxd4 was better." in fallback
+    for answer in (torso, '{"0":"[T999]"}', '{"0":"[T1]. Qh5."}'):
+        model = Model(answer)
+        coach = Coach(MemoryRepository(), model, DeepEngines({}), make_settings())
+        text = asyncio.run(coach.explain("user-1", game, analysis, 0, "en"))["text"]
+        assert len(model.prompts) == 1 and "Nf3" not in text and "[T" not in text and "Qh5" not in text
+        assert "knight on c6" in text and "cxd4" in text and "pawn on d4" in text

@@ -25,7 +25,7 @@ import { formatDate, t, tCode } from "../i18n";
 import { AnalysisPanel } from "./AnalysisPanel";
 import { AskCard, type AskContext } from "./AskCard";
 import { ClassGlyph } from "./ClassGlyph";
-import { EvalBar, WdlLine } from "./EvalBar";
+import { EvalBar, PositionFacts } from "./EvalBar";
 import { EvalGraph, type GraphMarker } from "./EvalGraph";
 import { KeyMomentsCard } from "./KeyMomentsCard";
 import { MoveCard } from "./MoveCard";
@@ -190,10 +190,7 @@ export function ReviewScreen({ gameId, initialPly }: { gameId: string; initialPl
   const liveKey = evalRequest ? `${evalRequest.ply}:${evalRequest.moves.join(" ")}` : null;
   const liveResult = evalFor(live, liveKey, storedEval);
   const liveBusy = !storedEval && live.loading;
-  const shownEval: Eval | null =
-    mode.kind === "game" || (mode.kind === "practice" && mode.practice.phase !== "verdict")
-      ? positions?.[ply]?.eval ?? null
-      : liveResult?.eval ?? null;
+  const shownEval: Eval | null = mode.kind === "game" ? positions?.[ply]?.eval ?? null : liveResult?.eval ?? null;
   if (mode.kind === "analysis" && liveResult && !liveBusy) shapes = arrow(liveResult.lines[0]?.uci, "line");
 
   const dests = useMemo(() => (movable ? legalDests(fen) : undefined), [movable, fen]);
@@ -405,14 +402,14 @@ export function ReviewScreen({ gameId, initialPly }: { gameId: string; initialPl
   };
 
   // ---- coach -----------------------------------------------------------------------------------
-  const explain = async (at: number, more: boolean) => {
-    setCoachCache((c) => ({ ...c, [at]: { ...c[at], loading: more ? "more" : "short", error: undefined } }));
+  const explain = async (at: number) => {
+    setCoachCache((c) => ({ ...c, [at]: { loading: true } }));
     try {
-      const text = await api.explain(gameId, { ply: at, more });
-      setCoachCache((c) => ({ ...c, [at]: { ...c[at], [more ? "more" : "short"]: text, loading: undefined } }));
+      const explanation = await api.explain(gameId, { ply: at });
+      setCoachCache((c) => ({ ...c, [at]: { explanation } }));
     } catch (err) {
       const message = tCode("error", errorCode(err), "error.coach_unavailable");
-      setCoachCache((c) => ({ ...c, [at]: { ...c[at], loading: undefined, error: message } }));
+      setCoachCache((c) => ({ ...c, [at]: { error: message } }));
     }
   };
 
@@ -428,7 +425,7 @@ export function ReviewScreen({ gameId, initialPly }: { gameId: string; initialPl
     }
   };
 
-  // A summary written before a language switch is fetched once in the new language, never in bulk.
+  // Prepare only the game opened, including after a language or teaching-version change.
   const coachStatus = analysis?.coach.status;
   useEffect(() => {
     if (coachStatus !== "missing" || languageAsked.current) return;
@@ -621,15 +618,12 @@ export function ReviewScreen({ gameId, initialPly }: { gameId: string; initialPl
         coach={coachCache[index]}
         onBranch={(kind, variant) => showVariant(variant, kind, anchorFor(variant.fen, kind === "refutation" ? index + 1 : index), index)}
         onBack={backToGame}
-        onExplain={(more) => void explain(index, more)}
+        onExplain={() => void explain(index)}
         onShowCoachLine={(variant) => showCoachLine(variant, index)}
         onTry={() => startPractice(index, null, "await")}
       />
     );
   })();
-
-  // One way back to the game: the focus card offers it in analysis, practice and branch lines.
-  const toolsBack = mode.kind === "variant" && !branchTone;
 
   const statusCard = (() => {
     if (analysis) return null;
@@ -712,6 +706,12 @@ export function ReviewScreen({ gameId, initialPly }: { gameId: string; initialPl
         <div className="review__stage" ref={stageRef}>
           <div className="review__boardwrap">
             <EvalBar ev={shownEval} orientation={orientation} busy={liveBusy} />
+            <PositionFacts
+              fen={fen}
+              player={you}
+              ev={shownEval}
+              result={mode.kind === "game" && ply === total ? game.result : null}
+            />
             <div className="review__board">
               <Board
                 fen={fen}
@@ -729,7 +729,6 @@ export function ReviewScreen({ gameId, initialPly }: { gameId: string; initialPl
               {promotion && <PromotionPicker color={turnOf(promotion.fen)} onPick={onPromote} onCancel={cancelPromotion} />}
             </div>
           </div>
-          <WdlLine ev={shownEval} />
 
           <nav className="review__nav" aria-label={t("review.position")}>
             <button type="button" className="btn btn--quiet btn--icon" aria-label={t("game.first")} disabled={!canBack} onClick={() => step("first")}>
@@ -738,9 +737,15 @@ export function ReviewScreen({ gameId, initialPly }: { gameId: string; initialPl
             <button type="button" className="btn btn--quiet btn--icon" aria-label={t("game.prev")} disabled={!canBack} onClick={() => step(-1)}>
               <IconPrev />
             </button>
-            <p className="review__caption" aria-live="polite">
-              {caption}
-            </p>
+            {mode.kind === "variant" ? (
+              <button type="button" className="review__caption review__return" onClick={backToGame} title={t("review.backToGame")}>
+                <IconX />
+                <span className="sr-only">{t("review.backToGame")}: </span>
+                {caption}
+              </button>
+            ) : (
+              <p className="review__caption" aria-live="polite">{caption}</p>
+            )}
             <button type="button" className="btn btn--quiet btn--icon" aria-label={t("game.next")} disabled={!canForward} onClick={() => step(1)}>
               <IconNext />
             </button>
@@ -760,20 +765,12 @@ export function ReviewScreen({ gameId, initialPly }: { gameId: string; initialPl
             />
           )}
 
-          {(analysis || toolsBack) && (
+          {analysis && mode.kind !== "analysis" && (
             <div className="review__tools">
-              {analysis && mode.kind !== "analysis" && (
-                <button type="button" className="btn btn--quiet" onClick={enterAnalysis}>
-                  <IconSearch />
-                  {t("review.analyse")}
-                </button>
-              )}
-              {toolsBack && (
-                <button type="button" className="btn btn--quiet" onClick={backToGame}>
-                  <IconX />
-                  {t("review.backToGame")}
-                </button>
-              )}
+              <button type="button" className="btn btn--quiet" onClick={enterAnalysis}>
+                <IconSearch />
+                {t("review.analyse")}
+              </button>
             </div>
           )}
         </div>

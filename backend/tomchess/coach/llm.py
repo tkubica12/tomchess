@@ -1,8 +1,8 @@
 """Azure OpenAI (Foundry) access with managed identity.
 
-Three tiers map to deployments: ``main`` (review and questions), ``fast`` (short live comments
-in training) and ``deep`` (on-demand "explain more"). Unset optional tiers fall back to ``main``.
-Every call logs its token usage and duration by purpose (comment, review, short, more, ask; "-retry" when the
+``main`` serves reviews, explanations and questions, ``fast`` serves short training comments.
+The optional ``deep`` deployment remains available for compatibility with the deployment self-test.
+Every call logs its token usage and duration by purpose (comment, review, explain, ask; "-retry" when the
 validator sent the text back), so the cost of each function can be read from the logs.
 """
 

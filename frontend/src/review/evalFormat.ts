@@ -1,8 +1,24 @@
-import type { Eval } from "../api/types";
-
+import type { Color, Eval } from "../api/types";
+import { position } from "../lib/chess";
 import { formatDecimal, formatPercent, t } from "../i18n";
 
 const MINUS = "\u2212";
+
+const VALUES = { pawn: 1, knight: 3, bishop: 3, rook: 5, queen: 9, king: 0 };
+
+/** Count the actual pieces, not captures: custom starts, promotions and variations all work the same way. */
+export function materialBalance(fen: string, player: Color): number {
+  let points = 0;
+  for (const [, piece] of position(fen).board) {
+    points += VALUES[piece.role] * (piece.color === player ? 1 : -1);
+  }
+  return points;
+}
+
+export function playerOdds(ev: Eval, player: Color) {
+  const [white, draw, black] = wdlPercents(ev.wdl);
+  return player === "white" ? { win: white, draw, loss: black } : { win: black, draw, loss: white };
+}
 
 /** A fixed number of decimals in the notation of the UI language. */
 export function decimal(value: number, digits = 1): string {

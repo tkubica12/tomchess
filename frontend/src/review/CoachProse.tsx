@@ -83,23 +83,31 @@ export function CoachProse({ text, onShow, activeId }: { text: CoachText; onShow
         </p>
       ))}
       {onShow && text.variants.length > 0 && (
-        <ul className="prose__lines" aria-label={t("coach.lines")}>
-          {text.variants.map((variant) => (
-            <li key={variant.id}>
-              <VariantLine variant={variant} />
-              <button
-                type="button"
-                className="btn btn--quiet prose__show"
-                aria-pressed={activeId === variant.id}
-                onClick={() => onShow(variant)}
-              >
-                {t("branch.show")}
-              </button>
-            </li>
-          ))}
-        </ul>
+        <details className="prose__more">
+          <summary>{t("branch.playLines")}</summary>
+          <CoachLines variants={text.variants} onShow={onShow} activeId={activeId} />
+        </details>
       )}
     </div>
+  );
+}
+
+export function CoachLines({ variants, onShow, activeId }: {
+  variants: Variant[];
+  onShow: (variant: Variant) => void;
+  activeId?: string | null;
+}) {
+  return (
+    <ul className="prose__lines" aria-label={t("coach.lines")}>
+      {variants.map((variant) => (
+        <li key={variant.id}>
+          <VariantLine variant={variant} />
+          <button type="button" className="btn btn--quiet prose__show" aria-pressed={activeId === variant.id} onClick={() => onShow(variant)}>
+            {t("branch.show")}
+          </button>
+        </li>
+      ))}
+    </ul>
   );
 }
 

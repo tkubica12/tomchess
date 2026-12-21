@@ -2,9 +2,8 @@
 
 The language model only explains. Facts (evaluations, classes, verified lines) come from the analysis;
 answers to questions about other moves are computed by Stockfish first. Chess facts about a position reach the
-text only as cited verified claims (:mod:`claims`). Every text passes :func:`validate.check` before it is stored or
-shown; a rejected text is written again with the validator's reasons, and when that fails too the player gets a
-short answer built from the verified facts alone, never a cut one.
+text only as cited verified claims. Live comments and questions pass through :func:`validate.check`;
+reviews select whole verified lessons by ID (:mod:`study`). Never show clipped or unchecked model output.
 """
 
 from __future__ import annotations
@@ -18,12 +17,12 @@ import chess
 
 from ..analysis.classify import BAD, BEST_EPS, BLUNDER, EXCELLENT, INACCURACY, MISTAKE, ep, other, variant
 from ..analysis import motifs
-from ..analysis.evaluate import ANALYSIS_VERSION, line_dict
-from ..analysis.opening_names import localize
+from ..analysis.evaluate import line_dict
 from ..games.rules import build_board
 from . import claims as C
 from . import notation
 from . import questions
+from .study import CoachError, Study
 from .validate import Checked, Facts, check
 
 log = logging.getLogger(__name__)
@@ -61,24 +60,23 @@ Pravidla:
 - Hráče neoslovuj jménem a nepiš žádné osobní údaje.
 - Piš prostý text bez Markdownu (žádné hvězdičky, nadpisy ani odrážky). Tahy s číslem piš jako „4. Jxe5“ nebo „4… Jf6“."""
 
-SHORT_TASK = ("Vysvětli tento tah ve 2–3 větách: co tah udělal, proč je dobrý nebo špatný a co bylo lepší. "
-              "U chyby přidej jedno jednoduché pravidlo pro příště. Dobrý tah oceň.")
-MORE_TASK = ("Vysvětli tento tah podrobněji v 5–8 větách: myšlenku nebo hrozbu v pozici, co se stane po zahraném tahu "
-             "(projdi ověřenou odpověď soupeře), proč je lepší pokračování lepší (projdi jeho první tahy) "
-             "a jedno pravidlo pro příště.")
 ASK_TASK = ("Odpověz přímo na každou část otázky. Začni všemi citacemi z povinnéCitace, bez přeformulování. "
             "Je-li uveden seznam možnéDůvody, přidej z něj aspoň jednu citaci jako konkrétní důvod. "
             "Neodbočuj k jiným tahům ani k procentům.")
 COMMENT_TASK = ("Vyber pouze odkazy ve tvaru [T4]. [T7]. Žádná slova. Nejprve známku, pak případný užitečný "
                 "důsledek, u chyby i lepší možnost.")
-REVIEW_TASK = ("Napiš krátké shrnutí partie (2–3 věty) a ke každému klíčovému momentu 2–3 věty výkladu. "
-               "Odpověz pouze jako JSON ve tvaru {\"summary\": \"...\", \"moments\": {\"<ply>\": \"...\"}} "
-               "s klíči ply z faktů. Pro summary vyber výsledek z tvrzeníShrnutí a jeden poučný moment. "
-               "Pro každý moment použij pouze jeho vlastní ověřenáTvrzení.")
+STUDY_CS = ("Jsi šachový trenér začátečníka. Pro každý klíč vyber z jeho ověřených výkladů jediný, který nejlépe "
+            "učí proč tah funguje, jeho důsledky a jak poznat stejný vzor příště. Upřednostni konkrétní radu před "
+            "notací. V souhrnu propoj začátek, hru obou stran, konec a poučení. Neopakuj stejné rady. "
+            'Vrať jen JSON se všemi původními klíči a jediným odkazem z dané skupiny, např. {"0":"[T1]"}.')
+STUDY_EN = ("You coach a chess beginner. For each key select one of its verified readings that best explains why "
+            "the decision matters, what it allows and how to recognise that pattern again. Prefer a concrete habit "
+            "over notation. Connect the opening, both players, the ending and the lesson in the summary. Avoid "
+            'repeating advice. Return only JSON mapping every input key to one ID from that key, e.g. {"0":"[T1]"}.')
 # Only facts with percentages need the rule about them.
 OUTLOOK = "\n- Vyhlídky jsou očekávané skóre podle enginu, ne šance na výhru. Použij pouze příslušnou citaci."
 OUTLOOK_EN = "\n- Outlook is the engine's expected score, not a win probability. Use only its corresponding citation."
-TASKS_CS = {"short": SHORT_TASK, "more": MORE_TASK, "ask": ASK_TASK, "comment": COMMENT_TASK, "review": REVIEW_TASK}
+TASKS_CS = {"ask": ASK_TASK, "comment": COMMENT_TASK}
 
 # ------------------------------------------------------------------ English
 
@@ -94,20 +92,11 @@ Rules:
 - Write plain text without Markdown (no asterisks, headings or bullet points). Write numbered moves as "4. Nxe5" or "4… Nf6"."""
 
 TASKS_EN = {
-    "short": ("Explain this move in 2–3 sentences: what the move did, why it is good or bad and what was better. "
-              "For a mistake add one simple rule for next time. Praise a good move."),
-    "more": ("Explain this move in more detail in 5–8 sentences: the idea or threat in the position, what happens after "
-             "the move played (walk through the opponent's verified reply), why the better continuation is better "
-             "(walk through its first moves) and one rule for next time."),
     "ask": ("Answer each part of the question directly. Start with all requiredCitations, without paraphrasing. "
             "If possibleReasons is present, include at least one of those citations as a concrete reason. "
             "Do not stray to other moves or percentages."),
     "comment": ("Return IDs only, e.g. [T4]. [T7]. No words. Select the grade first, then a useful consequence "
                 "if available. For a mistake, also select a better move."),
-    "review": ("Write a short summary of the game (2–3 sentences) and 2–3 sentences of explanation for each key moment. "
-               "Answer only as JSON in the form {\"summary\": \"...\", \"moments\": {\"<ply>\": \"...\"}} "
-               "with the ply keys from the facts. For summary select the result from summaryClaims and one "
-               "instructive moment. For each moment use only its own verifiedClaims."),
 }
 
 # The facts are built once in Czech; an English account gets the same facts with English keys, labels and notation.
@@ -173,17 +162,6 @@ def english_facts(value, key: str | None = None):
 
 def facts_for(data: dict, lang: str) -> dict:
     return english_facts(data) if lang == "en" else data
-
-
-class CoachError(Exception):
-    def __init__(self, status: int, code: str):
-        super().__init__(code)
-        self.status = status
-        self.code = code
-
-
-def coach_item_id(game_id: str) -> str:
-    return f"coach:{game_id}"
 
 
 def _pct(x: float) -> int:
@@ -294,20 +272,6 @@ def _add_variant(variants: list[dict], extra: dict | None, vid: str | None = Non
     if any(v["fen"] == extra["fen"] and v["moves"] == extra["moves"] for v in variants):
         return
     variants.append({**extra, "id": vid} if vid is not None else extra)
-
-
-TIPS = (
-    ("před tahem si zkus najít nejsilnější odpověď soupeře", "before moving, look for your opponent’s strongest reply"),
-    ("při výměně počítej materiál až po dobrání", "when trading, count material after the recapture"),
-    ("před útokem zkontroluj, které figury máš kryté", "before attacking, check which of your pieces are defended"),
-    ("v zahájení zkus zapojit do hry oba jezdce i střelce", "in the opening, try to develop both knights and bishops"),
-    ("při hledání tahu si nejdřív projdi šachy a braní", "when choosing a move, look at checks and captures first"),
-)
-
-
-def _tips(facts: Facts) -> None:
-    for cs, en in TIPS:
-        facts.add_claim(cs, en)
 
 
 def _move_label(board: chess.Board, san_cz: str) -> str:
@@ -467,35 +431,6 @@ def _referenced(text: str, variants: list[dict], fallback: bool) -> list[dict]:
     return used
 
 
-def _parse_json(raw: str) -> dict:
-    raw = raw.strip()
-    if raw.startswith("```"):
-        raw = re.sub(r"^```\w*\n?|```$", "", raw).strip()
-    start, end = raw.find("{"), raw.rfind("}")
-    return json.loads(raw[start:end + 1]) if start >= 0 and end > start else {}
-
-
-def fallback_text(data: dict, lang: str = "cs") -> str:
-    """A plain sentence from the facts when the model is unavailable or everything was dropped."""
-    played = data.get("zahranýTah")
-    if not played:
-        return ""
-    bad = played["známka"] in (CLASS_CZ[c] for c in BAD)
-    # The better move is played instead of this one: the same number and side ("2… Jc6" → "2… cxd4").
-    number = played["tah"].split(" ", 1)[0] if " " in played["tah"] else ""
-    better = f"{number} {data.get('nejlepšíTah', '')}".strip()
-    if lang == "en":
-        en = english_facts(data)
-        text = f"{en['movePlayed']['move']} is graded {en['movePlayed']['grade']}."
-        if data.get("nejlepšíTah") and bad:
-            text += f" {notation.english_text(better)} was better."
-        return text
-    text = f"Tah {played['tah']} je hodnocen jako {played['známka']}."
-    if data.get("nejlepšíTah") and bad:
-        text += f" Lepší bylo {better}."
-    return text
-
-
 FEEDBACK = {
     "relevance": ("chybí odpověď na část otázky, uveď tuto citaci či tah", "missing part of the answer: include this citation or move"),
     "reason": ("vysvětli proč pomocí některé z těchto citací", "explain why with one of these citations"),
@@ -563,30 +498,6 @@ def _move_ids(facts: Facts, board: chess.Board, move: chess.Move) -> list[str]:
     return list(facts.about.get((board.fen(), move.uci()), []))
 
 
-def move_fallback(analysis: dict, ply: int, data: dict, facts: Facts, lang: str) -> str:
-    """The grade, the better move and what the played move takes or attacks, from the verified facts only."""
-    board = chess.Board(analysis["positions"][ply]["fen"])
-    move = board.parse_san(analysis["moves"][ply]["san"])
-    return C.points_once(" ".join([fallback_text(data, lang), *_sentences(facts, _move_ids(facts, board, move), lang, 2)])
-                         .strip())
-
-
-def summary_fallback(data: dict, lang: str) -> str:
-    game = data["partie"]
-    mine, theirs = game.get("přesnostHráče%"), game.get("přesnostSoupeře%")
-    if lang == "en":
-        text = {"výhra hráče": "You won the game.", "prohra hráče": "You lost the game."}.get(
-            game["výsledek"], "The game ended in a draw.")
-        if mine is not None:
-            text += f" Your accuracy was {mine}%" + (f", your opponent's {theirs}%." if theirs is not None else ".")
-        return text
-    text = {"výhra hráče": "Partie skončila tvou výhrou.", "prohra hráče": "Partie skončila tvou prohrou."}.get(
-        game["výsledek"], "Partie skončila remízou.")
-    if mine is not None:
-        text += f" Tvoje přesnost byla {mine} %" + (f", soupeřova {theirs} %." if theirs is not None else ".")
-    return text
-
-
 def _numbered_en(board: chess.Board, moves: list[chess.Move]) -> str:
     b = board.copy(stack=False)
     out = []
@@ -638,13 +549,17 @@ class Coach:
         if not self.enabled:
             raise CoachError(503, "coach_unavailable")
         english = lang == "en"
-        prompt = ((TASKS_EN if english else TASKS_CS)[task] + ("\n\nFacts (JSON):\n" if english else "\n\nFakta (JSON):\n")
-                  + json.dumps(facts_for(data, lang), ensure_ascii=False))
-        if retry is not None:
-            prompt += _retry_note(retry, lang)
-        system = SYSTEM_EN if english else SYSTEM
-        if '%"' in prompt:
-            system += OUTLOOK_EN if english else OUTLOOK
+        if task in ("review", "explain"):
+            system = STUDY_EN if english else STUDY_CS
+            prompt = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+        else:
+            prompt = ((TASKS_EN if english else TASKS_CS)[task] + ("\n\nFacts (JSON):\n" if english else "\n\nFakta (JSON):\n")
+                      + json.dumps(facts_for(data, lang), ensure_ascii=False))
+            if retry is not None:
+                prompt += _retry_note(retry, lang)
+            system = SYSTEM_EN if english else SYSTEM
+            if '%"' in prompt:
+                system += OUTLOOK_EN if english else OUTLOOK
         try:
             return await self.llm.complete(system, prompt, tier=tier,
                                            max_output_tokens=max_tokens, purpose=task + ("-retry" if retry else ""))
@@ -673,8 +588,6 @@ class Coach:
                       retries: int, plan: questions.AnswerPlan | None = None) -> str | None:
         """The model's text once it passes the check whole; a rejected text is written again with the reasons
         (up to ``retries`` times). None when no attempt passed: the caller answers from the facts alone."""
-        if task in ("short", "more"):
-            _tips(facts)
         required = tuple(plan.required) if plan else ()
         if required:
             data["povinnéCitace"] = [f"[{cid}]" for cid in required]
@@ -715,100 +628,18 @@ class Coach:
 
     # ------------------------------------------------------------------ review
 
+    def study(self, user_id: str, game: dict, analysis: dict, lang: str) -> Study:
+        return Study(self, user_id, game, analysis, lang)
+
     async def review(self, game: dict, analysis: dict, lang: str = "cs") -> dict:
-        """Summary plus a short text for each key moment in ``lang``; the worker writes it after the engine pass."""
         if not self.enabled:
             return {"status": "disabled"}
-        human = game["humanColor"]
-        moments_data, moment_facts = {}, {}
-        all_variants: dict[str, list[dict]] = {}
-        for km in analysis["keyMoments"]:
-            data, facts, variants = move_facts(analysis, game, km["ply"], prefix=f"T{km['ply']}-")
-            data["druhMomentu"] = {"good": "povedené rozhodnutí", "missed": "promarněná příležitost",
-                                   "practice": "situace k procvičení"}[km["kind"]]
-            _tips(facts)
-            data["ověřenáTvrzení"] = facts.claim_list(lang)
-            moments_data[str(km["ply"])] = data
-            moment_facts[str(km["ply"])] = facts
-            all_variants[str(km["ply"])] = variants
-        result = game.get("result") or {}
-        summary_facts = Facts(you=_color(human))
-        acc_h, acc_b = analysis["accuracy"].get(human), analysis["accuracy"].get(other(human))
-        data = {
-            "partie": {
-                "hráčHraje": "bílými" if human == "white" else "černými",
-                "výsledek": ("výhra hráče" if result.get("winner") == human else
-                             "prohra hráče" if result.get("winner") else "remíza"),
-                "důvodKonce": result.get("reason"),
-                "početTahů": (len(analysis["moves"]) + 1) // 2,
-                "zahájení": localize((analysis.get("opening") or {}).get("name"), lang),
-                "přesnostHráče%": None if acc_h is None else round(acc_h),
-                "přesnostSoupeře%": None if acc_b is None else round(acc_b),
-                "známkyHráče": {CLASS_CZ[k]: v for k, v in analysis["counts"].get(human, {}).items()},
-            },
-            "klíčovéMomenty": moments_data,
-        }
-        summary_facts.add_claim(summary_fallback(data, "cs").rstrip("."), summary_fallback(data, "en").rstrip("."))
-        count = data["partie"]["početTahů"]
-        summary_facts.add_claim(f"počet tahů v partii: {count}", f"moves in the game: {count}")
-        for cls, n in analysis["counts"].get(human, {}).items():
-            if n:
-                summary_facts.add_claim(f"tvoje tahy se známkou „{CLASS_CZ[cls]}“: {n}",
-                                        f"your moves graded “{CLASS_EN[cls]}”: {n}")
-        data["tvrzeníShrnutí"] = summary_facts.claim_list(lang)
-        for facts in moment_facts.values():
-            summary_facts.merge(facts)
-        # Parts that pass are kept; the whole JSON is written again with the reasons for the parts that did not.
-        texts: dict[str, str] = {}
-        previous = None
-        for attempt in range(3):
-            try:
-                raw = await self._complete("review", data, "main", max_tokens=2500, lang=lang, retry=previous)
-                parsed = _parse_json(raw)
-            except (CoachError, ValueError) as exc:
-                if attempt == 0:
-                    log.warning("coach review failed: %s", exc)
-                    return {"status": "error", "at": self.now(), "lang": lang}
-                break
-            parts = [("summary", str(parsed.get("summary", "")), summary_facts)]
-            parts += [(str(key), str(text), moment_facts[str(key)]) for key, text in (parsed.get("moments") or {}).items()
-                      if str(key) in moment_facts]
-            rejected: list[tuple[str, str]] = []
-            for key, text, facts in parts:
-                if key in texts:
-                    continue
-                checked = await self._checked(text, facts, lang)
-                if checked.text and not checked.rejected:
-                    texts[key] = checked.text if key == "summary" else _compact_grade(checked.text, moments_data[key], lang)
-                else:
-                    rejected += [(f"{key}: {fragment}", code) for fragment, code in
-                                 checked.rejected or [(text[:160], "empty")]]
-            if not rejected:
-                break
-            previous = (raw, rejected)
-            log.info("coach review rejected (attempt %d): %s", attempt + 1, ",".join(c for _f, c in rejected))
-            log.debug("coach review rejected fragments: %s", rejected)
-        moments = {}
-        for key in moment_facts:
-            text = texts.get(key) or move_fallback(analysis, int(key), moments_data[key], moment_facts[key], lang)
-            moments[key] = {"text": text, "variants": _referenced(text, all_variants[key], True), "tier": "main"}
-        summary = texts.get("summary") or summary_fallback(data, lang)
-        return {"status": "done", "summary": {"text": summary, "variants": []}, "moments": moments,
-                "at": self.now(), "lang": lang}
-
-    # ----------------------------------------------------------------- explain
-
-    async def _cached(self, user_id: str, game: dict) -> tuple[dict, str | None]:
-        found = await self.repo.get(user_id, coach_item_id(game["gameId"]))
-        fresh = {"id": coach_item_id(game["gameId"]), "type": "coach", "userId": user_id, "gameId": game["gameId"],
-                 "analysisVersion": ANALYSIS_VERSION, "gameRevision": game["revision"], "explain": {}}
-        if found is None:
-            return fresh, None
-        doc, etag = found
-        if doc.get("analysisVersion") != ANALYSIS_VERSION or doc.get("gameRevision") != game["revision"]:
-            fresh["_etag"] = etag
-            return fresh, etag
-        return doc, etag
+        study = self.study(game["userId"], game, analysis, lang)
+        state, acquired = await study.reserve()
+        if acquired:
+            await study.prepare()
+            return await study.state()
+        return state
 
     async def _store(self, doc: dict, etag: str | None) -> None:
         doc.pop("_etag", None)
@@ -820,24 +651,8 @@ class Coach:
         except Exception:  # noqa: BLE001 - cache only; a lost race just repeats the call later
             log.info("coach cache write skipped")
 
-    async def explain(self, user_id: str, game: dict, analysis: dict, ply: int, more: bool, lang: str = "cs") -> dict:
-        if not 0 <= ply < len(analysis["moves"]):
-            raise CoachError(422, "invalid_ply")
-        # Czech keys keep their original form so explanations cached before English existed stay valid.
-        key = ("" if lang == "cs" else f"{lang}:") + f"{ply}:{'more' if more else 'short'}"
-        cache, etag = await self._cached(user_id, game)
-        if key in cache["explain"]:
-            return cache["explain"][key]
-        data, facts, variants = move_facts(analysis, game, ply)
-        await self._spend(user_id)
-        tier = "deep" if more else "main"
-        text = await self._answer("more" if more else "short", data, facts, tier, 2500 if more else 1200, lang,
-                                  retries=2)
-        text = text or move_fallback(analysis, ply, data, facts, lang)
-        result = {"text": text, "variants": _referenced(text, variants, more), "tier": tier}
-        cache["explain"][key] = result
-        await self._store(cache, etag)
-        return result
+    async def explain(self, user_id: str, game: dict, analysis: dict, ply: int, lang: str = "cs") -> dict:
+        return await self.study(user_id, game, analysis, lang).explain(ply)
 
     # --------------------------------------------------------------------- ask
 

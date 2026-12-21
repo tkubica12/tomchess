@@ -28,8 +28,7 @@ export interface ShownVariant {
 }
 
 export interface CoachEntry {
-  short?: CoachText;
-  more?: CoachText;
-  loading?: "short" | "more";
+  explanation?: CoachText;
+  loading?: boolean;
   error?: string;
 }

@@ -31,7 +31,9 @@ Choose a colour and one of eight Maia-3 difficulty levels. The levels describe h
 - **Rated:** The default is **10+5**: ten minutes each, plus five seconds per move. No hints or evaluations appear during play.
 - **Training:** There's no clock, you can take moves back, and you can switch brief coach comments on or off. These live assessments are quick estimates; the post-game review looks deeper.
 
-TomChess automatically reviews finished games, even if you close the app. The review shows accuracy for both sides, move grades and a graph of White's expected score (a draw counts as half a point). Select a turning point to compare what you played with a better line or a typical human move.
+TomChess automatically reviews finished games, even if you close the app. Replay the game as soon as the engine finishes. The coach prepares explanations for opening moves, strong decisions, missed chances and mistakes by either side in the background. The summary follows both players from the opening to the result and suggests what to look for next time.
+
+The graph tracks White's **position evaluation**, not the piece count. Beside the board, **Material** counts your pieces against your opponent's. **Your win** is Stockfish's estimate for your colour under strong play, not a prediction of your personal results. Tap **?** to see draws and losses too. These numbers follow the position as you explore a different line.
 
 <a href="docs/screenshots/desktop-review.png"><img src="docs/screenshots/desktop-review.png" width="100%" alt="Desktop review comparing 6...dxe4 with 6...c4, with three playable lines, the evaluation graph and game summary"></a>
 
@@ -42,7 +44,7 @@ TomChess automatically reviews finished games, even if you close the app. The re
 Suppose you played Black and the game began **1. e4 c5 2. d4 Nc6 3. d5**. The white pawn now attacks your knight on c6.
 
 1. Go back to the position after **2. d4** and ask the coach: *Does 2...e6 prevent 3.d5?* No. The pawn on d4 can still advance. **2...cxd4**, by contrast, takes that pawn.
-2. Choose **Explain more** for a longer explanation of a move. Use **Show** to step through a suggested line, or **Analyse** to move both sides and see how the evaluation changes. The original game stays intact.
+2. Read the explanation, or choose **Explain move** for a routine move. Open **Play through lines** to compare the game with a better choice or a typical human move. Use **Analyse** to move both sides. The original game stays intact.
 3. Choose **Play on from here** to practise the position against the bot, or **Try again** to replay a single mistake.
 
 ## What to practise next
@@ -62,7 +64,7 @@ Suppose you played Black and the game began **1. e4 c5 2. d4 Nc6 3. d5**. The wh
 | --- | --- |
 | [Maia-3](https://github.com/CSSLab/maia3) | Predicts moves people might play at a given skill level. It chooses your opponent's moves and provides a human comparison in reviews. |
 | [Stockfish 19](https://github.com/official-stockfish/Stockfish) | Evaluates positions, compares candidate moves and calculates continuations, including moves you ask about. |
-| [Coach](backend/tomchess/coach) | Uses Azure AI Foundry to explain engine results. Code builds facts from the board, checks the model's references and replays lines. If an answer fails validation, the coach retries, then falls back to verified facts or says what it couldn't establish. |
+| [Coach](backend/tomchess/coach) | Code verifies board facts and engine lines. Azure AI Foundry selects complete explanations and practice tips from those facts. Invalid selections fall back to a verified lesson. Free-form questions and training comments are checked separately. |
 
 The React and TypeScript client runs in the browser. The FastAPI server owns the position, clocks and result, and runs both chess engines. In Azure, Static Web Apps serves the client and Container Apps runs the API. A queue-triggered job uses the same server image to review games in the background. Cosmos DB stores games and progress.
 
