@@ -287,14 +287,13 @@ def _agreed(analysis: dict, ply: int, board: chess.Board, fresh: list[dict],
     return recommended, equal
 
 
-def _add_variant(variants: list[dict], extra: dict | None, vid: str) -> None:
-    """Add a line unless a variant already shows it from the same position."""
+def _add_variant(variants: list[dict], extra: dict | None, vid: str | None = None) -> None:
+    """Keep the first playable line for each starting FEN and complete UCI sequence."""
     if not extra or not extra["moves"]:
         return
-    n = min(4, len(extra["moves"]))
-    if any(v and v["fen"] == extra["fen"] and v["moves"][:n] == extra["moves"][:n] for v in variants):
+    if any(v["fen"] == extra["fen"] and v["moves"] == extra["moves"] for v in variants):
         return
-    variants.append({**extra, "id": vid})
+    variants.append({**extra, "id": vid} if vid is not None else extra)
 
 
 TIPS = (
@@ -460,9 +459,11 @@ def _referenced(text: str, variants: list[dict], fallback: bool) -> list[dict]:
             continue
         first = notation.bare(notation.czech_line(chess.Board(var["fen"]), var["moves"][:1])[0])
         if any(re.search(rf"(?<![\w]){re.escape(san)}(?![\w])", text) for san in {first, notation.english_text(first)}):
-            used.append(var)
+            _add_variant(used, var)
     if not used and fallback:
-        used = [v for v in variants if v and v["id"].endswith(("better", "refutation"))]
+        for var in variants:
+            if var and var["id"].endswith(("better", "refutation")):
+                _add_variant(used, var)
     return used
 
 
