@@ -891,7 +891,7 @@ def test_explanation_distinguishes_actual_game_from_a_line_sharing_the_same_firs
         assert actual in claims and option in claims
         result = asyncio.run(coach.explain("user-1", game, analysis, 0, lang))
         assert "exd5" not in result["text"] and "Nc3" not in result["text"] and "[T" not in result["text"]
-        assert len(model.prompts) == 1
+        assert not model.prompts
         # The branch the sentence names has its own Show button, from the position where it leaves the game.
         branch = next(v for v in result["variants"] if v["id"] == "0-alternative")
         assert branch["fen"] == board_after(["e4"]).fen() and branch["moves"][:3] == ["c7c5", "b1c3", "e7e6"]
@@ -1237,5 +1237,5 @@ def test_move_lesson_rejects_free_prose_and_keeps_the_consequence_separate_from_
         model = Model(answer)
         coach = Coach(MemoryRepository(), model, DeepEngines({}), make_settings())
         text = asyncio.run(coach.explain("user-1", game, analysis, 0, "en"))["text"]
-        assert len(model.prompts) == 1 and "Nf3" not in text and "[T" not in text and "Qh5" not in text
+        assert not model.prompts and "Nf3" not in text and "[T" not in text and "Qh5" not in text
         assert "knight on c6" in text and "cxd4" in text and "pawn on d4" in text

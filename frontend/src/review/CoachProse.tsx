@@ -64,12 +64,13 @@ function MovesInText({ text }: { text: string }) {
 }
 
 /** Coach prose with moves set as figurine chips and verified lines that step on the board. */
-export function CoachProse({ text, onShow, activeId }: { text: CoachText; onShow?: (variant: Variant) => void; activeId?: string | null }) {
+export function CoachProse({ text, onShow, activeId, lesson }: { text: CoachText; onShow?: (variant: Variant) => void; activeId?: string | null; lesson?: boolean }) {
   const paragraphs = text.text.split(/\n\s*\n/).filter((p) => p.trim());
   return (
     <div className="prose">
       {paragraphs.map((paragraph, i) => (
         <p key={i}>
+          {lesson && i === 1 && <strong>{t("coach.nextTime")} </strong>}
           {parseCoachText(paragraph).map((segment, j, all) => {
             if (segment.kind === "text") return <Fragment key={j}>{segment.text}</Fragment>;
             const next = all[j + 1];

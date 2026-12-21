@@ -7,7 +7,7 @@ import { Dots } from "./SummaryCard";
 import { BAD, capitalize, classLabelKey, reasonKey } from "./classes";
 import { percent } from "./evalFormat";
 import { movePrefix } from "./branch";
-import type { BranchKind, CoachEntry } from "./model";
+import type { BranchKind } from "./model";
 
 interface MoveCardProps {
   analysis: Analysis | null;
@@ -19,10 +19,8 @@ interface MoveCardProps {
   activeBranch: BranchKind | null;
   activeVariantId: string | null;
   branchStep: { index: number; total: number } | null;
-  coach: CoachEntry | undefined;
   onBranch: (kind: BranchKind, variant: Variant) => void;
   onBack: () => void;
-  onExplain: () => void;
   onShowCoachLine: (variant: Variant) => void;
   onTry: () => void;
 }
@@ -47,7 +45,7 @@ export function MoveCard(props: MoveCardProps) {
             {t("review.start")}
           </h2>
         </div>
-        <p className="rv-move__note">{t("review.noMoves")}</p>
+        <p className="rv-move__note">{t(moves.length ? "review.stepForward" : "review.noMoves")}</p>
       </section>
     );
   }
@@ -57,10 +55,8 @@ export function MoveCard(props: MoveCardProps) {
   const reasons = (a?.reasons ?? [])
     .map(reasonKey)
     .filter((k): k is NonNullable<typeof k> => k !== null && !(topGrade && k === "why.best_move"));
-  const coachOn = analysis && analysis.coach.status !== "disabled";
-  const explanation = analysis?.coach.moments?.[String(index)] ?? props.coach?.explanation;
-  const loading = !explanation && (props.coach?.loading || analysis?.coach.preparing?.includes(index));
-  const canExplain = coachOn && !explanation && !loading;
+  const explanation = analysis?.coach.moments?.[String(index)];
+  const loading = !explanation && analysis?.coach.preparing?.includes(index);
   const canTry = mine && a && BAD.has(a.cls);
   const variantOf = (kind: BranchKind): Variant | null => (a ? a[kind] : null);
   const humanTop = mine ? analysis?.positions[index]?.human?.[0] : undefined;
@@ -70,23 +66,18 @@ export function MoveCard(props: MoveCardProps) {
       <span className="card__tab rv-tab">{t("review.moveTab", { n: number.replace(/\.$/, "") })}</span>
       <div className="card__head rv-move__head">
         <h2 id="rv-move-title" className="card__title rv-move__title">
-          <span>{mine ? t("review.yourMove") : t("review.theirMove")}</span> <span className="san san--title">{san}</span>
+          <span>{mine ? t("review.yourMove") : t("review.theirMove")}</span> <span className="san san--title"><span className="rv-move__number">{number} </span>{san}</span>
         </h2>
         {a && <span className={`stamp rv-stamp rv-stamp--${a.cls}`}>{capitalize(t(classLabelKey(a.cls)))}</span>}
       </div>
 
-      {coachOn && (explanation || loading || props.coach?.error) && (
+      {(explanation || loading) && (
         <div className="rv-move__coach">
-          {explanation && <CoachProse text={explanation} />}
+          {explanation && <CoachProse text={explanation} lesson />}
           {loading && (
             <p className="rv-wait" role="status">
               <Dots />
               {t("coach.thinking")}
-            </p>
-          )}
-          {props.coach?.error && canExplain && (
-            <p className="rv-move__error" role="alert">
-              {props.coach.error}
             </p>
           )}
         </div>
@@ -95,19 +86,12 @@ export function MoveCard(props: MoveCardProps) {
       {a && !explanation && san.endsWith("#") && !loading && (
         <p className="rv-move__note">{mine ? t("review.mateYou") : t("review.mateThem")}</p>
       )}
-      {(canExplain || canTry) && (
+      {canTry && (
         <div className="rv-move__actions">
-          {canExplain && (
-            <button type="button" className="btn btn--quiet" onClick={props.onExplain}>
-              {t("coach.explain")}
-            </button>
-          )}
-          {canTry && (
-            <button type="button" className="btn btn--quiet" onClick={props.onTry}>
-              <IconRetry />
-              {t("review.replayMove")}
-            </button>
-          )}
+          <button type="button" className="btn btn--quiet" onClick={props.onTry}>
+            <IconRetry />
+            {t("review.replayMove")}
+          </button>
         </div>
       )}
 
@@ -135,12 +119,12 @@ export function MoveCard(props: MoveCardProps) {
           ) : null}
           {mine &&
             (a.human ? (
-              <p className="rv-move__human">{tMove("branch.humanHint", figurine(a.human.san[0] ?? ""))}</p>
+              <p className="rv-move__human">{tMove("branch.humanHint", `${number} ${figurine(a.human.san[0] ?? "")}`)}</p>
             ) : humanTop ? (
               <p className="rv-move__human">
                 {humanTop.uci === a.uci
-                  ? t("branch.humanSame")
-                  : tMove("branch.humanTop", figurine(humanTop.san), { p: percent(humanTop.p) })}
+                  ? tMove("branch.humanSame", `${number} ${san}`)
+                  : tMove("branch.humanTop", `${number} ${figurine(humanTop.san)}`, { p: percent(humanTop.p) })}
               </p>
             ) : null)}
           <div className="rv-branches__tabs" role="group" aria-label={t("branch.label")}>

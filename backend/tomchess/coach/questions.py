@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 
 import chess
@@ -9,6 +10,33 @@ import chess
 from . import claims as C
 from . import notation as N
 from .validate import Checked, Facts
+
+
+def asks_for_habit(parsed: N.Question, text: str) -> bool:
+    """A retrospective request for a checklist, not a question about check or a specific line."""
+    if parsed.asked or parsed.prefix or any(s.squares or s.pieces or s.token for s in parsed.subjects):
+        return False
+    return bool(re.search(
+        r"\b(?:what (?:should|could) I (?:have )?(?:check(?:ed)?|look(?:ed)? (?:for|at)|notice[d]?)"
+        r"|what (?:did I miss|should I learn)|co (?:jsem (?:měl|mela|měla) |mám |si mám )?"
+        r"(?:před tahem )?(?:zkontrolovat|hlídat|prověřit)|na co si (?:mám )?dát pozor|co si (?:z toho )?odnést)\b",
+        text, re.IGNORECASE))
+
+
+def direct_attack(parsed: N.Question, board: chess.Board, move: chess.Move, you: chess.Color) -> tuple[str, str] | None:
+    """Answer a single yes/no attack question with one fact, not a square and its occupant twice."""
+    if len(parsed.subjects) != 1:
+        return None
+    part = parsed.subjects[0]
+    if not part.polar or part.topics != {"attack"} or len(part.squares) != 1 or part.attacker:
+        return None
+    target = part.squares[0]
+    after = board.copy(stack=False)
+    after.push(move)
+    if (target not in after.attacks(move.to_square) or after.color_at(target) != after.turn
+            or part.pieces != (after.piece_type_at(target),)):
+        return None
+    return C.reach_claim(board, move, you)
 
 
 @dataclass

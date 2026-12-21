@@ -543,7 +543,7 @@ def test_redelivery_completes_a_pending_coach_review_without_analysing_again(coa
     h.clock.advance(LEASE_MS)
     assert h.post(f"/api/games/{gid}/coach/review").json()["status"] == "pending"
     assert h.client.get(f"/api/games/{gid}/analysis").json()["analysis"]["coach"]["status"] == "done"
-    assert len(h.llm.calls) == calls + 2
+    assert len(h.llm.calls) == calls + 1, "the missing single-option summary needs no model"
 
 CZECH_LETTERS = re.compile("[áčďéěíňóřšťúůýž]", re.IGNORECASE)
 
@@ -560,7 +560,7 @@ def test_english_account_gets_english_coach_and_keeps_each_language_apart(coache
     set_language(h, "en")
 
     coach = h.client.get(f"/api/games/{gid}/analysis").json()["analysis"]["coach"]
-    assert coach["status"] == "missing" and not coach["moments"] and "summary" not in coach
+    assert coach["status"] == "missing" and "centre" in coach["moments"]["0"]["text"] and "summary" not in coach
     calls = len(h.llm.calls)
     assert h.post(f"/api/games/{gid}/coach/review").json()["status"] == "pending"
     assert not CZECH_LETTERS.search(h.llm.calls[-1]["prompt"]), h.llm.calls[-1]["prompt"]

@@ -14,7 +14,7 @@ interface EvalGraphProps {
   markers: GraphMarker[];
   current: number;
   onSeek: (ply: number) => void;
-  /** Spoken position for the slider ("12. ♘f3: šance bílého 62 %"). */
+  /** Spoken position for the slider, including the player's outlook. */
   describe: (ply: number) => string;
   /** The board shows a side line anchored at ``current``. */
   detached?: boolean;
@@ -63,7 +63,7 @@ export function EvalGraph({ values, markers, current, onSeek, describe, detached
 
   const max = Math.max(0, count - 1);
   const cursorX = x(current);
-  const nextX = current < max ? x(current + 1) : cursorX;
+  const previousX = current > 0 ? x(current - 1) : cursorX;
 
   return (
     <div
@@ -105,21 +105,20 @@ export function EvalGraph({ values, markers, current, onSeek, describe, detached
         <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} aria-hidden="true" focusable="false">
           <path className="graph__black" d={areaPath(points, top)} />
           <line className="graph__mid" x1={0} x2={w} y1={mid} y2={mid} />
-          <rect className="graph__span" x={cursorX} y={0} width={Math.max(0, nextX - cursorX)} height={h} />
+          <rect className="graph__span" x={previousX} y={0} width={Math.max(0, cursorX - previousX)} height={h} />
           <path className="graph__curve" d={linePath(points)} />
           {hover !== null && hover !== current && <line className="graph__ghost" x1={x(hover)} x2={x(hover)} y1={0} y2={h} />}
           <line className="graph__cursor" x1={cursorX} x2={cursorX} y1={0} y2={h} />
           {markers.map((m) => {
-            const a = points[m.ply];
-            const b = points[m.ply + 1] ?? a;
+            const a = points[m.ply + 1];
             if (!a) return null;
             return (
               <circle
                 key={m.ply}
-                className={`graph__mark graph__mark--${m.cls}${m.ply === current ? " graph__mark--on" : ""}`}
-                cx={(a.x + b.x) / 2}
-                cy={(a.y + b.y) / 2}
-                r={m.ply === current ? 5.5 : 4.5}
+                className={`graph__mark graph__mark--${m.cls}${m.ply + 1 === current ? " graph__mark--on" : ""}`}
+                cx={a.x}
+                cy={a.y}
+                r={m.ply + 1 === current ? 5.5 : 4.5}
               />
             );
           })}

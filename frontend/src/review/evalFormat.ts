@@ -15,9 +15,9 @@ export function materialBalance(fen: string, player: Color): number {
   return points;
 }
 
-export function playerOdds(ev: Eval, player: Color) {
-  const [white, draw, black] = wdlPercents(ev.wdl);
-  return player === "white" ? { win: white, draw, loss: black } : { win: black, draw, loss: white };
+export function outlook(ev: Eval, player: Color): number {
+  const white = expectedPoints(ev);
+  return player === "white" ? white : 1 - white;
 }
 
 /** A fixed number of decimals in the notation of the UI language. */
@@ -70,21 +70,6 @@ export function evalWords(ev: Eval): string {
   if (size <= 30) return t("eval.equal");
   const level = size <= 100 ? "slight" : size <= 300 ? "better" : "winning";
   return t(WORDS[level][cp > 0 ? "white" : "black"]);
-}
-
-/** Whole percentages that always add up to 100 (largest remainder). */
-export function wdlPercents(wdl: [number, number, number]): [number, number, number] {
-  const total = wdl[0] + wdl[1] + wdl[2] || 1;
-  const raw = wdl.map((x) => (x * 100) / total);
-  const floors = raw.map(Math.floor);
-  let rest = 100 - floors.reduce((a, b) => a + b, 0);
-  const order = raw.map((x, i) => [x - floors[i], i] as const).sort((a, b) => b[0] - a[0]);
-  for (const [, i] of order) {
-    if (rest <= 0) break;
-    floors[i] += 1;
-    rest -= 1;
-  }
-  return floors as [number, number, number];
 }
 
 /** "62 %" in Czech (non-breaking space before the sign), "62%" in English. */

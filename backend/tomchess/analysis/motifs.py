@@ -76,4 +76,13 @@ def forks(board: chess.Board, move: chess.Move) -> list[chess.Square]:
             VALUES[target.piece_type] >= 3 and (VALUES[target.piece_type] > own or not b.attackers(not mover, sq))
         ):
             targets.append(sq)
-    return targets if len(targets) >= 2 else []
+    if len(targets) < 2:
+        return []
+    # A recapture on the same square can remove both threats before either becomes real.
+    for reply in b.generate_legal_captures():
+        captured = reply.to_square
+        if b.is_en_passant(reply):
+            captured += -8 if b.turn else 8
+        if captured == move.to_square:
+            return []
+    return targets

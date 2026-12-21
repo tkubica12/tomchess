@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { evalWords, expectedPoints, formatAccuracy, formatEval, materialBalance, percent, playerOdds, wdlPercents } from "./evalFormat";
+import { evalWords, expectedPoints, formatAccuracy, formatEval, materialBalance, percent, outlook } from "./evalFormat";
 import { play } from "../lib/chess";
 
 const ev = (cp: number | null, mate: number | null, wdl: [number, number, number] = [333, 334, 333]) => ({ cp, mate, wdl });
@@ -53,7 +53,7 @@ describe("expectedPoints", () => {
   });
 });
 
-describe("wdlPercents", () => {
+describe("material and outlook", () => {
   it("keeps the player's perspective for the original board, a branch, a promotion and the result", () => {
     const start = "rnbqkb1r/1p3ppp/p3pn2/2pp4/3PP3/2NB1N2/PPP2PPP/R1BQK2R b KQkq - 0 6";
     const take = play(start, ["d5e4"]);
@@ -61,15 +61,17 @@ describe("wdlPercents", () => {
     expect(materialBalance(take, "white")).toBe(-1);
     expect(materialBalance(play(start, ["c5c4"]), "black")).toBe(0);
     expect(materialBalance(play("4k3/P7/8/8/8/8/8/4K3 w - - 0 1", ["a7a8q"]), "white")).toBe(9);
-    expect(playerOdds(ev(null, 0, [0, 0, 1000]), "white")).toEqual({ win: 0, draw: 0, loss: 100 });
-    expect(playerOdds(ev(0, null, [0, 1000, 0]), "black")).toEqual({ win: 0, draw: 100, loss: 0 });
+    expect(outlook(ev(null, 0, [0, 0, 1000]), "white")).toBe(0);
+    expect(outlook(ev(null, 0, [0, 0, 1000]), "black")).toBe(1);
+    expect(outlook(ev(0, null, [0, 1000, 0]), "black")).toBe(0.5);
   });
 
-  it("always sums to one hundred", () => {
-    expect(wdlPercents([333, 334, 333])).toEqual([33, 34, 33]);
-    expect(wdlPercents([615, 296, 89])).toEqual([61, 30, 9]);
-    const p = wdlPercents([1, 1, 1]);
-    expect(p[0] + p[1] + p[2]).toBe(100);
+  it("follows the evaluation curve through Black's missed fork, not the win component", () => {
+    const before = ev(-261, null, [0, 0, 1000]);
+    const after = ev(750, null, [1000, 0, 0]);
+    expect(percent(outlook(before, "black"))).toBe("72\u00a0%");
+    expect(percent(outlook(after, "black"))).toBe("6\u00a0%");
+    expect(outlook(after, "black")).toBe(1 - expectedPoints(after));
   });
 });
 

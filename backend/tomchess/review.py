@@ -7,7 +7,7 @@ from fastapi import BackgroundTasks, Depends, FastAPI
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from .analysis.classify import BAD
+from .analysis.classify import BAD, refresh_review_grades
 from .analysis.grade import grade_move
 from .analysis.evaluate import ANALYSIS_VERSION, analysis_item_id, line_dict
 from .analysis.opening_names import localized
@@ -67,6 +67,7 @@ def register_review(app: FastAPI, repo, engines, games: GameService, coach: Coac
         analysis = found[0]
         if analysis.get("version") != ANALYSIS_VERSION or analysis.get("gameRevision") != doc["revision"]:
             return None
+        refresh_review_grades(analysis, doc["humanColor"])
         return analysis
 
     async def requeue_if_stale(user_id: str, doc: dict) -> dict:

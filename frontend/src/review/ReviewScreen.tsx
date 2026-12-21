@@ -35,7 +35,7 @@ import { Dots, SummaryCard } from "./SummaryCard";
 import { branchPlay, branchSeek, emptyBranch, movePrefix, plyOfFen, samePosition, type Branch } from "./branch";
 import { MARKED } from "./classes";
 import { expectedPoints, percent } from "./evalFormat";
-import { TONE_BRUSH, type Anchor, type BranchKind, type CoachEntry, type ShownVariant, type Tone } from "./model";
+import { TONE_BRUSH, type Anchor, type BranchKind, type ShownVariant, type Tone } from "./model";
 import { announceXp } from "../training/xp";
 import { errorCode, useReview } from "./useReview";
 import { evalFor, useLiveEval, type LiveEval } from "./useLiveEval";
@@ -95,19 +95,18 @@ const stored = (position: AnalysedPosition | undefined): LiveEval | null =>
 /** "12. ♘f3" from the position before the move. */
 const moveName = (fenBefore: string, san: string) => `${movePrefix(fenBefore)}\u00a0${figurine(san)}`;
 
-/** ``initialPly`` opens the review at that position (the move played from it is the one discussed). */
+/** Deep links identify a zero-based move. The replay cursor counts moves already played. */
 export function ReviewScreen({ gameId, initialPly }: { gameId: string; initialPly?: number }) {
   const app = useApp();
   const { data, error, retry, setCoach } = useReview(gameId);
   const game = data?.game ?? null;
   const analysis = data?.status === "done" ? data.analysis : null;
 
-  const [plyState, setPly] = useState<number | null>(initialPly ?? null);
+  const [plyState, setPly] = useState<number | null>(initialPly === undefined ? null : initialPly + 1);
   const [mode, setMode] = useState<Mode>(GAME);
   const [flipped, setFlipped] = useState(false);
   const [promotion, setPromotion] = useState<{ orig: Key; dest: Key; fen: string } | null>(null);
   const [syncKey, setSyncKey] = useState(0);
-  const [coachCache, setCoachCache] = useState<Record<number, CoachEntry>>({});
   const [retrying, setRetrying] = useState(false);
   const [queueing, setQueueing] = useState(false);
   const [queueError, setQueueError] = useState<string | null>(null);
@@ -134,8 +133,7 @@ export function ReviewScreen({ gameId, initialPly }: { gameId: string; initialPl
 
   const total = ucis.length;
   const ply = clamp(plyState ?? total, 0, total);
-  /** The move the side cards talk about: the one played from the shown position (or the last one). */
-  const index = clamp(ply, 0, Math.max(0, total - 1));
+  const index = ply - 1;
   const positions = analysis?.positions;
 
   const anchorFor = useCallback(
@@ -155,16 +153,17 @@ export function ReviewScreen({ gameId, initialPly }: { gameId: string; initialPl
   let offGame: { ply: number; moves: string[] } | null = null;
 
   if (mode.kind === "game") {
-    const a = analysis?.moves[ply];
-    if (a && ply < total) {
-      shapes = [...arrow(a.uci, MARKED.has(a.cls) ? a.cls : "played"), ...(a.best && a.best.uci !== a.uci ? arrow(a.best.uci, "best") : [])];
+    const a = analysis?.moves[index];
+    if (a) {
+      shapes = [...arrow(a.uci, "played"), ...(a.best && a.best.uci !== a.uci ? arrow(a.best.uci, "best") : [])];
     }
   } else if (mode.kind === "variant") {
     const { variant, anchor, tone } = mode.shown;
     const shown = variant.moves.slice(0, mode.index);
     fen = safePlay(variant.fen, shown) ?? variant.fen;
     lastUci = mode.index > 0 ? variant.moves[mode.index - 1] : anchor ? anchor.prefix[anchor.prefix.length - 1] ?? ucis[anchor.ply - 1] : undefined;
-    shapes = arrow(variant.moves[mode.index], TONE_BRUSH[tone]);
+    shapes = mode.index === 0 ? arrow(variant.moves[0], TONE_BRUSH[tone])
+      : arrow(lastUci, tone === "refutation" && mode.index > 1 ? "line" : TONE_BRUSH[tone]);
     if (anchor) offGame = { ply: anchor.ply, moves: [...anchor.prefix, ...shown] };
   } else if (mode.kind === "analysis") {
     const line = mode.branch.moves.slice(0, mode.branch.cursor);
@@ -174,8 +173,10 @@ export function ReviewScreen({ gameId, initialPly }: { gameId: string; initialPl
     offGame = { ply: mode.anchorPly, moves: line };
   } else {
     const p = mode.practice;
+    fen = fens[p.ply];
+    lastUci = ucis[p.ply - 1];
     if (p.uci && (p.phase === "checking" || p.phase === "verdict")) {
-      fen = safePlay(fens[p.ply], [p.uci]) ?? fen;
+      fen = safePlay(fen, [p.uci]) ?? fen;
       lastUci = p.uci;
       if (p.phase === "verdict") offGame = { ply: p.ply, moves: [p.uci] };
     } else if (p.phase === "await") {
@@ -237,7 +238,8 @@ export function ReviewScreen({ gameId, initialPly }: { gameId: string; initialPl
       setMode({ ...mode, branch: branchSeek(mode.branch, next) });
       return;
     }
-    goGame(delta === "first" ? 0 : delta === "last" ? total : ply + delta);
+    const cursor = mode.kind === "practice" ? mode.practice.ply : ply;
+    goGame(delta === "first" ? 0 : delta === "last" ? total : cursor + delta);
   };
 
   const canBack = mode.kind === "variant" ? mode.index > 0 : mode.kind === "analysis" ? mode.branch.cursor > 0 : ply > 0 || mode.kind === "practice";
@@ -246,7 +248,7 @@ export function ReviewScreen({ gameId, initialPly }: { gameId: string; initialPl
       ? mode.index < mode.shown.variant.moves.length
       : mode.kind === "analysis"
         ? mode.branch.cursor < mode.branch.moves.length
-        : ply < total;
+        : ply < total || mode.kind === "practice";
 
   const keyHandler = useRef<(event: KeyboardEvent) => void>(() => undefined);
   keyHandler.current = (event: KeyboardEvent) => {
@@ -299,7 +301,7 @@ export function ReviewScreen({ gameId, initialPly }: { gameId: string; initialPl
       const p = mode.practice;
       setMode({ kind: "analysis", anchorPly: p.ply, branch: { moves: [p.uci as string], sans: sansFor(fens[p.ply], [p.uci as string]), cursor: 1 } });
     } else {
-      setMode({ kind: "analysis", anchorPly: ply, branch: emptyBranch });
+      setMode({ kind: "analysis", anchorPly: mode.kind === "practice" ? mode.practice.ply : ply, branch: emptyBranch });
     }
     trySeq.current += 1;
     setPromotion(null);
@@ -315,7 +317,7 @@ export function ReviewScreen({ gameId, initialPly }: { gameId: string; initialPl
   const startPractice = (at: number, kind: KeyMoment["kind"] | null, phase: PracticePhase) => {
     trySeq.current += 1;
     setPromotion(null);
-    setPly(at);
+    setPly(at + 1);
     setMode({ kind: "practice", practice: { ply: at, kind, phase, uci: null, result: null, error: null } });
     setSyncKey((k) => k + 1);
     revealStage();
@@ -323,8 +325,8 @@ export function ReviewScreen({ gameId, initialPly }: { gameId: string; initialPl
 
   const revealSolution = (at: number) => {
     const a = analysis?.moves[at];
-    setPly(at);
-    if (!a) return goGame(at);
+    setPly(at + 1);
+    if (!a) return goGame(at + 1);
     if (a.better && a.better.moves.length > 0) showVariant(a.better, "better", anchorFor(a.better.fen, at), at);
     else if (a.best)
       showVariant({ id: `best-${at}`, label: t("branch.better"), fen: fens[at], moves: [a.best.uci], san: [a.best.san] }, "better", { ply: at, prefix: [] }, at);
@@ -402,24 +404,13 @@ export function ReviewScreen({ gameId, initialPly }: { gameId: string; initialPl
   };
 
   // ---- coach -----------------------------------------------------------------------------------
-  const explain = async (at: number) => {
-    setCoachCache((c) => ({ ...c, [at]: { loading: true } }));
-    try {
-      const explanation = await api.explain(gameId, { ply: at });
-      setCoachCache((c) => ({ ...c, [at]: { explanation } }));
-    } catch (err) {
-      const message = tCode("error", errorCode(err), "error.coach_unavailable");
-      setCoachCache((c) => ({ ...c, [at]: { error: message } }));
-    }
-  };
-
   const retryCoach = async () => {
     setRetrying(true);
     try {
       setCoach(await api.retryReview(gameId));
     } catch (err) {
       app.toast(tCode("error", errorCode(err), "error.coach_unavailable"));
-      if (analysis?.coach.status === "missing") setCoach({ status: "error" });
+      if (analysis?.coach.status === "missing") setCoach({ ...analysis.coach, status: "error", preparing: [] });
     } finally {
       setRetrying(false);
     }
@@ -488,7 +479,7 @@ export function ReviewScreen({ gameId, initialPly }: { gameId: string; initialPl
       ? { ply: mode.shown.anchor.ply, moves: [...mode.shown.anchor.prefix, ...mode.shown.variant.moves.slice(0, mode.index)] }
       : mode.kind === "analysis"
         ? { ply: mode.anchorPly, moves: mode.branch.moves.slice(0, mode.branch.cursor) }
-        : { ply, moves: [] };
+        : { ply: mode.kind === "practice" ? mode.practice.ply : ply, moves: [] };
   const askMove = contextMove(askAt.ply, askAt.moves);
   const askContext: AskContext = { ...askAt, move: askMove, label: askMove === null ? t("ask.atStart") : t("ask.at", { move: askMove }) };
 
@@ -556,15 +547,14 @@ export function ReviewScreen({ gameId, initialPly }: { gameId: string; initialPl
         </>
       );
     }
-    if (mode.kind === "practice" && mode.practice.phase !== "verdict") {
-      return <span className="review__caption-name">{t("review.hidden")}</span>;
+    if (mode.kind === "practice") {
+      return <span className="review__caption-name">{mode.practice.result ? figurine(mode.practice.result.san) : t("review.hidden")}</span>;
     }
-    if (total === 0) return <span className="review__caption-name">{t("review.start")}</span>;
-    if (ply === total) return <span className="review__caption-name">{t("review.end")}</span>;
-    const cls = analysis?.moves[ply]?.cls;
+    if (ply === 0) return <span className="review__caption-name">{t("review.start")}</span>;
+    const cls = analysis?.moves[index]?.cls;
     return (
       <>
-        <span className="review__caption-move san">{moveName(fens[ply], sans[ply])}</span>
+        <span className="review__caption-move san">{moveName(fens[index], sans[index])}</span>
         {cls && <ClassGlyph cls={cls} labelled />}
       </>
     );
@@ -615,10 +605,8 @@ export function ReviewScreen({ gameId, initialPly }: { gameId: string; initialPl
         activeBranch={branchTone}
         activeVariantId={activeVariantId}
         branchStep={mode.kind === "variant" ? { index: mode.index, total: mode.shown.variant.moves.length } : null}
-        coach={coachCache[index]}
         onBranch={(kind, variant) => showVariant(variant, kind, anchorFor(variant.fen, kind === "refutation" ? index + 1 : index), index)}
         onBack={backToGame}
-        onExplain={() => void explain(index)}
         onShowCoachLine={(variant) => showCoachLine(variant, index)}
         onTry={() => startPractice(index, null, "await")}
       />
@@ -758,9 +746,9 @@ export function ReviewScreen({ gameId, initialPly }: { gameId: string; initialPl
             <EvalGraph
               values={values}
               markers={markers}
-              current={ply}
+              current={mode.kind === "practice" ? mode.practice.ply : ply}
               onSeek={goGame}
-              describe={(p) => t("eval.graphValue", { move: positionLabel(p), p: percent(values[p] ?? 0.5) })}
+              describe={(p) => t("eval.graphValue", { move: positionLabel(p), p: percent(you === "white" ? values[p] : 1 - values[p]) })}
               detached={mode.kind !== "game"}
             />
           )}
@@ -778,7 +766,7 @@ export function ReviewScreen({ gameId, initialPly }: { gameId: string; initialPl
         <div className="review__side">
           <div className="review__focus">
             {focusCard}
-            {coachOn && (
+            {coachOn && mode.kind !== "practice" && (
               <AskCard gameId={game.id} context={askContext} activeVariantId={activeVariantId} onJump={jumpToContext} onShowLine={showAnswerLine} />
             )}
           </div>
@@ -814,9 +802,9 @@ export function ReviewScreen({ gameId, initialPly }: { gameId: string; initialPl
                 classes={sans.map((_, i) => analysis?.moves[i]?.cls ?? null)}
                 startPly={startFen.split(" ")[1] === "b" ? 1 : 0}
                 firstMoveNumber={Number(startFen.split(" ")[5] ?? 1) || 1}
-                current={mode.kind === "practice" && mode.practice.phase !== "verdict" ? ply - 1 : total ? index : -1}
+                current={mode.kind === "practice" && mode.practice.phase !== "verdict" ? mode.practice.ply - 1 : index}
                 onSelect={(i) => {
-                  goGame(i);
+                  goGame(i + 1);
                   revealStage();
                 }}
               />

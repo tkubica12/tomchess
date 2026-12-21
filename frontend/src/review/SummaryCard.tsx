@@ -128,7 +128,7 @@ function CoachSummary({
   onShowVariant: (variant: Variant) => void;
   activeVariant: string | null;
 }) {
-  if (coach.status === "disabled") return null;
+  if (coach.status === "disabled" && !coach.summary) return null;
   return (
     <div className="rv-coach" aria-live="polite">
       <h3 className="rv-coach__title">{t("review.coach")}</h3>

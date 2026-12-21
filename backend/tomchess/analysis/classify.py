@@ -2,7 +2,7 @@
 
 All inputs are the per-position engine facts from :mod:`evaluate`; nothing here asks a language model.
 Expected points (EP) for the side that moved come from the engine score on the Lichess win% curve
-(a logistic of centipawns, mates count as 1 or 0). Stockfish WDL is shown to the player but is too steep near
+(a logistic of centipawns, mates count as 1 or 0). Stockfish WDL is too steep near
 equality to grade beginners: +0.9 -> +0.25 would cost 0.20 EP there (a "blunder"), 0.065 here (inaccuracy).
 Thresholds follow docs/requirements.md (inaccuracy 0.05, mistake 0.10, blunder 0.15), i.e. Lichess' 0.1/0.2/0.3.
 """
@@ -61,6 +61,27 @@ def mate_for(score: dict | None, color: str) -> int | None:
     if color == "black" and mate < 0:
         return -mate
     return None
+
+
+def avoidable_mate(score: dict, best: dict | None, color: str, uci: str) -> bool:
+    """A short mate matters even when both choices have almost zero expected points."""
+    mate = mate_for(score, other(color))
+    return bool(mate and mate <= 2 and best and best["uci"] != uci and not mate_for(best, other(color))
+                and (best.get("cp") is not None or mate_for(best, color)))
+
+
+def verdict(loss: float, line: dict, best: dict, color: str) -> str:
+    if avoidable_mate(line, best, color, line["uci"]):
+        return "blunder" if loss >= BLUNDER else "mistake"
+    if line["uci"] == best["uci"] or loss <= BEST_EPS:
+        return "best"
+    if loss < EXCELLENT:
+        return "excellent"
+    if loss < INACCURACY:
+        return "good"
+    if loss < MISTAKE:
+        return "inaccuracy"
+    return "mistake" if loss < BLUNDER else "blunder"
 
 
 def move_accuracy(ep_before: float, ep_after: float) -> float:
@@ -139,6 +160,7 @@ def classify_move(positions: list[dict], ply: int, prev: dict | None, standard_s
     keeps_mate = after_board.is_checkmate() or mate_for(after["eval"], color) is not None
     missed_mate = best_mate if best_mate and not keeps_mate else None
     allowed_mate = mate_for(after["eval"], other(color))
+    short_mate = avoidable_mate(after["eval"], best, color, played["uci"])
 
     played_change = (motifs.settled_change(board, [played["uci"]] + refutation_line["pv"], chess.WHITE if color == "white" else chess.BLACK)
                      if refutation_line else 0)
@@ -152,6 +174,9 @@ def classify_move(positions: list[dict], ply: int, prev: dict | None, standard_s
     if forced:
         cls = "best"
         reasons.append("forced")
+    elif short_mate:
+        cls = "blunder" if loss >= BLUNDER else "mistake"
+        reasons.append("allowed_mate")
     elif in_book:
         cls = "book"
         reasons.append("book")
@@ -216,7 +241,7 @@ def classify_move(positions: list[dict], ply: int, prev: dict | None, standard_s
     fen = before["fen"]
     mine_uci, mine_san = _played_line(positions, ply)
     better = None
-    if best is not None and not is_best and not forced:
+    if best is not None and (not is_best or short_mate) and not forced:
         better = _line_variant(f"{ply}-better", "Lepší pokračování", fen, best)
     refutation = None
     if cls in BAD and refutation_line:
@@ -302,3 +327,21 @@ def summarise(positions: list[dict], human_color: str) -> dict:
         "keyMoments": key_moments(moves, human_color),
         "opening": detect_opening(positions),
     }
+
+
+def refresh_review_grades(analysis: dict, human_color: str) -> None:
+    """Regrade only stale mate and fork claims, using the saved MultiPV without an engine job."""
+    positions = analysis["positions"]
+    for m in analysis["moves"]:
+        i = m["ply"]
+        lines = positions[i]["lines"]
+        stale = (not m["forced"] and m["cls"] not in ("mistake", "blunder") and lines
+                 and avoidable_mate(positions[i+1]["eval"], lines[0], m["color"], m["uci"]))
+        for claim, at in (("missed_fork", i), ("allowed_fork", i+1)):
+            if claim in m["reasons"]:
+                pos = positions[at]
+                if not pos["lines"] or not motifs.forks(chess.Board(pos["fen"]), chess.Move.from_uci(pos["lines"][0]["uci"])):
+                    stale = True
+        if stale:
+            analysis.update(summarise(positions, human_color))
+            break

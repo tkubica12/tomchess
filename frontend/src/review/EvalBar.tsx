@@ -1,7 +1,8 @@
+import { useEffect, useRef } from "react";
 import type { Color, Eval, GameResult } from "../api/types";
 import { reasonText } from "../game/result";
-import { formatPercent, t } from "../i18n";
-import { expectedPoints, formatEval, materialBalance, playerOdds } from "./evalFormat";
+import { t } from "../i18n";
+import { evalWords, expectedPoints, materialBalance, outlook, percent } from "./evalFormat";
 
 /**
  * White's share of the game as a bar: one column of the graph. Vertical beside the board on
@@ -9,21 +10,14 @@ import { expectedPoints, formatEval, materialBalance, playerOdds } from "./evalF
  */
 export function EvalBar({ ev, orientation, busy }: { ev: Eval | null; orientation: Color; busy?: boolean }) {
   const share = ev ? expectedPoints(ev) : 0.5;
-  const text = ev ? formatEval(ev) : "";
-  const whiteAhead = share >= 0.5;
   return (
     <div
       className={`evalbar evalbar--${orientation}${ev ? "" : " evalbar--empty"}${busy ? " evalbar--busy" : ""}`}
       style={{ "--share": share } as React.CSSProperties}
       role="img"
-      aria-label={ev ? `${t("eval.bar")}: ${text}` : t("eval.none")}
+      aria-label={ev ? `${t("eval.bar")}: ${evalWords(ev)}` : t("eval.none")}
     >
       <span className="evalbar__white" />
-      {ev && (
-        <span className={`evalbar__label evalbar__label--${whiteAhead ? "white" : "black"}`} aria-hidden="true">
-          {text}
-        </span>
-      )}
     </div>
   );
 }
@@ -36,22 +30,44 @@ export function PositionFacts({ fen, ev, player, result }: {
   result: GameResult | null;
 }) {
   const balance = materialBalance(fen, player);
-  const odds = ev ? playerOdds(ev, player) : null;
+  const menu = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    const el = menu.current;
+    if (!el) return;
+    const dismiss = (event: Event) => {
+      if (el.open && !el.contains(event.target as Node)) el.open = false;
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (!el.open || event.key !== "Escape") return;
+      event.preventDefault();
+      el.open = false;
+      el.querySelector("summary")?.focus();
+    };
+    document.addEventListener("pointerdown", dismiss);
+    document.addEventListener("focusin", dismiss);
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("pointerdown", dismiss);
+      document.removeEventListener("focusin", dismiss);
+      document.removeEventListener("keydown", escape);
+    };
+  }, []);
   return (
-    <details className="position-facts">
+    <details className="position-facts" ref={menu}>
       <summary>
         <span>{t("eval.material")} <strong>{balance > 0 ? `+${balance}` : String(balance).replace("-", "−")}</strong></span>
-        <span>{t("eval.yourWin")} <strong>{odds ? formatPercent(odds.win) : "–"}</strong></span>
+        <span>{t("eval.outlook")} <strong>{ev ? percent(outlook(ev, player)) : "–"}</strong></span>
         <span className="position-facts__help" aria-hidden="true">?</span>
         <span className="sr-only">{t("eval.explain")}</span>
       </summary>
       <div className="position-facts__body">
-        {result && <p><strong>{result.score}</strong> · {reasonText(result.reason)}. {t("eval.final")}</p>}
-        <p>{odds ? t("eval.breakdown", {
-          win: formatPercent(odds.win), draw: formatPercent(odds.draw), loss: formatPercent(odds.loss),
-        }) : t("eval.none")}</p>
-        <p>{t("eval.materialHelp")}</p>
+        <p><strong>{t("eval.outlook")}</strong> · {t("eval.position")}</p>
         <p>{t("eval.graphHelp")}</p>
+        <p>{t("eval.materialHelp")}</p>
+        {result && <p><strong>{result.score}</strong> · {reasonText(result.reason)}. {t("eval.final")}</p>}
+        <p className="position-facts__key">
+          <span>{t("eval.played")}</span><span>{t("eval.better")}</span><span>{t("eval.reply")}</span>
+        </p>
       </div>
     </details>
   );

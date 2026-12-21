@@ -15,13 +15,13 @@ import time
 
 import chess
 
-from ..analysis.classify import BAD, BEST_EPS, BLUNDER, EXCELLENT, INACCURACY, MISTAKE, ep, other, variant
+from ..analysis.classify import BAD, BEST_EPS, EXCELLENT, MISTAKE, ep, other, variant, verdict as line_verdict
 from ..analysis import motifs
 from ..analysis.evaluate import line_dict
 from ..games.rules import build_board
 from . import claims as C
 from . import notation
-from . import questions
+from . import questions, teaching
 from .study import CoachError, Study
 from .validate import Checked, Facts, check
 
@@ -241,7 +241,7 @@ def _canonical(analysis: dict, ply: int, board: chess.Board) -> tuple[chess.Move
         return None, None
     a = analysis["moves"][ply]
     top, played = chess.Move.from_uci(lines[0]["uci"]), board.parse_san(a["san"])
-    if played != top and a["epBefore"] - a["epAfter"] <= BEST_EPS:
+    if played != top and a["cls"] not in BAD and a["epBefore"] - a["epAfter"] <= BEST_EPS:
         return played, top
     return top, None
 
@@ -549,7 +549,7 @@ class Coach:
         if not self.enabled:
             raise CoachError(503, "coach_unavailable")
         english = lang == "en"
-        if task in ("review", "explain"):
+        if task == "review":
             system = STUDY_EN if english else STUDY_CS
             prompt = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
         else:
@@ -670,11 +670,14 @@ class Coach:
         if board.is_game_over():
             raise CoachError(422, "game_over_position")
         parsed = notation.parse_question(board, question)
-        if parsed.problem in ("wrong_side", "wrong_number") and not branch and ply > 0:
+        if parsed.problem in ("wrong_side", "wrong_number", "illegal") and not branch and ply > 0:
             # "Proč ne 12. Jc3?" asked at the position after 12. Jf3 is about the move that led here.
             earlier = _position(game, analysis, ply - 1)
             again = notation.parse_question(earlier, question)
-            if again.problem is None and (again.asked is not None or again.prefix):
+            previous = analysis["moves"][ply - 1] if ply <= len(analysis["moves"]) else {}
+            known = {previous.get("uci"), (previous.get("best") or {}).get("uci")}
+            if (again.problem is None and (again.asked is not None or again.prefix)
+                    and (parsed.problem != "illegal" or (again.asked and again.asked.uci() in known))):
                 ply, board, parsed = ply - 1, earlier, again
         if parsed.problem == "illegal":
             # "Po 2...cxd4 zabrání to 3.d5?" is answered yes when the move cannot be played.
@@ -696,6 +699,15 @@ class Coach:
         if board.is_game_over():
             raise CoachError(422, "game_over_position")
         asked = parsed.asked
+        if not branch and questions.asks_for_habit(parsed, question):
+            at = ply - 1 if ply and positions[ply-1]["turn"] == game["humanColor"] else ply
+            if at < len(analysis["moves"]):
+                card = teaching.lesson(analysis, at, lang)
+                move = analysis["moves"][at]
+                text = card.habit + "\n\n" + card.point
+                return {"question": question, "ply": at, "moves": [], "checked": None,
+                        "answer": {"text": text, "variants": _referenced(text, [move["better"], move["refutation"]], True),
+                                   "tier": "main"}}
 
         if not await self.engines.ensure_ready(timeout=60):
             raise CoachError(503, "engines_not_ready")
@@ -748,9 +760,7 @@ class Coach:
                 facts.add_line(asked_cz, board, endorse_from=1, detail=True)
                 asked_ep = ep(line, mover)
                 loss = max(0.0, best_ep - asked_ep)
-                graded = ("best" if loss <= BEST_EPS or line["uci"] == best["uci"] else
-                          "excellent" if loss < EXCELLENT else "good" if loss < INACCURACY else
-                          "inaccuracy" if loss < MISTAKE else "mistake" if loss < BLUNDER else "blunder")
+                graded = line_verdict(loss, line, best, mover)
                 facts.grade(san_cz, graded, board)
                 verdict = "stejně dobrý jako nejlepší" if graded == "best" else CLASS_CZ[graded]
                 _mates(facts, board, [line])
@@ -771,7 +781,10 @@ class Coach:
         second = chess.Move.from_uci(top[1].pv[0]) if len(top) > 1 and top[1].pv else None
         plan = questions.plan(parsed, board, played, best_move, facts, verdict_id, second, agreed[0])
         text = None
-        if not plan.unknown:
+        attack = questions.direct_attack(parsed, board, asked, facts.you) if asked and checked else None
+        if attack:
+            text = ("Yes, " + attack[1] if lang == "en" else "Ano, " + attack[0]) + "."
+        elif not plan.unknown:
             await self._spend(user_id)
             text = await self._answer("ask", data, facts, "main", 1500, lang, retries=2, plan=plan)
         if not text:
@@ -826,9 +839,7 @@ class Coach:
         data: dict = {"zahranýTah": {"tah": label, "hráčHraje": "bílými" if mover == "white" else "černými"}}
         if best is not None and same is not None:
             loss = max(0.0, ep(best, mover) - ep(same, mover))
-            cls = ("best" if loss <= BEST_EPS or same["uci"] == best["uci"] else "excellent" if loss < EXCELLENT
-                   else "good" if loss < INACCURACY else "inaccuracy" if loss < MISTAKE
-                   else "mistake" if loss < BLUNDER else "blunder")
+            cls = line_verdict(loss, same, best, mover)
             data["zahranýTah"]["známka"] = CLASS_CZ[cls]
             facts.grade(played_cz, cls, board)
             _grade_claim(facts, board, move, CLASS_CZ[cls])

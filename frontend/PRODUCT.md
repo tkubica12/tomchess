@@ -43,7 +43,7 @@ byl chyba, a jeho slabiny se v čase zmenšují.
 - Tréninková partie: krátký vypínatelný živý komentář trenéra po každém tahu.
 - Backend v Azure Container Apps se scale-to-zero: aplikace musí ukázat probouzení
   („probouzím soupeře“) a hodiny nesmí běžet dřív, než je soupeř připravený.
-- Rozbor běží automaticky po každé partii; přehrávání s grafem hodnocení, WDL, klasifikací tahů,
+- Rozbor běží automaticky po každé partii; přehrávání s grafem hodnocení, vyhlídkami, materiálem, klasifikací tahů,
   odbočkami a dotazy na trenéra.
 
 ## Capabilities and Constraints

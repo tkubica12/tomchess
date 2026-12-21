@@ -33,7 +33,7 @@ Choose a colour and one of eight Maia-3 difficulty levels. The levels describe h
 
 TomChess automatically reviews finished games, even if you close the app. Replay the game as soon as the engine finishes. The coach prepares explanations for opening moves, strong decisions, missed chances and mistakes by either side in the background. The summary follows both players from the opening to the result and suggests what to look for next time.
 
-The graph tracks White's **position evaluation**, not the piece count. Beside the board, **Material** counts your pieces against your opponent's. **Your win** is Stockfish's estimate for your colour under strong play, not a prediction of your personal results. Tap **?** to see draws and losses too. These numbers follow the position as you explore a different line.
+Select a move to see the position **after** it. **Outlook** shows your side of the same Stockfish evaluation as the bar and graph. At 50% the position is level; higher is better for you. It isn't a forecast of your result. **Material** counts only the pieces, so you can be a pawn up and still be in trouble. Both numbers follow the board through a variation and keep your perspective when you flip it. Tap **?** for the arrow key and piece values.
 
 <a href="docs/screenshots/desktop-review.png"><img src="docs/screenshots/desktop-review.png" width="100%" alt="Desktop review comparing 6...dxe4 with 6...c4, with three playable lines, the evaluation graph and game summary"></a>
 
@@ -44,7 +44,7 @@ The graph tracks White's **position evaluation**, not the piece count. Beside th
 Suppose you played Black and the game began **1. e4 c5 2. d4 Nc6 3. d5**. The white pawn now attacks your knight on c6.
 
 1. Go back to the position after **2. d4** and ask the coach: *Does 2...e6 prevent 3.d5?* No. The pawn on d4 can still advance. **2...cxd4**, by contrast, takes that pawn.
-2. Read the explanation, or choose **Explain move** for a routine move. Open **Play through lines** to compare the game with a better choice or a typical human move. Use **Analyse** to move both sides. The original game stays intact.
+2. Read the explanation and **Next time** tip that appear with each move. Open **Play through lines** to compare the game with a better choice or a typical human move. Use **Analyse** to move both sides. The original game stays intact.
 3. Choose **Play on from here** to practise the position against the bot, or **Try again** to replay a single mistake.
 
 ## What to practise next

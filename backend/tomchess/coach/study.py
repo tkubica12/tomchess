@@ -14,7 +14,7 @@ from . import teaching
 
 log = logging.getLogger(__name__)
 
-VERSION = 1
+VERSION = 2
 BATCH_SIZE = 10
 MAX_BATCH_CALLS = 4
 LEASE_MS = 90_000
@@ -64,7 +64,6 @@ class Study:
                              "type": "study", "moments": {}, "locks": {}}, None)
 
     async def _update(self, mutate) -> dict:
-        # Also serialises a manual request for an ordinary move racing a background batch.
         for _ in range(6):
             doc, etag = await self._read()
             if not mutate(doc):
@@ -87,10 +86,10 @@ class Study:
         doc["locks"][key] = {"owner": self.owner, "at": self.coach.now()}
 
     def _public(self, doc: dict) -> dict:
-        if not self.coach.enabled:
-            return {"status": "disabled"}
         waiting = [i for i in self.selected if str(i) not in doc["moments"]]
-        if self._busy(doc, "review") or any(self._busy(doc, str(i)) for i in waiting):
+        if not self.coach.enabled:
+            status = "disabled"
+        elif self._busy(doc, "review"):
             status = "pending"
         elif doc.get("summary") and not waiting:
             status = "done"
@@ -98,11 +97,20 @@ class Study:
             status = "error"
         else:
             status = "missing"
-        result = {"status": status, "lang": self.lang, "preparing": waiting if status != "error" else [],
-                  "moments": {k: _text(self.analysis, int(k), text) for k, text in doc["moments"].items()}}
+        # Browsing never waits on a model or starts per-ply generation. A pending batch can
+        # replace the default only with another complete reading grounded in the same position.
+        result = {"status": status, "lang": self.lang, "preparing": waiting if status in ("pending", "missing") else [],
+                  "moments": {str(i): self._card(doc, i) for i in range(len(self.analysis["moves"]))}}
         if doc.get("summary"):
             result["summary"] = {"text": doc["summary"], "variants": []}
+        elif status == "disabled":
+            story = teaching.overview(self.game, self.analysis, self.lang)
+            result["summary"] = {"text": "\n\n".join(options[0] for options in story.values()), "variants": []}
         return result
+
+    def _card(self, doc: dict, ply: int) -> dict:
+        text = doc["moments"].get(str(ply)) or teaching.lesson(self.analysis, ply, self.lang).readings()[0]
+        return _text(self.analysis, ply, text)
 
     async def state(self) -> dict:
         return self._public((await self._read())[0])
@@ -150,7 +158,7 @@ class Study:
         doc, _ = await self._read()
         if doc["locks"].get("review", {}).get("owner") != self.owner:
             return
-        waiting = [i for i in self.selected if str(i) not in doc["moments"] and not self._busy(doc, str(i))]
+        waiting = [i for i in self.selected if str(i) not in doc["moments"]]
         use_model = True
         for batch, offset in enumerate(range(0, max(1, len(waiting)), BATCH_SIZE)):
             keys = waiting[offset:offset+BATCH_SIZE]
@@ -176,40 +184,7 @@ class Study:
                 break
 
     async def explain(self, ply: int) -> dict:
-        if not self.coach.enabled:
-            raise CoachError(503, "coach_unavailable")
+        """Read-only compatibility endpoint for clients with the old explain button."""
         if not 0 <= ply < len(self.analysis["moves"]):
             raise CoachError(422, "invalid_ply")
-        key = str(ply)
-
-        def claim(doc):
-            if key in doc["moments"] or self._busy(doc, key) or (ply in self.selected and self._busy(doc, "review")):
-                return False
-            self._lock(doc, key)
-            return True
-
-        doc = await self._update(claim)
-        if key in doc["moments"]:
-            return _text(self.analysis, ply, doc["moments"][key])
-        readings = teaching.lesson(self.analysis, ply, self.lang).readings()
-        if doc["locks"].get(key, {}).get("owner") != self.owner:
-            # An older client or another tab got here while the same text was being prepared.
-            return _text(self.analysis, ply, readings[0])
-        answer = None
-
-        def save(current):
-            if current["locks"].get(key, {}).get("owner") != self.owner:
-                return False
-            del current["locks"][key]
-            if answer:
-                current["moments"].setdefault(key, answer)
-            return True
-
-        try:
-            if len(readings) > 1:
-                await self.coach._spend(self.user_id)
-            chosen, _ = await self._choose({key: readings}, "explain", True)
-            answer = chosen[key]
-        finally:
-            doc = await self._update(save)
-        return _text(self.analysis, ply, doc["moments"].get(key, answer))
+        return self._card((await self._read())[0], ply)
