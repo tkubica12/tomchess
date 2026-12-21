@@ -15,7 +15,7 @@ import chess
 from tomchess.analysis.classify import summarise
 from tomchess.coach import claims as C
 from tomchess.coach import notation
-from tomchess.coach.service import Coach, _before, _forced, move_facts
+from tomchess.coach.service import Coach, _before, _forced, _referenced, move_facts
 from tomchess.coach.validate import Facts, check
 from tomchess.engines.core import EvalLine
 from tomchess.storage import MemoryRepository
@@ -822,6 +822,48 @@ def required_citations(prompt):
     data, _ = json.JSONDecoder().raw_decode(prompt[prompt.index("{"):])
     required = data.get("requiredCitations") or data["povinnéCitace"]
     return " ".join(f"{cid}." for cid in required)
+
+
+def test_best_move_answer_shows_the_same_fresh_and_review_line_only_once():
+    board, positions = board_after(["d4"]), []
+    draw = [0, 1000, 0]
+    for san in "Nf6 Nf3 e6 Nc3 a6 e3 c5 Bd3 d5 e4".split():
+        positions.append(pos(board.fen(), draw, played=board.parse_san(san).uci(), by="bot" if board.turn else "human"))
+        board.push_san(san)
+    fen = "rnbqkb1r/1p3ppp/p3pn2/2pp4/3PP3/2NB1N2/PPP2PPP/R1BQK2R b KQkq - 0 6"
+    assert board.fen() == fen
+    pv = "c5c4 e4e5 c4d3 e5f6 d8f6 d1d3 f8d6 e1g1".split()
+    positions.append(pos(fen, draw, [(pv, draw)], played="d5e4"))
+    board.push_san("dxe4")
+    positions.append(pos(board.fen(), [700, 300, 0]))
+    analysis = {"positions": positions, **summarise(positions, "black")}
+    assert analysis["moves"][10]["better"]["id"] == "10-better"
+
+    def answer(prompt):
+        data, _ = json.JSONDecoder().raw_decode(prompt[prompt.index("{"):])
+        return required_citations(prompt) + " " + data["possibleReasons"][0] + "."
+
+    model = Model(answer)
+    coach = Coach(MemoryRepository(), model, DeepEngines({(fen, None): [(pv, 0)]}), make_settings())
+    result = asyncio.run(coach.ask("user-1", {"humanColor": "black"}, analysis, 10, [],
+                                   "What is the best move here and why?", "en"))
+    assert len(model.prompts) == 1
+    assert plain(result["answer"]["text"]).startswith("The engine recommends 6… c4.")
+    line, = result["answer"]["variants"]
+    assert line["id"] == "ask-best" and line["fen"] == fen and line["moves"] == pv
+    assert line["san"] == "c4 e5 cxd3 exf6 Qxf6 Qxd3 Bd6 O-O".split()
+
+
+def test_referenced_variants_keep_distinct_positions_lengths_and_late_divergences():
+    moves = "e2e4 e7e5 g1f3 b8c6 f1c4 f8c5 d2d3 g8f6".split()
+    first = {"id": "ask-best", "label": "Best line", "fen": chess.STARTING_FEN, "moves": moves}
+    duplicate = {**first, "id": "0-better", "label": "Lepší pokračování", "moves": moves.copy()}
+    other_position = {**first, "fen": board_after(["a3", "a6"]).fen()}
+    other_seventh = {**first, "moves": moves[:6] + ["c2c3", "g8f6"]}
+    shorter = {**first, "moves": moves[:6]}
+    variants = [first, other_position, duplicate, other_seventh, shorter]
+    assert _referenced("1. e4", variants, True) == [first, other_position, other_seventh, shorter]
+    assert _referenced("", variants + [{**duplicate, "id": "0-refutation"}], True) == [duplicate]
 
 
 def test_explanation_distinguishes_actual_game_from_a_line_sharing_the_same_first_move():

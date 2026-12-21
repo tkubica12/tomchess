@@ -1,44 +1,131 @@
 # TomChess
 
-Osobní šachová aplikace pro hru a výuku na webu a na Androidu. Hráč si zahraje proti počítači, který táhne jako člověk jeho úrovně ([Maia-3](https://github.com/CSSLab/maia3)). Po partii si ji přehraje s českým výkladem trenéra a trénuje přesně to, co mu nejde.
+Play a game against a human-like opponent, find the move that changed it, and try that position again. TomChess turns mistakes from your own games into short practice sessions, so you can work on the decisions you actually face.
 
-**Stav dokumentace: specifikace.** Popisuje cílové chování a dohodnutá rozhraní, nikoli výsledky ověření nasazené aplikace.
+[Open TomChess](https://sachy.tomasonline.net/) · [Run locally](#run-locally) · [How it works](#how-it-works) · [Licence](#licence-and-credits)
 
-## Dokumentace
+The source is public. The hosted app is **invitation-only**: sign in with a Google account on the allowlist.
 
-| Dokument | Obsah |
-|---|---|
-| [Požadavky](docs/requirements.md) | Cíl a uživatelé, hlavní scénáře, funkční a nefunkční požadavky s prioritami, co je mimo rozsah |
-| [Architektura](docs/architecture.md) | Komponenty, toky dat, nasazení v Azure, škálování na nulu, bezpečnost, licence a odhad nákladů |
-| [Roadmapa](docs/roadmap.md) | Fáze od MVP po hru s přáteli, podmínky dokončení a otevřené otázky |
+## On your phone
 
-## Hlavní rozhodnutí
+**Play and review.** Tap a piece and its destination, or drag it. After the game, step through the moves and open a coach's line on the board.
 
-- Web a instalovatelná PWA pro Android. Přihlášení jen přes Google a jen pro pozvané hráče. Výchozím jazykem je čeština, v nastavení lze přepnout na angličtinu.
-- Web v Azure Static Web Apps na `sachy.tomasonline.net`. API a šachové enginy (Maia-3, Stockfish) v Azure Container Apps na `api.sachy.tomasonline.net`. Cílem je uspání API po zhruba 20 minutách nečinnosti. V produkčním prostředí jsou databáze a fronta dostupné jen z vlastní virtuální sítě aplikace přes privátní endpointy ([stav nasazení](docs/architecture.md#5-nasazení)).
-- O pozici, hodinách (výchozí tempo 10+5) a výsledku rozhoduje vždy server.
-- Po každé partii se rozbor automaticky zařadí do fronty `analysis`. Samostatná úloha ACA ho zpracuje i po zavření aplikace. GPT-6.2 Sol z Azure AI Foundry vysvětluje fakta z enginů, každou variantu ověřuje kód.
-- V rozboru můžeš táhnout za obě barvy s živým hodnocením, ze zvolené pozice začít trénink proti botovi nebo se zeptat trenéra. V ostré partii žádné rady nedostaneš, při tréninku můžeš průběžné komentáře vypnout.
-- Trénink staví na tvých chybách: pozice před vlastní chybou se vrací po 1, 3, 7 a 14 dnech, denní plán přidá úlohy z [databáze Lichess](https://database.lichess.org/) (CC0) na motiv, ve kterém chybuješ nejčastěji. Úlohy mají vlastní rating, k tomu denní úloha, závod na 3 nebo 5 minut, XP, úrovně, série a odznaky bez veřejného žebříčku.
-- Lekce: repertoár zahájení za obě barvy s účelem každého tahu a nejčastějšími lidskými odbočkami, maty a koncovky. Řešení ověřuje Stockfish a koncovky [tablebase Lichess](https://tablebase.lichess.ovh/).
+<p align="center">
+  <a href="docs/screenshots/mobile-game.png"><img src="docs/screenshots/mobile-game.png" width="300" alt="Rated 10+5 game on a phone, with White to move after Black castles kingside"></a>
+  <a href="docs/screenshots/mobile-review.png"><img src="docs/screenshots/mobile-review.png" width="300" alt="The coach explains how 12...Nxc3 attacks the queen on d1 and the pawn on a2"></a>
+</p>
 
-## Vývoj
+**Practise and learn.** Solve today's mate in one, then learn where to develop your bishop in the Italian Game.
 
-| Část | Kde | Lokální spuštění |
-|---|---|---|
-| API, worker, self-test | `backend/` (Python 3.12+, FastAPI, python-chess, PyTorch) | `pip install -r requirements-dev.txt` a PyTorch pro CPU, pak `uvicorn tomchess.main:app --port 8000 --env-file .env` podle `backend/.env.example`. Testy: `python -m pytest` |
-| Web a PWA | `frontend/` (React, TypeScript, Vite, chessground) | `npm ci`, `npm run dev` (port 5173), testy `npm test`, sestavení `npm run build` |
+<p align="center">
+  <a href="docs/screenshots/mobile-training.png"><img src="docs/screenshots/mobile-training.png" width="300" alt="Solved daily mate-in-one puzzle showing the puzzle rating change and XP earned"></a>
+  <a href="docs/screenshots/mobile-lesson.png"><img src="docs/screenshots/mobile-lesson.png" width="300" alt="Italian Game lesson with an arrow from f1 to c4 for White's bishop"></a>
+</p>
 
-Bez `COSMOS_ENDPOINT` a `STORAGE_ACCOUNT_URL` drží API data v paměti (případně v souboru `LOCAL_DATA_FILE`) a rozbor zpracuje přímo v procesu. `ENGINE_MODE=fake` nahradí enginy deterministickou náhradou pro testy. CI (`.github/workflows/ci.yml`) spouští testy obou částí, sestavení webu a kontrolu obrazu se skutečnými enginy.
+On Android, open the site in Chrome and choose **Add to Home screen** or **Install app**. It's the same progressive web app (PWA) you use on desktop. You still need a connection to play. In **Settings**, choose Czech (the default) or English for both the interface and coach, and select light, dark or system appearance.
 
-## Soukromí
+## From a game to a lesson
 
-Repozitář je veřejný. Nepatří do něj jména ani e-maily hráčů, jejich uživatelská jména na šachových serverech, seznam povolených adres ani identifikátory prostředků Azure. Ty patří výhradně do konfigurace a tajemství nasazení.
+Choose a colour and one of eight Maia-3 difficulty levels. The levels describe how the model plays, not an equivalent rating on another site.
 
-## Licence
+- **Rated:** The default is **10+5**: ten minutes each, plus five seconds per move. No hints or evaluations appear during play.
+- **Training:** There's no clock, you can take moves back, and you can switch brief coach comments on or off. These live assessments are quick estimates; the post-game review looks deeper.
 
-Copyright (C) 2026 Tomáš Kubica
+TomChess automatically reviews finished games, even if you close the app. The review shows accuracy for both sides, move grades and a graph of White's expected score (a draw counts as half a point). Select a turning point to compare what you played with a better line or a typical human move.
 
-TomChess je svobodný software: můžete jej šířit a upravovat za podmínek [GNU Affero General Public License verze 3](LICENSE) (`AGPL-3.0-only`), jak ji vydala Free Software Foundation. Program je šířen bez jakékoli záruky, podrobnosti uvádí licence.
+<a href="docs/screenshots/desktop-review.png"><img src="docs/screenshots/desktop-review.png" width="100%" alt="Desktop review comparing 6...dxe4 with 6...c4, with three playable lines, the evaluation graph and game summary"></a>
 
-AGPL-3.0 vychází z použitých součástí: Maia-3 je pod AGPL-3.0, Stockfish a chessground pod GPL-3.0. Podle čl. 13 licence musí provozovatel upravené verze nabídnout svým uživatelům přes síť odpovídající zdrojový kód. Proto aplikace odkazuje na zdrojový kód nasazené verze. Licence dalších součástí uvádí [architektura](docs/architecture.md#8-licence).
+*On desktop, the board stays beside the coach. Here Black won the game, but 6...dxe4 still gave White a chance to take the pawn back with 7.Nxe4. The coach suggests 6...c4 instead.*
+
+### Would a different move have stopped that pawn?
+
+Suppose you played Black and the game began **1. e4 c5 2. d4 Nc6 3. d5**. The white pawn now attacks your knight on c6.
+
+1. Go back to the position after **2. d4** and ask the coach: *Does 2...e6 prevent 3.d5?* No. The pawn on d4 can still advance. **2...cxd4**, by contrast, takes that pawn.
+2. Choose **Explain more** for a longer explanation of a move. Use **Show** to step through a suggested line, or **Analyse** to move both sides and see how the evaluation changes. The original game stays intact.
+3. Choose **Play on from here** to practise the position against the bot, or **Try again** to replay a single mistake.
+
+## What to practise next
+
+- **Your mistakes.** Selected positions return the next day. Solve them to extend the interval to 3, 7 and 14 days. Miss one and it comes back tomorrow.
+- **Your patterns.** Your profile shows when you make mistakes, which tactics you miss and how time pressure affects your play. Link a Chess.com username to preview and import public games. Your TomChess rating (Glicko-2) tracks each time control category separately. Only rated games played from the starting position in TomChess count, never imports or puzzles.
+- **Daily practice.** Combine due positions with fresh Lichess puzzles matched to your level and weak spots. There's also a daily puzzle and a three- or five-minute puzzle rush. Earn XP, levels, streaks and badges without a public leaderboard.
+- **Guided lessons.** Rehearse an opening repertoire for both colours, spot back-rank mates, or defend a rook ending. Endgame exercises use the Lichess tablebase to check whether you've kept a win or a draw.
+
+<a href="docs/screenshots/desktop-home.png"><img src="docs/screenshots/desktop-home.png" width="100%" alt="Desktop home screen with a game in progress, all five daily exercises complete, a lesson and recent games"></a>
+
+*Return to a game in progress, open a lesson or revisit any of your recent games from the home screen.*
+
+## How it works
+
+| Component | Role |
+| --- | --- |
+| [Maia-3](https://github.com/CSSLab/maia3) | Predicts moves people might play at a given skill level. It chooses your opponent's moves and provides a human comparison in reviews. |
+| [Stockfish 19](https://github.com/official-stockfish/Stockfish) | Evaluates positions, compares candidate moves and calculates continuations, including moves you ask about. |
+| [Coach](backend/tomchess/coach) | Uses Azure AI Foundry to explain engine results. Code builds facts from the board, checks the model's references and replays lines. If an answer fails validation, the coach retries, then falls back to verified facts or says what it couldn't establish. |
+
+The React and TypeScript client runs in the browser. The FastAPI server owns the position, clocks and result, and runs both chess engines. In Azure, Static Web Apps serves the client and Container Apps runs the API. A queue-triggered job uses the same server image to review games in the background. Cosmos DB stores games and progress.
+
+## Run locally
+
+Use **Python 3.13** and **Node.js 24** with npm, as in [CI](.github/workflows/ci.yml). The commands below use PowerShell, starting from the repository root. On macOS or Linux, use `.venv/bin/python` in place of `.\.venv\Scripts\python.exe` and `cp` instead of `Copy-Item`.
+
+**Just running the [tests](#testing-and-documentation)?** Install the dependencies in steps 1 and 2. You can skip `.env`, Google sign-in, Azure and both servers.
+
+### 1. Prepare the API
+
+```powershell
+cd backend
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+```
+
+On first setup, run `Copy-Item .env.example .env`. Edit the ignored `backend/.env` before starting the server:
+
+- Set `SESSION_SECRET` to a fresh random secret of at least 32 characters. Keep it private.
+- For sign-in, set `GOOGLE_CLIENT_ID` to your own Google **Web application** client ID and `ALLOWED_EMAILS` to a comma-separated list of invited Google accounts. Register `http://localhost:8000` as an authorised JavaScript origin and `http://localhost:8000/auth/google/callback` as the redirect URI. Google sign-in runs on the **API** origin. Keep `FRONTEND_ORIGIN=http://localhost:5173` and `PUBLIC_API_URL=http://localhost:8000`.
+- For a quick smoke test, set `ENGINE_MODE=fake`. This uses deterministic substitutes, not meaningful chess analysis. A non-empty placeholder client ID is enough to check server startup, **not** to sign in. There is no guest login.
+
+```powershell
+.\.venv\Scripts\python.exe -m uvicorn tomchess.main:app --port 8000 --env-file .env
+```
+
+Check [health](http://localhost:8000/healthz) and [engine readiness](http://localhost:8000/api/ready?wait=20). Expect `status: ok` and `ready: true` respectively. `/api/me` returns `401` until you sign in.
+
+### 2. Start the web app
+
+In a second terminal:
+
+```powershell
+cd frontend
+npm ci
+npm run dev
+```
+
+Open [localhost:5173](http://localhost:5173). The client defaults to `http://localhost:8000`; set `VITE_API_BASE` in `frontend/.env` only if the API is elsewhere. Never put secrets in `VITE_` variables.
+
+### 3. Enable real analysis and coaching
+
+- **Chess engines:** For `ENGINE_MODE=real`, install CPU PyTorch separately, point `STOCKFISH_PATH` at the Stockfish executable and set `MAIA_CHECKPOINT` to the Maia-3 5M weights, or leave it empty for the pinned download. The [Dockerfile](backend/Dockerfile) packages both engines and the weights.
+- **Coach:** Set `AZURE_OPENAI_ENDPOINT` and `AZURE_OPENAI_DEPLOYMENT` (default `gpt-6.2-sol`) and provide an authorised Microsoft Entra identity through `DefaultAzureCredential`. Without the endpoint, engine reviews work without AI commentary.
+- **Storage:** With `COSMOS_ENDPOINT` and `STORAGE_ACCOUNT_URL` unset, the API processes reviews in-process. The example uses `LOCAL_DATA_FILE` for local persistence; clear it to keep data only in memory. You don't need a separate worker for local development.
+
+## Testing and documentation
+
+Run the [API tests](backend/tests) from `backend` with `.\.venv\Scripts\python.exe -m pytest`. From `frontend`, run the [client checks](frontend/package.json): `npm run typecheck`, `npm test` and `npm run build`. Browser tests use Edge on Windows or Chrome elsewhere; set `CHROME_BIN` to override the executable. [CI](.github/workflows/ci.yml) also tests the container with real engines, checks API readiness and runs the worker against an empty queue.
+
+The detailed project documents are in **Czech**. They include plans as well as implemented features.
+
+- [Requirements and user scenarios](docs/requirements.md) · [Roadmap and acceptance criteria](docs/roadmap.md)
+- [Architecture](docs/architecture.md) · [Game review pipeline](docs/architecture.md#43-rozbor-partie) · [Security and privacy](docs/architecture.md#7-bezpečnost-a-soukromí)
+- [Azure deployment](infra/README.md) · [Deployment verification](infra/README.md#přechod-na-vlastní-síť-a-ověření) · [Component licences](docs/architecture.md#8-licence)
+
+Keep player names, email addresses, Chess.com handles, allowlists, private game data, cloud resource identifiers and credentials out of commits, screenshots and logs.
+
+## Licence and credits
+
+Copyright (C) 2026 Tomáš Kubica. TomChess is free software under the [GNU Affero General Public License v3.0 only](LICENSE) (`AGPL-3.0-only`), provided without warranty. If you run a modified version over a network, offer its users the corresponding source as required by section 13. **Settings → About** links to the source and identifies the deployed revision.
+
+TomChess uses [Maia-3](https://github.com/CSSLab/maia3) by CSSLab (AGPL-3.0) and its [5M weights](https://huggingface.co/UofTCSSLab/Maia3-5M), Stockfish, [python-chess](https://github.com/niklasf/python-chess), [chessground](https://github.com/lichess-org/chessground) and [chessops](https://github.com/niklasf/chessops) (GPL-3.0). The pieces are by cburnett (GPL-2.0+). The Anybody and Atkinson Hyperlegible Next fonts are licensed under the SIL Open Font License 1.1.
+
+The [Lichess puzzle database](https://database.lichess.org/#puzzles) and [opening names](https://github.com/lichess-org/chess-openings) are CC0. Endgame practice uses the [Lichess tablebase service](https://tablebase.lichess.ovh/).
