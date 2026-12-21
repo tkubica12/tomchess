@@ -8,11 +8,11 @@ The source is public. The hosted app is **invitation-only**: sign in with a Goog
 
 ## On your phone
 
-**Play and review.** Tap a piece and its destination, or drag it. After the game, step through the moves and open a coach's line on the board.
+**Play and review.** Tap a piece and its destination, or drag it. After the game, step through the moves. In the review below, the coach explains why the free pawn on e5 was bait.
 
 <p align="center">
   <a href="docs/screenshots/mobile-game.png"><img src="docs/screenshots/mobile-game.png" width="300" alt="Rated 10+5 game on a phone, with White to move after Black castles kingside"></a>
-  <a href="docs/screenshots/mobile-review.png"><img src="docs/screenshots/mobile-review.png" width="300" alt="The coach explains how 12...Nxc3 attacks the queen on d1 and the pawn on a2"></a>
+  <a href="docs/screenshots/mobile-review.png"><img src="docs/screenshots/mobile-review.png" width="300" alt="Phone review of the Blackburne-Kostić trap: after 4.Nxe5, Black's queen can attack the knight and the pawn on g2"></a>
 </p>
 
 **Practise and learn.** Solve today's mate in one, then learn where to develop your bishop in the Italian Game.
@@ -31,20 +31,22 @@ Choose a colour and one of eight Maia-3 difficulty levels. The levels describe h
 - **Rated:** The default is **10+5**: ten minutes each, plus five seconds per move. No hints or evaluations appear during play.
 - **Training:** There's no clock, you can take moves back, and you can switch brief coach comments on or off. These live assessments are quick estimates; the post-game review looks deeper.
 
-TomChess automatically reviews finished games, even if you close the app. Replay the game as soon as the engine finishes. The coach prepares explanations for opening moves, strong decisions, missed chances and mistakes by either side in the background. The summary follows both players from the opening to the result and suggests what to look for next time.
+TomChess reviews every finished game, even if you close the app. Start replaying as soon as Stockfish finishes. The coach prepares explanations for key decisions by **both players** in the background. Select any move for one clear explanation and a **Next time** tip. When the opening matches a known trap, the coach names it and shows how the bait worked.
 
-Select a move to see the position **after** it. **Outlook** shows your side of the same Stockfish evaluation as the bar and graph. At 50% the position is level; higher is better for you. It isn't a forecast of your result. **Material** counts only the pieces, so you can be a pawn up and still be in trouble. Both numbers follow the board through a variation and keep your perspective when you flip it. Tap **?** for the arrow key and piece values.
+The **game summary** follows the opening plans, what each player did well or missed, and where the advantage changed hands. It separates the final position from the result: you can win on time while standing worse, or resign with the better position.
+
+The board shows the position **after** the selected move. **Material** counts the pieces. **Outlook** shows your side of the Stockfish evaluation, just like the bar and graph. At 50% the position is level; higher is better for you. It isn't a forecast of your result. Both numbers follow the board even when you flip it or explore a variation. A separate dot tracks the variation on the original game graph. Tap **?** for a short guide to the arrows and piece values.
 
 <a href="docs/screenshots/desktop-review.png"><img src="docs/screenshots/desktop-review.png" width="100%" alt="Desktop review comparing 6...dxe4 with 6...c4, with three playable lines, the evaluation graph and game summary"></a>
 
-*On desktop, the board stays beside the coach. Here Black won the game, but 6...dxe4 still gave White a chance to take the pawn back with 7.Nxe4. The coach suggests 6...c4 instead.*
+*Black won on time, but White had a slight edge. Instead of trading pawns with 6...dxe4, Black could have played 6...c4 to drive away the bishop defending e4.*
 
 ### Would a different move have stopped that pawn?
 
 Suppose you played Black and the game began **1. e4 c5 2. d4 Nc6 3. d5**. The white pawn now attacks your knight on c6.
 
 1. Go back to the position after **2. d4** and ask the coach: *Does 2...e6 prevent 3.d5?* No. The pawn on d4 can still advance. **2...cxd4**, by contrast, takes that pawn.
-2. Read the explanation and **Next time** tip that appear with each move. Open **Play through lines** to compare the game with a better choice or a typical human move. Use **Analyse** to move both sides. The original game stays intact.
+2. Open **Play through lines** to compare the game with a better choice or a typical human move. Use **Analyse** to move both sides. The original game stays intact.
 3. Choose **Play on from here** to practise the position against the bot, or **Try again** to replay a single mistake.
 
 ## What to practise next

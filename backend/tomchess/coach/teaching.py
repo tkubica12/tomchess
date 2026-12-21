@@ -1427,6 +1427,9 @@ def _finish(result: dict, human: str, analysis: dict, en: bool) -> str:
             return text + (f" {who} gave the final check." if en else f" {who} {verb} poslední šach.")
     if result.get("reason") not in ("timeout", "resign"):
         return text
+    if result["reason"] == "resign" and result.get("winner") == other(human) and ep(score, human) >= .6:
+        return ("You resigned even though Stockfish gave you a clear advantage." if en else
+                "Partii jsi vzdal, přestože jsi podle Stockfishe stál výrazně lépe.")
     cp = score.get("cp") or 0
     if abs(cp) <= 30 and not score.get("mate"):
         if result["reason"] != "resign":

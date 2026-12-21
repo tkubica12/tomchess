@@ -290,6 +290,22 @@ def test_missed_fork_and_equal_resignation_explain_different_moments():
     assert "knight on c2" in text and direct["answer"]["variants"] and not llm.calls
 
 
+@pytest.mark.parametrize("lang", ["cs", "en"])
+@pytest.mark.parametrize("color, winner, sign", [("white", "black", 1), ("black", "white", -1)])
+def test_resigning_while_ahead_names_the_player_and_respects_the_outlook_threshold(lang, color, winner, sign):
+    g, a = study_data("e4 e5", color=color, winner=winner, reason="resign")
+    score = a["positions"][-1]["eval"]
+    ahead = ("Partii jsi vzdal, přestože jsi podle Stockfishe stál výrazně lépe." if lang == "cs" else
+             "You resigned even though Stockfish gave you a clear advantage.")
+    # 110 and 111 centipawns straddle the 60% expected-points threshold.
+    score["cp"] = sign * 110
+    assert ahead not in teaching.overview(g, a, lang)["end"]
+    score["cp"] = sign * 111
+    assert teaching.overview(g, a, lang)["end"] == [ahead]
+    g["result"]["winner"] = color
+    assert ahead not in teaching.overview(g, a, lang)["end"]
+
+
 def test_saving_one_of_two_forked_rooks_does_not_ignore_the_attack():
     _, a = study_data("O-O-O Nxf2 Rd2", color="black", fen="r2k3r/pbp2pp1/p6p/3Np3/4n3/2B2N1P/1PP2PP1/R3K2R w KQ - 2 14")
     positions = a["positions"]
