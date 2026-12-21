@@ -345,9 +345,11 @@ button:disabled {
   border-color: color-mix(in srgb, var(--ink) 34%, transparent);
 }
 
-.btn--quiet:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--ink) 8%, transparent);
-  border-color: color-mix(in srgb, var(--ink) 50%, transparent);
+@media (hover: hover) {
+  .btn--quiet:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--ink) 8%, transparent);
+    border-color: color-mix(in srgb, var(--ink) 50%, transparent);
+  }
 }
 
 .card .btn--quiet {
@@ -356,9 +358,12 @@ button:disabled {
   border-color: color-mix(in srgb, var(--card-ink) 28%, transparent);
 }
 
-.card .btn--quiet:hover:not(:disabled) {
-  background: var(--card-hover);
-  border-color: color-mix(in srgb, var(--card-ink) 45%, transparent);
+/* Touch screens keep :hover after a tap, so only a real pointer gets the hover tint. */
+@media (hover: hover) {
+  .card .btn--quiet:hover:not(:disabled) {
+    background: var(--card-hover);
+    border-color: color-mix(in srgb, var(--card-ink) 45%, transparent);
+  }
 }
 
 .btn--danger {

@@ -167,10 +167,11 @@ def test_validator_takes_signs_order_squares_and_material_from_the_verified_posi
     facts.add_line(["Sxf7+", "Kxf7", "Jxe5+"], chess.Board(italian))
     assert check("Po Sxf7 Kxf7 Jxe5 máš zpátky pěšce.", facts).rejected[0][1] == "material", \
         "material is stated only by citing a verified claim"
-    end = facts.texts["na konci varianty 4.\u00a0Sxf7+ … 5.\u00a0Jxe5+ má soupeř v materiálu asi o 1 bod víc"]
+    end = facts.texts["na konci varianty 4.\u00a0Sxf7+ … 5.\u00a0Jxe5+ má soupeř v materiálu asi o 1 bod víc"
+                      " (1 bod ≈ 1 pěšec)"]
     assert check(f"Po Sxf7 Kxf7 Jxe5 hraješ aktivně. [{end}]", facts).text == (
         "Po Sxf7+ Kxf7 Jxe5+ hraješ aktivně. Na konci varianty 4.\u00a0Sxf7+ … 5.\u00a0Jxe5+ "
-        "má soupeř v materiálu asi o 1 bod víc."), "a claim ending the text gets its full stop"
+        "má soupeř v materiálu asi o 1 bod víc (1 bod ≈ 1 pěšec)."), "a claim ending the text gets its full stop"
     assert check("Hraj 4. Sxf7 4… Kxf7.", facts).text == "Hraj 4.\u00a0Sxf7+ 4…\u00a0Kxf7."
     assert check("Po Sxf7 Jxe5 vyhraješ.", facts).dropped == 1, "moves out of their verified order"
     assert check("Tvůj jezdec na f3 je aktivní.", facts).dropped == 0

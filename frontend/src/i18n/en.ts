@@ -268,6 +268,7 @@ export const en: Record<MessageKey, string> = {
   "variant.human": "Typical human move",
   "variant.mine": "My play",
   "variant.best": "Best line",
+  "variant.alternative": "Another option",
   "variant.yours": "After your move",
   "variant.after": "After {move}",
   "review.backToGame": "Back to the game",

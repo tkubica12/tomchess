@@ -419,8 +419,9 @@ def test_instructional_templates_skip_plain_geometry_and_use_a_net_material_esti
     b = chess.Board("4k3/pp6/8/8/8/8/8/RN2K1b1 w - - 0 1")
     for you, cs, en in ((True, "máš", "you have"), (False, "má soupeř", "the opponent has"),
                         (None, "má bílý", "White has")):
-        assert C.material(b, you, C.ROOT) == (f"v této pozici {cs} v materiálu asi o 3 body víc",
-                                             f"in this position {en} about 3 more points of material")
+        assert C.material(b, you, C.ROOT) == (f"v této pozici {cs} v materiálu asi o 3 body víc (1 bod ≈ 1 pěšec)",
+                                             f"in this position {en} about 3 more points of material "
+                                             "(1 point ≈ 1 pawn)")
     equal = chess.Board("4k3/8/8/8/8/8/8/1N2K1b1 w - - 0 1")
     assert "roughly equal in value" in C.material(equal, True, C.ROOT)[1]
 
@@ -534,8 +535,9 @@ OWNERS = "tvůj|tvoje|tvého|tvou|soupeřův|soupeřova|soupeřovu|bílý|bílá
 LABEL = r"(?P<label>\S+\u00a0\S+)(?: \(ve variantě po (?P<first>\S+\u00a0\S+)\))?"
 CLAIM_PATTERNS = {
     "level": re.compile(r"^(?P<where>.+) je materiál vyrovnaný$"),
-    "points": re.compile(rf"^(?P<where>.+?) (?P<side>{SIDES}) v materiálu asi o (?P<amount>\d+) bod(?:y|ů)? víc$"),
-    "even_points": re.compile(r"^(?P<where>.+) je bodová hodnota materiálu přibližně stejná$"),
+    "points": re.compile(rf"^(?P<where>.+?) (?P<side>{SIDES}) v materiálu asi o (?P<amount>\d+) bod(?:y|ů)? víc"
+                         r" \(1 bod ≈ 1 pěšec\)$"),
+    "even_points": re.compile(r"^(?P<where>.+) je bodová hodnota materiálu přibližně stejná \(1 bod ≈ 1 pěšec\)$"),
     "material": re.compile(rf"^(?P<where>.+?) (?P<s1>{SIDES}) navíc (?P<a>.+?)(?: a (?P<s2>{SIDES}) navíc (?P<b>.+))?$"),
     "structure": re.compile(rf"^(?P<where>.+?) (?P<side>{SIDES}) (?P<kind>zdvojené|izolovaného|izolované|volného|volné)"
                             r" pěšce na (?:sloupci |sloupcích )?(?P<items>.+)$"),
@@ -835,9 +837,9 @@ def test_explanation_distinguishes_actual_game_from_a_line_sharing_the_same_firs
     _, facts, _ = move_facts(analysis, game, 0)
     for lang, actual, option, hypothetical in (
         ("cs", "2. exd5 (v partii po 1… d5) bere soupeřova pěšce na d5",
-         "jiná možnost je 1. e4 1… c5 2. Jc3 2… e6", "3… cxd4 (ve variantě po 1… c5)"),
+         "místo 1… d5 mohl černý odpovědět 1… c5 2. Jc3 e6", "3… cxd4 (ve variantě po 1… c5)"),
         ("en", "2. exd5 (in the game after 1… d5) takes the opponent's pawn on d5",
-         "another option is 1. e4 1… c5 2. Nc3 2… e6", "3… cxd4 (in the line after 1… c5)"),
+         "instead of 1… d5, Black could reply 1… c5 2. Nc3 e6", "3… cxd4 (in the line after 1… c5)"),
     ):
         claims = {plain(getattr(c, lang)): c.id for c in facts.claims.values()}
         assert any(s.startswith(hypothetical) for s in claims)
@@ -847,7 +849,90 @@ def test_explanation_distinguishes_actual_game_from_a_line_sharing_the_same_firs
         result = asyncio.run(coach.explain("user-1", game, analysis, 0, True, lang))
         assert plain(result["text"]) == f"{actual}. {option[0].upper()}{option[1:]}."
         assert len(model.prompts) == 1
+        # The branch the sentence names has its own Show button, from the position where it leaves the game.
+        branch = next(v for v in result["variants"] if v["id"] == "0-alternative")
+        assert branch["fen"] == board_after(["e4"]).fen() and branch["moves"][:3] == ["c7c5", "b1c3", "e7e6"]
 
+
+def test_lines_in_text_number_only_white_moves_and_a_black_first_move():
+    from tomchess.coach.service import _numbered, _numbered_en
+    start, black = chess.Board(), board_after(["e4"])
+    assert _numbered(start, cz(start, ["e4", "c5", "Nc3", "e6"])) == "1. e4 c5 2. Jc3 e6"
+    assert _numbered(black, cz(black, ["c5", "Nc3", "e6"])) == "1… c5 2. Jc3 e6"
+    assert _numbered_en(black, [black.parse_san("c5"), chess.Move.from_uci("b1c3")]) == "1… c5 2. Nc3"
+
+
+def test_practically_equal_moves_get_one_recommendation_in_explanation_and_answer():
+    # Z1: after 1. d4 the review grades 1… Nf6 as best; 1… d5 is the engine's first line by a hair.
+    board, positions = chess.Board(), []
+    wdl = [0, 1000, 0]
+    for uci, lines, by in (("d2d4", [], "bot"),
+                           ("g8f6", [(["d7d5", "c2c4"], wdl), (["g8f6", "c2c4"], wdl)], "human")):
+        positions.append(pos(board.fen(), wdl, lines, played=uci, by=by))
+        board.push_uci(uci)
+    positions.append(pos(board.fen(), wdl))
+    analysis = {"positions": positions, **summarise(positions, "black")}
+    game = {"gameId": "game-z", "revision": 1, "humanColor": "black"}
+    _, facts, _ = move_facts(analysis, game, 1)
+    texts = {plain(c.cs) for c in facts.claims.values()} | {plain(c.en) for c in facts.claims.values()}
+    assert {"engine doporučuje 1… Jf6", "1… Jf6 a 1… d5 jsou zhruba stejně dobré",
+            "the engine recommends 1… Nf6", "1… Nf6 and 1… d5 are about equally good"} <= texts
+    assert not any(t.endswith(("doporučuje 1… d5", "recommends 1… d5")) for t in texts)
+    root = board_after(["d4"])
+    lines = {(root.fen(), None): [(["d7d5", "c2c4"], 22), (["g8f6", "c2c4"], 21)]}
+    for lang, question, expected in (("cs", "Jaký je tu nejlepší tah?", "Engine doporučuje 1… Jf6"),
+                                     ("en", "What is the best move here?", "The engine recommends 1… Nf6")):
+        model = Model(required_citations)
+        coach = Coach(MemoryRepository(), model, DeepEngines(lines), make_settings())
+        result = asyncio.run(coach.ask("user-1", game, analysis, 1, [], question, lang))
+        text = plain(result["answer"]["text"])
+        assert text.startswith(expected) and "1… d5" not in text.split(".")[0], text
+        prompt = model.prompts[0]
+        assert ("1… Jf6 a 1… d5 jsou zhruba stejně dobré" if lang == "cs" else
+                "1… Nf6 and 1… d5 are about equally good") in plain(prompt)
+
+
+def test_prevent_and_allow_questions_start_with_yes_or_no_from_the_legality_of_the_later_move():
+    # C20-02: 2… Nc6 does not stop 3. d5, which then attacks the knight; only 2… cxd4 removes the pawn.
+    b = chess.Board("rnbqkbnr/pp1ppppp/8/2p5/3PP3/8/PPP2PPP/RNBQKBNR b KQkq - 0 2")
+    nc6 = b.copy()
+    nc6.push_san("Nc6")
+    cxd4 = b.copy()
+    cxd4.push_san("cxd4")
+    lines = {(b.fen(), None): [(["c5d4"], 30), (["b8c6"], -40)], (nc6.fen(), None): [(["d4d5"], 60)],
+             (cxd4.fen(), None): [(["g1f3"], 0)]}
+    no_cs = "Ne, po 2… Jc6 může bílý pořád hrát 3. d5. Po 3. d5 napadá soupeřův pěšec na d5 tvého jezdce na c6"
+    no_en = "No, after 2… Nc6, White can still play 3. d5. After 3. d5 the opponent's pawn on d5 attacks your knight on c6"
+    for lang, question, expected in (
+        ("cs", "Zabrání 2...Jc6 tahu 3.d5?", no_cs),
+        ("en", "Does 2...Nc6 prevent 3.d5?", no_en),
+        ("cs", "Zabrání 2...Jc6 tahu 3.d5? Co bere 2...cxd4?", no_cs),
+        ("en", "Does 2...Nc6 prevent 3.d5? What does 2...cxd4 capture?", no_en),
+        ("en", "After 2...Nc6, is 3.d5 prevented?", "No, after 2… Nc6, White can still play 3. d5."),
+        ("cs", "Zastaví 2...cxd4 postup 3.d5?", "Ano, po 2… cxd4 bílý nemůže hrát 3. d5."),
+        ("en", "Does 2...cxd4 stop 3.d5?", "Yes, after 2… cxd4, White cannot play 3. d5."),
+        ("cs", "Dovolí 2...Jc6 tah 3.d5?", "Ano, po 2… Jc6 může bílý hrát 3. d5."),
+        ("en", "Does 2...Nc6 allow 3.d5?", "Yes, after 2… Nc6, White can play 3. d5."),
+    ):
+        # A grade first (QA: "2… Nc6: mistake. …") is rejected; the fallback still leads with the answer.
+        for answers, attempts in (([required_citations], 1), ([lambda p: "2… Jc6: chyba. " + required_citations(p)], 3)):
+            result, prompts = ask(question, b.fen(), "black", lines, answers, lang)
+            text = plain(result["answer"]["text"])
+            assert text.startswith(expected), (question, text)
+            assert len(prompts) == attempts, (question, len(prompts))
+        if "cxd4 capture" in question or "bere 2...cxd4" in question:
+            assert ("Tahem 2… cxd4 bere černý pěšec z c5 bílého pěšce na d4" if lang == "cs" else
+                    "With 2… cxd4, Black's pawn from c5 takes White's pawn on d4") in text, text
+
+
+def test_material_in_points_is_explained_once_per_text():
+    facts = Facts(you=chess.WHITE)
+    up = C.material(chess.Board("4k3/pp6/8/8/8/8/8/RN2K1b1 w - - 0 1"), True, C.ROOT)
+    even = C.material(chess.Board("4k3/8/8/8/8/8/8/1N2K1b1 w - - 0 1"), True, ("na konci", "at the end"))
+    ids = [facts.add_claim(*up), facts.add_claim(*even)]
+    for lang, gloss in (("cs", "(1 bod ≈ 1 pěšec)"), ("en", "(1 point ≈ 1 pawn)")):
+        text = check(" ".join(f"[{cid}]." for cid in ids), facts, lang).text
+        assert text.count(gloss) == 1 and text.index(gloss) < text.index(".")
 
 def test_only_move_and_king_capture_questions_get_a_verified_lead_in_both_languages():
     before = chess.Board("r1bqk2r/1p1p1pp1/p1n1pn1p/2b5/2B1PB2/2N4N/PPP2PPP/R2QK2R b KQkq - 1 8")

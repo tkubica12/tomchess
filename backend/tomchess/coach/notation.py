@@ -104,6 +104,24 @@ def parse_token(board: chess.Board, token: str) -> chess.Move | None:
     return None
 
 
+def playable(board: chess.Board, token: str) -> bool | None:
+    """Whether a typed move can be played here; None when the token does not read as a move at all."""
+    result = None
+    for candidate in dict.fromkeys([to_english(token, True), to_english(token, False)]):
+        try:
+            board.parse_san(candidate)
+            return True
+        except chess.AmbiguousMoveError:
+            return True
+        except chess.IllegalMoveError:
+            result = False
+        except ValueError:
+            continue
+    if UCI_TOKEN.fullmatch(token):
+        return chess.Move.from_uci(token) in board.legal_moves
+    return result
+
+
 def located_tokens(text: str) -> list[tuple[int, str]]:
     """Move-like tokens with their offsets, in order of appearance (SAN, figurine SAN, castling or UCI)."""
     found: list[tuple[int, str]] = [(m.start(), m.group(0)) for m in SAN_TOKEN.finditer(text)]
@@ -161,6 +179,10 @@ TOPICS = {
     "why": r"why|proč|důvod\w*|reason|what does that achieve",
     "best": r"best move|nejlepší tah|what (?:should|would|can) (?:I|you) play|co (?:mám |měl bych |můžu )?(?:hrát|zahrát)",
     "defence": r"(?:un)?defend\w*|protect\w*|(?:ne)?kryt\w*|kryj\w*",
+    # "Does 2...Nc6 prevent 3.d5?" / "Zabrání 2...Jc6 tahu 3.d5?": whether the second move is still legal.
+    "prevent": (r"prevent\w*|stop\w*|avoid\w*|zabrán\w*|zabránit|zastav\w*|nepust\w*|zamez\w*|"
+                r"předejd\w*|předejít"),
+    "allow": r"allow\w*|permit\w*|dovol\w*|umožn\w*|pust[íi]\w*|stihn\w*",
 }
 TOPIC_PATTERNS = {kind: re.compile(rf"\b(?:{words})\b", re.IGNORECASE) for kind, words in TOPICS.items()}
 MY_MOVE = re.compile(r"\b(?:my (?:last )?move|did I|do I|svým tahem|můj (?:poslední )?tah|mým tahem|"
@@ -196,6 +218,10 @@ class Subject:
     capturer: chess.PieceType | None
     capture_side: chess.Color | None
     victim: chess.PieceType | None
+    # The second move of the part ("3.d5" in "Does 2...Nc6 prevent 3.d5?"), with its side and number hints.
+    follow: str | None = None
+    follow_side: chess.Color | None = None
+    follow_number: int | None = None
 
 
 def _subject(text: str) -> Subject:
@@ -232,10 +258,12 @@ def _subject(text: str) -> Subject:
     elif re.search(r"\b(?:or|nebo)\b", text, re.I):
         polar = False
     side, number = _hints(text, tokens[0][0])[:2] if tokens else (None, None)
+    follow_side, follow_number = _hints(text, tokens[1][0])[:2] if len(tokens) > 1 else (None, None)
     attacker = bool(re.search(r"\b(?:what does|what (?:is|can) my|which squares|co (?:můj|moje|napadá)|"
                               r"která pole|jaká pole)\b", text, re.I))
     return Subject(frozenset(topics), tuple(squares), pieces, bool(MY_MOVE.search(text)),
-                   tokens[0][1] if tokens else None, side, number, attacker, polar, capturer, capture_side, victim)
+                   tokens[0][1] if tokens else None, side, number, attacker, polar, capturer, capture_side, victim,
+                   tokens[1][1] if len(tokens) > 1 else None, follow_side, follow_number)
 
 
 @dataclass
@@ -308,7 +336,7 @@ def _parse_moves(board: chess.Board, text: str) -> Question:
     anchored = [f for f in found if f[3] and (limit is None or ply(f) is None or ply(f) < limit)]
     anchored.sort(key=lambda f: ply(f) or 0)
     for token, side, number, _after in anchored:
-        problem = _mismatch(b, side, number)
+        problem = mismatch(b, side, number)
         move = parse_token(b, token) if problem is None else None
         if move is None:
             return Question(prefix, None, token, problem or "illegal", side, number)
@@ -318,7 +346,7 @@ def _parse_moves(board: chess.Board, text: str) -> Question:
     for token, side, number, after in found:
         if after:
             continue
-        problem = _mismatch(b, side, number)
+        problem = mismatch(b, side, number)
         move = parse_token(b, token) if problem is None else None
         if move is not None:
             return Question(prefix, move, token, None, side, number)
@@ -326,7 +354,7 @@ def _parse_moves(board: chess.Board, text: str) -> Question:
     return first or Question(prefix)
 
 
-def _mismatch(board: chess.Board, side: chess.Color | None, number: int | None) -> str | None:
+def mismatch(board: chess.Board, side: chess.Color | None, number: int | None) -> str | None:
     if side is not None and side != board.turn:
         return "wrong_side"
     if number is not None and number != board.fullmove_number:
@@ -335,7 +363,7 @@ def _mismatch(board: chess.Board, side: chess.Color | None, number: int | None) 
 
 
 def follow_up(board: chess.Board, part: Subject) -> chess.Move | None:
-    if part.token and _mismatch(board, part.side, part.number) is None:
+    if part.token and mismatch(board, part.side, part.number) is None:
         return parse_token(board, part.token)
     return None
 
