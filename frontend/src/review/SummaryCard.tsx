@@ -128,16 +128,17 @@ function CoachSummary({
   onShowVariant: (variant: Variant) => void;
   activeVariant: string | null;
 }) {
-  if (coach.status === "disabled") return null;
+  if (coach.status === "disabled" && !coach.summary) return null;
   return (
     <div className="rv-coach" aria-live="polite">
       <h3 className="rv-coach__title">{t("review.coach")}</h3>
+      {coach.summary && <CoachProse text={coach.summary} onShow={onShowVariant} activeId={activeVariant} />}
       {coach.status === "missing" ? (
         <p className="rv-coach__wait">
           <Dots />
           {t("review.coachLanguage")}
         </p>
-      ) : coach.status === "pending" || retrying ? (
+      ) : (coach.status === "pending" || retrying) && !coach.summary ? (
         <p className="rv-coach__wait">
           <Dots />
           {t("review.coachPending")}
@@ -150,9 +151,7 @@ function CoachSummary({
             {t("review.coachRetry")}
           </button>
         </div>
-      ) : (
-        <CoachProse text={coach.summary} onShow={onShowVariant} activeId={activeVariant} />
-      )}
+      ) : null}
     </div>
   );
 }

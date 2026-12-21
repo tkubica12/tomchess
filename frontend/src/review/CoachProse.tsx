@@ -64,12 +64,13 @@ function MovesInText({ text }: { text: string }) {
 }
 
 /** Coach prose with moves set as figurine chips and verified lines that step on the board. */
-export function CoachProse({ text, onShow, activeId }: { text: CoachText; onShow?: (variant: Variant) => void; activeId?: string | null }) {
+export function CoachProse({ text, onShow, activeId, lesson }: { text: CoachText; onShow?: (variant: Variant) => void; activeId?: string | null; lesson?: boolean }) {
   const paragraphs = text.text.split(/\n\s*\n/).filter((p) => p.trim());
   return (
     <div className="prose">
       {paragraphs.map((paragraph, i) => (
         <p key={i}>
+          {lesson && i === 1 && <strong>{t("coach.nextTime")} </strong>}
           {parseCoachText(paragraph).map((segment, j, all) => {
             if (segment.kind === "text") return <Fragment key={j}>{segment.text}</Fragment>;
             const next = all[j + 1];
@@ -83,23 +84,31 @@ export function CoachProse({ text, onShow, activeId }: { text: CoachText; onShow
         </p>
       ))}
       {onShow && text.variants.length > 0 && (
-        <ul className="prose__lines" aria-label={t("coach.lines")}>
-          {text.variants.map((variant) => (
-            <li key={variant.id}>
-              <VariantLine variant={variant} />
-              <button
-                type="button"
-                className="btn btn--quiet prose__show"
-                aria-pressed={activeId === variant.id}
-                onClick={() => onShow(variant)}
-              >
-                {t("branch.show")}
-              </button>
-            </li>
-          ))}
-        </ul>
+        <details className="prose__more">
+          <summary>{t("branch.playLines")}</summary>
+          <CoachLines variants={text.variants} onShow={onShow} activeId={activeId} />
+        </details>
       )}
     </div>
+  );
+}
+
+export function CoachLines({ variants, onShow, activeId }: {
+  variants: Variant[];
+  onShow: (variant: Variant) => void;
+  activeId?: string | null;
+}) {
+  return (
+    <ul className="prose__lines" aria-label={t("coach.lines")}>
+      {variants.map((variant) => (
+        <li key={variant.id}>
+          <VariantLine variant={variant} />
+          <button type="button" className="btn btn--quiet prose__show" aria-pressed={activeId === variant.id} onClick={() => onShow(variant)}>
+            {t("branch.show")}
+          </button>
+        </li>
+      ))}
+    </ul>
   );
 }
 

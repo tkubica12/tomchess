@@ -43,12 +43,12 @@ byl chyba, a jeho slabiny se v čase zmenšují.
 - Tréninková partie: krátký vypínatelný živý komentář trenéra po každém tahu.
 - Backend v Azure Container Apps se scale-to-zero: aplikace musí ukázat probouzení
   („probouzím soupeře“) a hodiny nesmí běžet dřív, než je soupeř připravený.
-- Rozbor běží automaticky po každé partii; přehrávání s grafem hodnocení, WDL, klasifikací tahů,
+- Rozbor běží automaticky po každé partii; přehrávání s grafem hodnocení, vyhlídkami, materiálem, klasifikací tahů,
   odbočkami a dotazy na trenéra.
 
 ## Capabilities and Constraints
 
-- Výchozí češtinu lze v Nastavení přepnout na angličtinu (bez dalšího kroku v úvodu). Tykání (anglicky „you“), krátce a konkrétně, tlačítko „Vysvětli víc“.
+- Výchozí češtinu lze v Nastavení přepnout na angličtinu (bez dalšího kroku v úvodu). Tykání (anglicky „you“). Jeden srozumitelný výklad s radou pro příště, delší zápis variant až na vyžádání.
 - Hodnocení tahů česky v plné škále (brilantní, skvělý, nejlepší, výborný, dobrý, teorie,
   nepřesnost, chyba, hrubá chyba, promarněná šance).
 - Bez předčítání hlasem v 1. verzi.

@@ -1,4 +1,4 @@
-import type { CoachText, Variant } from "../api/types";
+import type { Variant } from "../api/types";
 
 /** Where a side line starts in the game: position ``ply`` plus ``prefix`` moves. */
 export interface Anchor {
@@ -25,11 +25,4 @@ export interface ShownVariant {
   anchor: Anchor | null;
   /** Move index whose card opened this line. */
   from: number | null;
-}
-
-export interface CoachEntry {
-  short?: CoachText;
-  more?: CoachText;
-  loading?: "short" | "more";
-  error?: string;
 }

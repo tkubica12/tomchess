@@ -1,8 +1,24 @@
-import type { Eval } from "../api/types";
-
+import type { Color, Eval } from "../api/types";
+import { position } from "../lib/chess";
 import { formatDecimal, formatPercent, t } from "../i18n";
 
 const MINUS = "\u2212";
+
+const VALUES = { pawn: 1, knight: 3, bishop: 3, rook: 5, queen: 9, king: 0 };
+
+/** Count the actual pieces, not captures: custom starts, promotions and variations all work the same way. */
+export function materialBalance(fen: string, player: Color): number {
+  let points = 0;
+  for (const [, piece] of position(fen).board) {
+    points += VALUES[piece.role] * (piece.color === player ? 1 : -1);
+  }
+  return points;
+}
+
+export function outlook(ev: Eval, player: Color): number {
+  const white = expectedPoints(ev);
+  return player === "white" ? white : 1 - white;
+}
 
 /** A fixed number of decimals in the notation of the UI language. */
 export function decimal(value: number, digits = 1): string {
@@ -54,21 +70,6 @@ export function evalWords(ev: Eval): string {
   if (size <= 30) return t("eval.equal");
   const level = size <= 100 ? "slight" : size <= 300 ? "better" : "winning";
   return t(WORDS[level][cp > 0 ? "white" : "black"]);
-}
-
-/** Whole percentages that always add up to 100 (largest remainder). */
-export function wdlPercents(wdl: [number, number, number]): [number, number, number] {
-  const total = wdl[0] + wdl[1] + wdl[2] || 1;
-  const raw = wdl.map((x) => (x * 100) / total);
-  const floors = raw.map(Math.floor);
-  let rest = 100 - floors.reduce((a, b) => a + b, 0);
-  const order = raw.map((x, i) => [x - floors[i], i] as const).sort((a, b) => b[0] - a[0]);
-  for (const [, i] of order) {
-    if (rest <= 0) break;
-    floors[i] += 1;
-    rest -= 1;
-  }
-  return floors as [number, number, number];
 }
 
 /** "62 %" in Czech (non-breaking space before the sign), "62%" in English. */

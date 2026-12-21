@@ -11,22 +11,8 @@ import chess
 
 from ..coach.notation import UCI_TOKEN
 from ..games.service import GameError
-from .classify import BEST_EPS, BLUNDER, EXCELLENT, INACCURACY, MISTAKE, ep, variant
+from .classify import BAD, ep, variant, verdict
 from .evaluate import line_dict
-
-
-def verdict(loss: float, same_as_best: bool) -> str:
-    if same_as_best or loss <= BEST_EPS:
-        return "best"
-    if loss < EXCELLENT:
-        return "excellent"
-    if loss < INACCURACY:
-        return "good"
-    if loss < MISTAKE:
-        return "inaccuracy"
-    if loss < BLUNDER:
-        return "mistake"
-    return "blunder"
 
 
 async def grade_move(engines, fen: str, score: dict, lines: list[dict], uci: str, vid: str) -> dict:
@@ -48,9 +34,10 @@ async def grade_move(engines, fen: str, score: dict, lines: list[dict], uci: str
             raise GameError(503, "engines_not_ready")
         line = line_dict(board, found[0])
     loss = max(0.0, ep(score, mover) - ep(line, mover))
+    cls = verdict(loss, line, best, mover)
     return {
-        "accepted": loss < INACCURACY,
-        "cls": verdict(loss, line["uci"] == best["uci"]),
+        "accepted": cls not in BAD,
+        "cls": cls,
         "loss": round(loss, 4),
         "san": board.san(move),
         "best": {"uci": best["uci"], "san": best["san"]},

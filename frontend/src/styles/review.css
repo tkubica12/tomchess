@@ -147,10 +147,10 @@
   --evalw: 1.75rem;
   --col: 21rem;
   --graph: 5.25rem;
-  --wdl: 1.5rem;
+  --facts: 1.5rem;
   /* The whole stage (bar, board, odds, controls, graph, tools) fits one screen. */
   --board: min(
-    calc(100dvh - var(--bar) - var(--wdl) - 2 * var(--touch) - var(--graph) - 4.5rem),
+    calc(100dvh - var(--bar) - var(--facts) - 2 * var(--touch) - var(--graph) - 4.5rem),
     calc(100vw - 2 * var(--col) - var(--evalw) - 6.5rem),
     46rem
   );
@@ -282,8 +282,30 @@
 }
 
 .review__boardwrap {
-  display: flex;
-  gap: var(--space-3);
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--evalw) minmax(0, 1fr);
+  gap: var(--space-2) var(--space-3);
+  align-items: center;
+}
+
+/* Chessground's brush keys: dashed game history, solid recommendation, dotted reply. */
+.review__board line[marker-end="url(#arrowhead-tp)"] {
+  stroke-dasharray: 0.32 0.15;
+}
+
+[data-theme="dark"] .review__board line[marker-end="url(#arrowhead-tp)"] {
+  stroke: #e1e7ed;
+  opacity: 0.95;
+  filter: drop-shadow(0 0 0.018px #162230);
+}
+
+[data-theme="dark"] .review__board marker[id="arrowhead-tp"] path {
+  fill: #e1e7ed;
+}
+
+.review__board line[marker-end="url(#arrowhead-c5)"] {
+  stroke-dasharray: 0.1 0.13;
 }
 
 .review__board {
@@ -345,6 +367,19 @@
   text-overflow: ellipsis;
 }
 
+.review__return {
+  min-height: var(--touch);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.review__return svg {
+  width: 1.1rem;
+  flex: none;
+}
+
 .review--variant .review__caption-name,
 .review--analysis .review__caption-name {
   color: var(--rv-accent);
@@ -355,7 +390,6 @@
 }
 
 .review__caption-move {
-  font-family: var(--font-ui);
   font-weight: 700;
   font-stretch: 100%;
 }
@@ -425,46 +459,6 @@
   transform-origin: 50% 0;
 }
 
-.evalbar__label {
-  position: absolute;
-  z-index: 1;
-  left: 0;
-  right: 0;
-  text-align: center;
-  font-family: var(--font-display);
-  font-weight: 840;
-  font-stretch: 66%;
-  font-size: 0.8125rem;
-  line-height: 1;
-  letter-spacing: 0;
-  font-variant-numeric: tabular-nums;
-  transition: opacity 160ms var(--ease-out);
-}
-
-.evalbar__label--white {
-  bottom: 6px;
-  color: var(--side-black);
-}
-
-.evalbar__label--black {
-  top: 6px;
-  color: var(--side-white);
-}
-
-.evalbar--black .evalbar__label--white {
-  top: 6px;
-  bottom: auto;
-}
-
-.evalbar--black .evalbar__label--black {
-  top: auto;
-  bottom: 6px;
-}
-
-.evalbar--busy .evalbar__label {
-  opacity: 0.5;
-}
-
 .evalbar--empty {
   background: var(--drawer-2);
 }
@@ -473,47 +467,91 @@
   background: var(--drawer-3);
 }
 
-.wdl {
+.position-facts {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  font-size: var(--step-0);
+  color: var(--ink-2);
+  font-family: "Segoe UI", system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+
+.review summary {
+  cursor: pointer;
+}
+
+.position-facts summary {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
   align-items: center;
-  gap: 0.15rem var(--space-4);
-  min-height: var(--wdl);
-  font-size: var(--step--1);
-  color: var(--ink-2);
-  font-variant-numeric: tabular-nums;
+  gap: 0.15rem var(--space-3);
+  min-height: var(--facts);
+  list-style: none;
 }
 
-.wdl__item {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
+.position-facts summary span {
   white-space: nowrap;
 }
 
-.wdl__key {
-  width: 0.65rem;
-  height: 0.65rem;
-  border-radius: 2px;
+.position-facts strong,
+.position-facts summary:hover {
+  color: var(--ink);
 }
 
-.wdl__key--white {
-  background: var(--side-white);
-  box-shadow: 0 0 0 1px var(--ink-3);
+.position-facts__help {
+  width: 1.2rem;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  text-align: center;
+  font-weight: 750;
+  line-height: 1.1rem;
 }
 
-.wdl__key--draw {
-  background: #7e93ab;
+.position-facts__body {
+  position: absolute;
+  z-index: 20;
+  inset-inline: 0;
+  bottom: calc(var(--facts) + var(--space-2));
+  display: grid;
+  gap: var(--space-2);
+  margin: auto;
+  max-width: 48ch;
+  padding: var(--space-4);
+  color: var(--card-ink);
+  background: var(--card-raised);
+  border: 1px solid var(--card-rule);
+  border-radius: 6px;
+  box-shadow: 0 6px 20px rgb(0 0 0 / 25%);
+  font: var(--step-0)/1.4 var(--font-ui);
 }
 
-.wdl__key--black {
-  background: var(--side-black);
-  box-shadow: 0 0 0 1px var(--ink-3);
+.position-facts__body strong {
+  color: inherit;
 }
 
-.wdl--empty {
-  color: var(--ink-3);
+.position-facts__key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  font-weight: 680;
+}
+
+.position-facts__key span::before {
+  display: inline-block;
+  content: "";
+  width: 1.25rem;
+  margin-right: var(--space-1);
+  border-top: 3px dashed var(--line-mine);
+  vertical-align: middle;
+}
+
+.position-facts__key span:nth-child(2)::before {
+  border-top: 3px solid var(--line-better);
+}
+
+.position-facts__key span:last-child::before {
+  border-top: 3px dotted var(--line-refutation);
 }
 
 /* ------------------------------------------------------------------ graph */
@@ -582,6 +620,12 @@
   stroke-dasharray: 4 3;
 }
 
+.graph__branch {
+  fill: #0e7d93;
+  stroke: #fff;
+  stroke-width: 2;
+}
+
 .graph__mark {
   fill: var(--cls);
   stroke: var(--card);
@@ -600,7 +644,11 @@
   --tab-color-ink: var(--tab-games-ink);
 }
 
+.review__meta,
+.review__caption-move,
+.rv-move__number,
 .rv-tab {
+  font-family: "Segoe UI", system-ui, sans-serif;
   font-variant-numeric: tabular-nums;
 }
 
@@ -685,6 +733,12 @@ button.san--best:hover {
 
 .prose p + p {
   text-indent: 1.25em;
+}
+
+.rv-coach .prose p + p,
+.rv-move__coach .prose p + p {
+  text-indent: 0;
+  margin-top: var(--space-2);
 }
 
 .prose__lines {
@@ -823,9 +877,7 @@ button.san--best:hover {
 .rv-opening__name {
   min-width: 0;
   font-weight: 700;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 }
 
 .rv-acc__caption,
@@ -1100,6 +1152,10 @@ button.san--best:hover {
   padding-right: var(--space-3);
 }
 
+.rv-move__number {
+  display: none;
+}
+
 .rv-move__title {
   display: flex;
   align-items: baseline;
@@ -1118,11 +1174,6 @@ button.san--best:hover {
 .rv-stamp {
   --stamp: var(--cls);
   flex: none;
-}
-
-.rv-move__facts {
-  padding: 0 var(--space-4);
-  line-height: 1.75rem;
 }
 
 .rv-chips {
@@ -1150,20 +1201,6 @@ button.san--best:hover {
   color: var(--cls-blunder);
 }
 
-.rv-move__chance-label {
-  color: var(--card-ink-2);
-}
-
-.rv-move__chance-values {
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.rv-move__chance-values .is-down {
-  color: var(--cls-mistake);
-}
-
 .rv-move__human {
   color: var(--card-ink-2);
 }
@@ -1187,10 +1224,24 @@ button.san--best:hover {
 
 /* Four ways to look at the decision; each key matches its arrow colour on the board. */
 .rv-branches {
-  padding: var(--space-3) var(--space-4) 0;
+  margin: var(--space-2) var(--space-4);
+  line-height: 1.6;
+}
+
+.rv-branches summary,
+.prose__more summary,
+.rv-engine__line summary {
+  color: var(--card-ink);
+  line-height: var(--touch);
+  font-weight: 740;
+}
+
+.rv-branches[open] {
+  padding-bottom: var(--space-2);
 }
 
 .rv-branches__tabs {
+  margin-top: var(--space-2);
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
@@ -1215,7 +1266,7 @@ button.san--best:hover {
   line-height: 1.15;
   text-align: left;
   white-space: nowrap;
-  transition: transform 140ms var(--ease-out), background-color 140ms var(--ease-out), border-color 140ms var(--ease-out);
+  transition: transform 140ms var(--ease-out), border-color 140ms var(--ease-out);
 }
 
 .rv-branch:hover {
@@ -1284,15 +1335,11 @@ button.san--best:hover {
   padding: var(--space-4) var(--space-4) 0;
 }
 
-.rv-move__coach .rv-coach__title {
-  margin-bottom: calc(-1 * var(--space-3));
-}
-
 .rv-move__actions {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
-  padding: var(--space-4);
+  padding: var(--space-4) var(--space-4) 0;
 }
 
 .rv-move__actions .btn {
@@ -1796,19 +1843,27 @@ a.result__analysis--link:hover .result__analysis-label {
     row-gap: var(--space-2);
   }
 
-  .review__bar {
-    padding-inline: var(--space-1);
-  }
-
   /* One column in reading order: the board and the move it shows (they change together with every
      step of the pinned controls), then the coach's summary of the game before any tool or question. */
   .review {
+    --bar: 2.75rem;
     grid-template-areas: none;
-    row-gap: var(--space-3);
+    row-gap: var(--space-2);
   }
 
   .review__bar {
     grid-area: auto;
+    gap: var(--space-1);
+    padding-inline: 0;
+  }
+
+  .review__title {
+    gap: var(--space-2);
+  }
+
+  .review__pill {
+    padding-inline: var(--space-2);
+    font-size: var(--step-0);
   }
 
   .review__stage,
@@ -1832,10 +1887,59 @@ a.result__analysis--link:hover .result__analysis-label {
 
   .review__side .rv-move {
     order: 2;
+    margin-top: 0;
   }
 
-  .review__stage > .wdl {
-    order: 3;
+  .rv-move > .rv-tab {
+    display: none;
+  }
+
+  .rv-move__number {
+    display: inline;
+  }
+
+  .rv-move__head {
+    min-height: var(--touch);
+    padding-inline: var(--space-3);
+    gap: var(--space-1);
+  }
+
+  .rv-move__title {
+    font-size: var(--step-0);
+  }
+
+  .rv-move__coach {
+    padding: var(--space-2) var(--space-3) 0;
+  }
+
+  .rv-move__coach .prose p {
+    line-height: 1.32;
+  }
+
+  .rv-move__coach .prose p + p {
+    margin-top: var(--space-1);
+  }
+
+  .rv-move__actions {
+    float: right;
+    padding: 0 var(--space-2) 0 var(--space-1);
+  }
+
+  .rv-move__actions .btn {
+    padding-inline: var(--space-2);
+    font-size: var(--step--1);
+  }
+
+  .rv-branches {
+    margin: var(--space-1) var(--space-3);
+  }
+
+  .rv-branches summary {
+    font-size: 0.9375rem;
+  }
+
+  .rv-branches[open] > :nth-child(2) {
+    clear: both;
   }
 
   .review__side .rv-summary {
@@ -1863,11 +1967,35 @@ a.result__analysis--link:hover .result__analysis-label {
   }
 
   .review__boardwrap {
-    flex-direction: column;
-    gap: var(--space-3);
+    grid-template-columns: minmax(3rem, 1fr) auto;
+    gap: 0 var(--space-3);
+    margin-top: calc(-1 * var(--space-2));
+  }
+
+  .position-facts {
+    grid-area: 1 / 2;
+  }
+
+  .position-facts summary {
+    gap: var(--space-2);
+    min-height: var(--touch);
+    font-size: var(--step--1);
+  }
+
+  .review__meta {
+    font-size: var(--step--1);
+    line-height: 1.3;
+  }
+
+  .position-facts__body {
+    top: var(--touch);
+    bottom: auto;
+    padding: var(--space-3);
+    font-size: 0.9375rem;
   }
 
   .review__board {
+    grid-column: 1 / -1;
     width: 100%;
     height: auto;
     aspect-ratio: 1;
@@ -1876,6 +2004,10 @@ a.result__analysis--link:hover .result__analysis-label {
   .evalbar {
     width: 100%;
     height: 1.25rem;
+  }
+
+  [data-theme="dark"] .evalbar {
+    box-shadow: 0 0 0 2px var(--sq-dark);
   }
 
   .evalbar::after {
@@ -1894,28 +2026,6 @@ a.result__analysis--link:hover .result__analysis-label {
 
   .evalbar--black .evalbar__white {
     transform-origin: 100% 50%;
-  }
-
-  .evalbar__label,
-  .evalbar--black .evalbar__label--white,
-  .evalbar--black .evalbar__label--black {
-    top: 50%;
-    bottom: auto;
-    left: auto;
-    right: auto;
-    padding: 0 var(--space-2);
-    transform: translateY(-50%);
-    font-size: 0.8125rem;
-  }
-
-  .evalbar--white .evalbar__label--white,
-  .evalbar--black .evalbar__label--black {
-    left: 0;
-  }
-
-  .evalbar--white .evalbar__label--black,
-  .evalbar--black .evalbar__label--white {
-    right: 0;
   }
 
   .review__nav {
@@ -1984,5 +2094,28 @@ a.result__analysis--link:hover .result__analysis-label {
 @media (max-width: 380px) {
   .rv-acc__side dd {
     font-size: var(--step-3);
+  }
+}
+
+@media (max-width: 350px) {
+  .review__pill {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+
+  .review__title {
+    justify-content: center;
+  }
+
+  .review {
+    row-gap: var(--space-1);
+  }
+
+  .review__boardwrap {
+    margin-top: calc(-1 * var(--space-1));
+  }
+
+  .rv-move__coach {
+    padding: var(--space-1) var(--space-2) 0;
   }
 }

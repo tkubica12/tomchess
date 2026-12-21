@@ -25,7 +25,7 @@ TomChess je osobní šachová aplikace pro hru a výuku na webu a na Androidu. I
 
 1. **První partie na telefonu.** Hráč otevře `sachy.tomasonline.net` v Chromu na Androidu, přihlásí se přes Google a přidá si aplikaci na plochu. Zvolí *Hrát 10+5* proti nejslabšímu soupeři a dohraje partii prsty.
 2. **Návrat po uspání telefonu.** Uprostřed partie zamkne telefon. Po návratu aplikace načte ze serveru pozici a čas; hodiny mezitím běžely. Pokud čas mezitím vypršel, uvidí výsledek.
-3. **Rozbor po partii.** Hned po konci vidí zápis a přehrávač. Rozbor se spustí automaticky i bez otevření přehrávače. Po návratu vidí hodnocení všech tahů a nejvýše tři klíčové momenty s krátkým českým výkladem. U chyby si sám zkusí lepší tah, zvolí *Vysvětli víc* nebo se zeptá na vlastní nápad.
+3. **Rozbor po partii.** Hned po konci vidí zápis a přehrávač. Rozbor se spustí automaticky i bez otevření přehrávače. Hodnocení a varianty nečekají na trenéra. Ten připraví shrnutí a výklad významných tahů obou stran, nezávisle na nejvýše třech klíčových momentech k procvičení. Výklad s radou se zobrazí rovnou i u běžného tahu. Hráč může zkusit lepší tah nebo se zeptat na vlastní nápad.
 4. **Denní trénink.** Na deset minut zopakuje pozici ze své dřívější chyby a vyřeší dvě úlohy na motiv, který mu nejde. Body získá za samostatné řešení.
 5. **Import historie.** Zadá své uživatelské jméno na chess.com nebo Lichess. Aplikace stáhne veřejné partie, rozebere je a ukáže první souhrn slabin s vyznačenou nejistotou.
 6. **Hra s přítelem (F5).** Vyzve pozvaného hráče k partii 10+5. Po výpadku spojení oba vidí stejnou pozici a čas.
@@ -86,12 +86,12 @@ TomChess je osobní šachová aplikace pro hru a výuku na webu a na Androidu. I
 | ID | Požadavek | Priorita |
 |---|---|---|
 | ROZ-1 | Po každé dokončené partii se automaticky zadá rozbor. Doběhne i po zavření aplikace. Ihned je dostupný zápis a přehrávač (vpřed, vzad, skok na tah), během zpracování je vidět průběh. | MVP |
-| ROZ-2 | Ukazatel hodnocení a graf průběhu: hodnocení Stockfishe a pravděpodobnosti výhry, remízy a prohry (WDL), vždy z pohledu bílého. Mat se zobrazuje jako mat, ne jako velké číslo. | MVP |
+| ROZ-2 | Po výběru tahu ukazuje deska pozici po něm. Vyhlídky vyjadřují stejné hodnocení Stockfishe jako pruh a bod grafu, z pohledu hráče (mat 100 nebo 0 %). Zvlášť se ukazuje rozdíl materiálu. Obě hodnoty sledují i odbočky, otočení desky je nemění. V odbočce křivka zachová průběh partie, samostatný bod u kurzoru a popisek pro čtečku sledují právě zobrazenou pozici. Detail přes *?* vysvětlí výpočet i šipky. | MVP |
 | ROZ-3 | Hodnocení každého tahu obou stran, nejen vybraných momentů: **brilantní, skvělý, nejlepší, výborný, dobrý, teorie, nepřesnost, chyba, hrubá chyba, promarněná šance**. Zobrazit důvod, přesnost jednotlivých tahů i partie a zvlášť označit vynucený tah či přehlédnutý mat. Viz [výpočty](#5-pojmy-a-výpočty). | MVP |
 | ROZ-4 | Nejvýše tři klíčové momenty pro první průchod: povedené rozhodnutí, promarněná příležitost a situace k procvičení, pokud v partii skutečně nastaly. Ostatní tahy zůstanou dostupné. | MVP |
 | ROZ-5 | V klíčovém momentu deska stojí **před** rozhodnutím. Hráč může řešení skrýt a zkusit vlastní tah (*Zkusit znovu*). Uznává se i jiný dostatečně dobrý tah. | MVP |
 | ROZ-6 | Přepínač větví ze stejné pozice: **Moje hra / Lepší pokračování / Tah člověka mé úrovně**. Poslední je předpověď Maie pro zvolenou úroveň, ne hlasování skutečných hráčů. Shodné tahy se nezdvojují. Každou větev lze krokovat i animovat 3–5 tahů dopředu a jedním klepnutím se vrátit do partie. | MVP, F2: přizpůsobení podle ratingu |
-| ROZ-7 | Praktická šance: odhad výsledku lidské partie z modelu Maia-3 vedle objektivního hodnocení, zřetelně odlišený. Zobrazí se až po ověření na samostatném vzorku partií. | F2 |
+| ROZ-7 | Praktickou šanci z Maia-3 bez spolehlivé kalibrace pro začátečníky nezobrazujeme. Maia předpovídá tahy, nikoli výsledek hráče. | Odloženo |
 | ROZ-8 | Stejný rozbor i pro importované partie. | F2 |
 | ROZ-9 | **Analytická odbočka:** ze zvolené pozice hráč táhne za obě barvy. Po každém tahu se aktualizuje hodnocení a nejlepší pokračování. Lze se vracet a zkoušet alternativy bez přepsání původního zápisu. | MVP |
 | ROZ-10 | **Dohrát odsud:** ze zvolené pozice včetně odbočky vznikne samostatná tréninková partie proti botovi. Výsledek, čas, zápis a rozbor originálu se nezmění. Trénink neovlivní rating. | MVP |
@@ -100,10 +100,10 @@ TomChess je osobní šachová aplikace pro hru a výuku na webu a na Androidu. I
 
 | ID | Požadavek | Priorita |
 |---|---|---|
-| LLM-1 | GPT-6.2 Sol z Azure AI Foundry píše krátce a konkrétně, ve výchozím nastavení česky. Hráči tyká. Vysvětlí hrozbu, důsledek tahu a jednoduché pravidlo pro příště. Ocení i dobrá rozhodnutí. **Vysvětli víc** po načtení nahradí krátký výklad podrobným a odliší tahy v partii od jiných ověřených pokračování; u jiné možnosti řekne, kdo by táhl jinak, a nabídne ji k přehrání. Varianty píše kompaktně („1. e4 c5 2. Jc3 e6“). Prakticky rovnocenné tahy označí jednou a pak drží stejné doporučení. Píše v jazyce zvoleném v profilu (UI-10). | MVP |
+| LLM-1 | Jeden výklad na tah: co se povedlo nebo pokazilo, důsledek a přenositelná rada k danému motivu. Ve výchozí češtině tyká (UI-10). U teorie vysvětlí přínos i riziko v dané pozici. Odliší partii od hypotetické odpovědi, delší zápis se otevře až přes *Přehrát varianty*. Souhrn popíše začátek, silné i slabé stránky obou hráčů, doložený zlom, skutečný konec a plán pro příště. | MVP |
 | LLM-2 | **Jazykový model šachy nepočítá.** Dostává jen strukturovaná fakta z enginů: hodnocení, WDL, nejlepší varianty, klasifikace tahů, taktické motivy a pravděpodobnosti tahů z Maie. Odkazuje na ně identifikátory. Tahy, výsledky ani čísla nesmí pocházet z volného textu modelu. | MVP |
 | LLM-3 | Šachová fakta spočítá kód a model je jen vysvětluje. Materiál, struktura pěšců, napadené, kryté a vázané figury, pohyb, braní, šach, mat a vynucený tah vycházejí z desky v příslušném půltahu. Návrat a první vývin vyžadují historii figury. Model vybírá celé ověřené věty. Mimo citace projde jen omezený slovník a ověřené vzory. Procenta, skóre a počty jsou přípustné pouze citací pro příslušný tah nebo partii. Kód ověří varianty, hodnocení a tvrzení, že tah jinému zabrání (ten je pak nelegální nebo podle enginu jasně horší). Nelegální varianta se nikdy nezobrazí. Zamítnutou odpověď model přepíše podle důvodů zamítnutí, pak dostane hráč raději krátký výklad z ověřených tvrzení než ořezané torzo nebo syrový odkaz. | MVP |
-| LLM-4 | Pokud model nefunguje, zůstane přehrávač, graf a ověřené varianty. Výklad bude označený jako nedostupný s možností zkusit to znovu. | MVP |
+| LLM-4 | Při výpadku modelu zůstane přehrávač, graf a ověřené varianty. Rozpracovaný výklad doplní kód z ověřených vět. Přerušenou přípravu lze obnovit bez přepočítání hotových tahů. | MVP |
 | LLM-5 | V rozboru lze položit volnou otázku ke konkrétní pozici z partie nebo odbočky, například „Proč ne Jf3?“. Server rozliší tah a stranu (3.d5, 2…e6, 2...e6, „po e6“), ověří legalitu a propočítá tah enginem. Kromě správnosti ověří, že odpověď pokrývá jednotlivé části otázky o daném tahu, poli či figuře. Otázka ano/ne začíná přímou odpovědí, i u „zabrání / dovolí“ (rozhoduje legalita pozdějšího tahu) a u dvojité otázky. Také záložní odpověď vychází z dotazu, včetně pozice před tahem a po něm. Co trenér nedokáže ověřit, přizná. Odpověď se váže k původnímu dotazu i po přechodu na jinou pozici. | MVP |
 | LLM-6 | Do modelu nejdou jména, e-maily ani účty hráčů, jen pozice, fakta z enginů a anonymní souhrn dovedností. | MVP |
 | LLM-7 | Limit volání na hráče a den, mezipaměť výkladů podle verze rozboru a zadání a nižší priorita pro hromadný import. | MVP |
@@ -193,9 +193,9 @@ TomChess je osobní šachová aplikace pro hru a výuku na webu a na Androidu. I
 
 **Jak číst známky:** samotná ztráta bodu nerozliší všech deset kategorií. Nejlepší tah určí výpočet, výborný a dobrý se liší odchylkou od něj. Pro známky *skvělý* a *brilantní* musí být doložený zvláštní důvod, například jediná záchrana nebo korektní oběť. *Teorie* vyžaduje shodu se známou variantou zahájení a *promarněná šance* doloženou nevyužitou příležitost. Přesná pravidla a přednost překrývajících se kategorií ověříme na vzorových pozicích. Známky nepřiděluje jazykový model.
 
-**Příklad výpočtu:** hráč má před rozhodnutím po nejlepším tahu vyhlídku 60 % výhra, 30 % remíza a 10 % prohra, tedy 0,75 bodu. Po zahraném tahu má 30 %, 40 % a 30 %, tedy 0,50 bodu. Ztráta je **0,25 bodu**, tedy hrubá chyba. Nejde o pokles šance na výhru o 25 procentních bodů. Při nestabilním hodnocení se výpočet prohloubí, nebo se kategorický soud vynechá.
+**Příklad čtení pozice:** hraješ černými, materiál je vyrovnaný a Stockfish hodnotí pozici na −33 centipěšců z pohledu bílého. Vidíš materiál **0** a **Vyhlídky 53 %**. Stojíš o něco lépe. Neznamená to, že ve 53 partiích ze sta vyhraješ.
 
-**Příklad výkladu (ilustrační, ne partie hráče):** po `1. e4 e5 2. Bc4 Nc6 3. Qh5` je na tahu černý. Trenér se zeptá: „Co ti hrozí na f7, když napadneš dámu?“ Po pokusu o řešení nabídne **Vysvětli víc**:
+**Příklad výkladu (ilustrační, ne partie hráče):** po `1. e4 e5 2. Bc4 Nc6 3. Qh5` je na tahu černý. Trenér se zeptá: „Co ti hrozí na f7, když napadneš dámu?“ Přes *Přehrát varianty* může hráč porovnat:
 
 - `3...Nf6? 4. Qxf7#`: jezdec sice napadne dámu, ale ta dá mat. Střelec z c4 kryje f7, takže král dámu nemůže vzít.
 - `3...g6 4. Qf3 Nf6`: černý nejdřív přeruší útok dámy na f7. Po nové hrozbě z f3 jezdec na f6 zastoupí dámě cestu.

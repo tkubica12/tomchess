@@ -1,4 +1,5 @@
 import asyncio
+import json
 import math
 import re
 import time
@@ -13,7 +14,7 @@ from tomchess.engines.core import EvalLine
 from tomchess.storage import MemoryRepository
 from tomchess.analysis.recovery import QUEUED_STALE_MS
 from tomchess.coach.validate import MOVE_NUMBER_TIGHT, Facts, check
-from tomchess.review import COACH_PENDING_STALE_MS
+from tomchess.coach.study import LEASE_MS
 from tomchess.training.progress import XP
 
 from .conftest import FRONTEND, Harness, make_settings
@@ -316,10 +317,8 @@ class FakeLLM:
         self.calls.append({"tier": tier, "prompt": prompt})
         if self.down:
             raise RuntimeError("model down")
-        if prompt.startswith("Napiš krátké shrnutí"):
-            return '```json\n{"summary": "[T1].", "moments": {}}\n```'
-        if prompt.startswith("Write a short summary"):
-            return '{"summary": "[T1].", "moments": {}}'
+        if prompt.startswith("{"):
+            return json.dumps({key: next(iter(options)) for key, options in json.loads(prompt).items()})
         reply = self.replies.pop(0) if self.replies else "Dobrý tah."
         return reply(prompt) if callable(reply) else reply
 
@@ -346,7 +345,7 @@ def finished_game(h):
     deadline = time.time() + 10
     while time.time() < deadline:
         body = h.client.get(f"/api/games/{game['id']}/analysis").json()
-        if body["analysis"] and body["analysis"]["coach"]["status"] != "pending":
+        if body["analysis"] and body["analysis"]["coach"]["status"] not in ("pending", "missing"):
             return body
         time.sleep(0.05)
     raise AssertionError("analysis did not finish")
@@ -361,28 +360,23 @@ def test_finished_game_gets_full_review_automatically(coached):
     assert analysis["moves"][0]["mine"]["moves"][:2] == [body["game"]["moves"][0]["uci"], body["game"]["moves"][1]["uci"]]
     assert "human" in analysis["positions"][0] and "human" not in analysis["positions"][1]
     assert analysis["accuracy"]["white"] is not None
-    assert analysis["coach"] == {"status": "done", "summary": {"text": "Partie skončila tvou prohrou. Tvoje přesnost byla 100 %, soupeřova 100 %.",
-                                                                "variants": []}, "moments": {}, "at": analysis["coach"]["at"],
-                                 "lang": "cs"}
+    review = analysis["coach"]
+    assert review["lang"] == "cs" and review["status"] == "done"
+    assert "Partii jsi vzdal." in review["summary"]["text"] and "Pro příště" in review["summary"]["text"]
+    assert "0" in review["moments"] and "střed" in review["moments"]["0"]["text"]
     assert "userId" not in analysis
     heartbeat = coached.post("/api/heartbeat", {"kind": "analysis", "id": body["game"]["id"]}).json()
     assert heartbeat["continue"] is True
 
 
-def test_explanations_are_validated_cached_and_use_the_deep_model_for_more(coached):
-    gid = finished_game(coached)["game"]["id"]
-    coached.llm.replies = ["Tah e4 obsazuje střed. Lepší bylo Dh5.", "Tah e4 obsazuje střed.",
-                           "Podrobněji: e4 uvolní střelce i dámu."]
-    first = coached.post(f"/api/games/{gid}/coach/explain", {"ply": 0, "more": False})
-    assert first.status_code == 200
-    assert first.json()["text"] == "Tah e4 obsazuje střed."
-    assert "ověřenáTvrzení" in coached.llm.calls[-2]["prompt"] and "Dh5" in coached.llm.calls[-1]["prompt"]
+def test_prepared_explanations_are_one_level_and_cache_hits_even_for_old_clients(coached):
+    body = finished_game(coached)
+    gid = body["game"]["id"]
+    prepared = body["analysis"]["coach"]["moments"]["0"]
     calls = len(coached.llm.calls)
-    again = coached.post(f"/api/games/{gid}/coach/explain", {"ply": 0, "more": False})
-    assert again.json() == first.json() and len(coached.llm.calls) == calls
-    more = coached.post(f"/api/games/{gid}/coach/explain", {"ply": 0, "more": True})
-    assert more.status_code == 200 and more.json()["tier"] == "deep"
-    assert coached.llm.calls[-1]["tier"] == "deep"
+    for payload in ({"ply": 0}, {"ply": 0, "more": True}):
+        assert coached.post(f"/api/games/{gid}/coach/explain", payload).json() == prepared
+    assert len(coached.llm.calls) == calls == 1
 
 
 def test_questions_are_answered_from_engine_calculation(coached):
@@ -438,18 +432,21 @@ def test_analysis_board_try_again_and_play_on_keep_the_original(coached):
 def test_no_evaluation_or_advice_during_a_rated_game_and_limits(coached):
     gid = finished_game(coached)["game"]["id"]
     live = coached.new_game()
+    assert coached.client.get(f"/api/games/{gid}/analysis").json()["error"] == "rated_game_in_progress"
     for path, payload in (("evaluate", {"ply": 0, "moves": []}), ("try", {"ply": 0, "uci": "e2e4"}),
-                          ("coach/explain", {"ply": 0}), ("coach/ask", {"ply": 0, "question": "Proč ne Jf3?"})):
+                          ("coach/review", {}), ("coach/explain", {"ply": 0}),
+                          ("coach/ask", {"ply": 0, "question": "Proč ne Jf3?"})):
         refused = coached.post(f"/api/games/{gid}/{path}", payload)
         assert refused.status_code == 409 and refused.json()["error"] == "rated_game_in_progress", path
     assert coached.post(f"/api/games/{live['id']}/abort").status_code == 200
 
     coached.llm.down = True
-    down = coached.post(f"/api/games/{gid}/coach/explain", {"ply": 1})
+    question = {"ply": 0, "question": "Proč ne Jf3?"}
+    down = coached.post(f"/api/games/{gid}/coach/ask", question)
     assert down.status_code == 503 and down.json()["error"] == "coach_unavailable"
     assert coached.client.get(f"/api/games/{gid}/analysis").json()["analysis"]["moves"]
     coached.llm.down = False
-    codes = [coached.post(f"/api/games/{gid}/coach/explain", {"ply": p}).status_code for p in (1, 2, 3, 0)]
+    codes = [coached.post(f"/api/games/{gid}/coach/ask", question).status_code for _ in range(3)]
     assert codes[-1] == 429 and codes.count(200) >= 1
 
 
@@ -526,26 +523,27 @@ def test_redelivery_completes_a_pending_coach_review_without_analysing_again(coa
     created = body["analysis"]["createdAt"]
     xp = h.client.get("/api/progress").json()["xp"]
 
-    def crash_before_coach():
-        item, etag = asyncio.run(h.repo.get("sub-player", f"analysis:{gid}"))
-        item["coach"] = {"status": "pending"}
-        asyncio.run(h.repo.replace(item, etag))
-
-    crash_before_coach()
-    assert h.post(f"/api/games/{gid}/coach/review").json() == {"status": "pending"}, "a running review is not doubled"
+    study, = asyncio.run(h.repo.query("sub-player", "study"))
+    asyncio.run(h.repo.delete("sub-player", study["id"]))
 
     calls = len(h.llm.calls)
     h.clock.advance(1000)
     h.client.portal.call(h.queue.send, {"kind": "analysis", "userId": "sub-player", "gameId": gid, "revision": revision})
-    after = wait_review(h, gid, lambda b: b["analysis"]["coach"]["status"] != "pending")
+    after = wait_review(h, gid, lambda b: b["analysis"]["coach"]["status"] == "done")
     assert after["analysis"]["coach"]["status"] == "done"
     assert after["analysis"]["createdAt"] == created, "the engine analysis was reused"
     assert len(h.llm.calls) == calls + 1
     assert h.client.get("/api/progress").json()["xp"] == xp
 
-    crash_before_coach()
-    h.clock.advance(COACH_PENDING_STALE_MS)
-    assert h.post(f"/api/games/{gid}/coach/review").json()["status"] == "done", "a stuck review can be retried"
+    study["locks"]["review"] = {"at": h.clock(), "owner": "lost"}
+    del study["summary"]
+    asyncio.run(h.repo.upsert(study))
+    assert h.post(f"/api/games/{gid}/coach/review").json()["status"] == "pending"
+    assert len(h.llm.calls) == calls + 1
+    h.clock.advance(LEASE_MS)
+    assert h.post(f"/api/games/{gid}/coach/review").json()["status"] == "pending"
+    assert h.client.get(f"/api/games/{gid}/analysis").json()["analysis"]["coach"]["status"] == "done"
+    assert len(h.llm.calls) == calls + 1, "the missing single-option summary needs no model"
 
 CZECH_LETTERS = re.compile("[áčďéěíňóřšťúůýž]", re.IGNORECASE)
 
@@ -562,21 +560,20 @@ def test_english_account_gets_english_coach_and_keeps_each_language_apart(coache
     set_language(h, "en")
 
     coach = h.client.get(f"/api/games/{gid}/analysis").json()["analysis"]["coach"]
-    assert coach == {"status": "missing"}, "an older Czech summary is not shown to an English account"
+    assert coach["status"] == "missing" and "centre" in coach["moments"]["0"]["text"] and "summary" not in coach
     calls = len(h.llm.calls)
-    assert h.post(f"/api/games/{gid}/coach/review").json()["summary"]["text"] == \
-        "You lost the game. Your accuracy was 100%, your opponent's 100%."
+    assert h.post(f"/api/games/{gid}/coach/review").json()["status"] == "pending"
     assert not CZECH_LETTERS.search(h.llm.calls[-1]["prompt"]), h.llm.calls[-1]["prompt"]
     analysis = h.client.get(f"/api/games/{gid}/analysis").json()["analysis"]
     assert analysis["coach"]["lang"] == "en" and "coachByLang" not in analysis
+    assert "You resigned." in analysis["coach"]["summary"]["text"]
     assert h.post(f"/api/games/{gid}/coach/review").json()["lang"] == "en"
     assert len(h.llm.calls) == calls + 1, "a summary is generated once per language"
 
-    h.llm.replies = ["e4 takes the centre. Qh5 was better.", "e4 takes the centre."]
-    explained = h.post(f"/api/games/{gid}/coach/explain", {"ply": 0, "more": False}).json()
-    assert explained["text"] == "e4 takes the centre."
+    explained = h.post(f"/api/games/{gid}/coach/explain", {"ply": 0}).json()
+    assert "centre" in explained["text"] and len(h.llm.calls) == calls + 1
     prompt = h.llm.calls[-1]["prompt"]
-    assert prompt.startswith("Explain this move") and "Facts (JSON)" in prompt and "movePlayed" in prompt
+    assert "centre" in prompt and "plan" in prompt
     assert not CZECH_LETTERS.search(prompt), prompt
 
     h.llm.replies = ["After Nf3 the position is fine. Qh5 would not work.", "After Nf3 the position is fine."]
@@ -589,13 +586,13 @@ def test_english_account_gets_english_coach_and_keeps_each_language_apart(coache
 
     set_language(h, "cs")
     analysis = h.client.get(f"/api/games/{gid}/analysis").json()["analysis"]
-    assert analysis["coach"]["summary"]["text"] == "Partie skončila tvou prohrou. Tvoje přesnost byla 100 %, soupeřova 100 %."
-    h.llm.replies = ["Tah e4 obsazuje střed."]
-    czech = h.post(f"/api/games/{gid}/coach/explain", {"ply": 0, "more": False}).json()
-    assert czech["text"] == "Tah e4 obsazuje střed.", "each language has its own cached explanation"
+    assert "Partii jsi vzdal." in analysis["coach"]["summary"]["text"]
+    calls = len(h.llm.calls)
+    czech = h.post(f"/api/games/{gid}/coach/explain", {"ply": 0}).json()
+    assert "střed" in czech["text"] and len(h.llm.calls) == calls
 
 
 def test_new_game_is_reviewed_in_the_account_language(coached):
     set_language(coached, "en")
     coach = finished_game(coached)["analysis"]["coach"]
-    assert coach["lang"] == "en" and coach["summary"]["text"] == "You lost the game. Your accuracy was 100%, your opponent's 100%."
+    assert coach["lang"] == "en" and "You resigned." in coach["summary"]["text"]

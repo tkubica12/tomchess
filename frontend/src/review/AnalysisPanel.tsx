@@ -141,8 +141,8 @@ export function AnalysisPanel({ tab, gameId, anchorPly, anchorMove, startFen, fe
           ) : live?.gameOver ? (
             <p className="rv-practice__sub">{t("review.positionOver")}</p>
           ) : bestLine.length > 0 ? (
-            <p className="rv-engine__line">
-              <span className="rv-engine__label">{t("review.bestLine")}</span>
+            <details className="rv-engine__line">
+              <summary className="rv-engine__label">{t("review.bestLine")}</summary>
               <span className="vline__moves">
                 {bestLine.map((item, i) => (
                   <span key={i} className="vline__move">
@@ -151,7 +151,7 @@ export function AnalysisPanel({ tab, gameId, anchorPly, anchorMove, startFen, fe
                   </span>
                 ))}
               </span>
-            </p>
+            </details>
           ) : null}
         </div>
 

@@ -209,11 +209,12 @@ export interface CoachText {
 }
 
 export interface CoachReview {
-  /** ``missing``: the summary exists only in the other language; the client asks for it once. */
+  /** ``missing``: no current study in this language; request just this game once. */
   status: "pending" | "done" | "error" | "disabled" | "missing";
   lang?: "cs" | "en";
   summary?: CoachText;
   moments?: Record<string, CoachText>;
+  preparing?: number[];
 }
 
 export interface Analysis {

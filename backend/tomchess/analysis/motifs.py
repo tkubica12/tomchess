@@ -16,6 +16,31 @@ def balance(board: chess.Board, color: chess.Color) -> int:
     return material(board, color) - material(board, not color)
 
 
+def offers_piece(board: chess.Board, move: chess.Move, lines: list[dict]) -> bool:
+    """The first engine reply accepts the moved piece, not an unrelated loss later in the PV."""
+    unit = board.piece_type_at(move.from_square)
+    if unit not in (chess.KNIGHT, chess.BISHOP, chess.ROOK, chess.QUEEN) or not lines:
+        return False
+    take = chess.Move.from_uci(lines[0]["uci"])
+    if take.to_square != move.to_square:
+        return False
+    taken = board.copy(stack=False)
+    taken.push(move)
+    if not taken.is_legal(take) or not taken.is_capture(take):
+        return False
+    taken.push(take)
+    before = balance(board, board.turn)
+    if before - balance(taken, board.turn) < 2:
+        return False
+    for reply in taken.generate_legal_captures(to_mask=1 << take.to_square):
+        taken.push(reply)
+        loss = before - balance(taken, board.turn)
+        taken.pop()
+        if loss < 2:
+            return False
+    return True
+
+
 def settled_change(board: chess.Board, pv: list[str], color: chess.Color, plies: int = 4, extend: int = 4) -> int:
     """Material change for ``color`` after about ``plies`` moves of a line, once the exchanges settle.
 
@@ -59,21 +84,36 @@ def hanging(board: chess.Board, color: chess.Color) -> list[chess.Square]:
 
 
 def forks(board: chess.Board, move: chess.Move) -> list[chess.Square]:
-    """Valuable enemy pieces the moved piece attacks after ``move`` when it attacks two or more."""
-    b = board.copy(stack=False)
-    mover = b.turn
-    piece = b.piece_at(move.from_square)
-    if piece is None:
+    """Targets of a fork created by a move in a candidate line."""
+    if not board.piece_at(move.from_square):
         return []
-    b.push(move)
+    after = board.copy(stack=False)
+    after.push(move)
+    return fork_targets(after, move.to_square)
+
+
+def is_fork_target(board: chess.Board, attacker: chess.Square, square: chess.Square) -> bool:
+    """Of the attacked squares, count only the king and pieces that could be taken profitably."""
+    piece, target = board.piece_at(attacker), board.piece_at(square)
+    if not piece or not target or target.color == piece.color or target.piece_type == chess.PAWN:
+        return False
     own = VALUES[piece.piece_type] if piece.piece_type != chess.KING else 100
-    targets = []
-    for sq in b.attacks(move.to_square):
-        target = b.piece_at(sq)
-        if target is None or target.color == mover:
-            continue
-        if target.piece_type == chess.KING or (
-            VALUES[target.piece_type] >= 3 and (VALUES[target.piece_type] > own or not b.attackers(not mover, sq))
-        ):
-            targets.append(sq)
-    return targets if len(targets) >= 2 else []
+    return (target.piece_type == chess.KING or VALUES[target.piece_type] > own
+            or not board.is_attacked_by(target.color, square))
+
+
+def fork_targets(after: chess.Board, attacker: chess.Square) -> list[chess.Square]:
+    """Targets of the last move, before the defender replies."""
+    if after.color_at(attacker) == after.turn:
+        return []
+    targets = [sq for sq in after.attacks(attacker) if is_fork_target(after, attacker, sq)]
+    if len(targets) < 2:
+        return []
+    # A recapture on the same square can remove both threats before either becomes real.
+    for reply in after.generate_legal_captures():
+        captured = reply.to_square
+        if after.is_en_passant(reply):
+            captured += -8 if after.turn else 8
+        if captured == attacker:
+            return []
+    return targets
