@@ -26,14 +26,14 @@ SQUARE_CONTEXT = re.compile(
     r"(?:\bpol(?:e|i|em|í|ích)|\bna|\bz|\bze|\bdo|\bpřes|\bproti|\bk|\bke|\bu|\bkolem|\bmezi|\bdiagonál\w*|\břad\w*|\bsloupc\w*"
     r"|\bsquares?|\bon|\bat|\bto|\bfrom|\bvia|\bonto|\binto|\btowards?|\bagainst|\baround|\bbetween|\bnear|\bthe"
     r"|\bdiagonals?|\branks?|\bfiles?|\bpěš\w*|\bjezd\w*|\bstřel\w*|\bvěž\w*|\bdám(?:a|u|y|ou|ě)|\bkrál\w*|\bfigur\w*"
-    r"|\bnapad(?:á|áš|ne|neš)|\bkontroluj\w*|\bpokrýv\w*|\bhlíd(?:á|áš)|\bcontrols?|\bcovers?|\battacks?|\beyes"
+    r"|\bnapad(?:á|ám|áš|ne|neš)|\bkontroluj\w*|\bpokrýv\w*|\bhlíd(?:á|áš)|\bcontrols?|\bcovers?|\battacks?|\beyes"
     r"|\battacking|\bcontrolling|\bcovering|\beyeing|\btargets?|\btargeting|\bhits?|\bhitting)\s*$",
     re.IGNORECASE)
 # "f7, g7" / "f7 a g7": a square listed after a named square is a square too.
 SQUARE_LIST = re.compile(r"([a-h][1-8])(?:\s*,\s*|\s+(?:a|i|and|or|nebo)\s+)$", re.IGNORECASE)
 # "the d4-pawn", "the d4 square": a square joined to a piece word, or followed by a square word.
 SQUARE_BEFORE = re.compile(r"[-\s](?:pawns?|pieces?|knights?|bishops?|rooks?|queens?|kings?)\b|-(?:pěšc\w*|pěšec)\b"
-                           r"|\s+(?:squares?|pole|poli)\b", re.IGNORECASE)
+                           r"|\s+(?:squares?|pole|poli|(?:un)?defended|attacked|(?:ne)?kryt\w*|napaden\w*)\b", re.IGNORECASE)
 # A Czech piece letter starting a move ("Jf3", "Sxc4+") or naming a promotion piece ("e8=D").
 CZECH_PIECE = re.compile(r"(?<![\w-])([DVSJ])(?=[a-h]?[1-8]?x?[a-h][1-8])")
 CZECH_PROMOTION = re.compile(r"(?<=[a-h][18])=([DVSJ])")
@@ -143,6 +143,61 @@ NUMBER_HINT = re.compile(r"(\d{1,3})\s*(\.\.\.|…|\.\.|\.)\s*$")
 AFTER_HINT = re.compile(r"(?:\bpo|\bafter|\bfollowing)\s+(?:(?:tahu|move)\s+)?(?:\d{1,3}\s*(?:\.\.\.|…|\.\.|\.)\s*)?$",
                         re.IGNORECASE)
 SIDE_HINT = re.compile(r"\b(?P<w>bíl\w*|white|čern\w*|black)\b(?:\s+[\w’']+){0,2}\s*$", re.IGNORECASE)
+PIECE_TYPE = (("pawn", chess.PAWN), ("pěš", chess.PAWN), ("knight", chess.KNIGHT), ("jezd", chess.KNIGHT),
+              ("bishop", chess.BISHOP), ("střel", chess.BISHOP), ("rook", chess.ROOK), ("věž", chess.ROOK),
+              ("queen", chess.QUEEN), ("dám", chess.QUEEN), ("king", chess.KING), ("král", chess.KING))
+TOPICS = {
+    "capture": r"takes?|taking|took|captures?|captured|recaptur\w*|(?:se)?ber\w*|(?:se)?vezm\w*|vzít|vzal\w*|braní",
+    "attack": r"attack\w*|hits?|controls?|targets?|napad\w*|(?:za)?útoč\w*|kontroluj\w*|ohrož\w*",
+    "check": r"check|checks|checking|šach|šachu|šachem|šachuj\w*",
+    "mate": r"checkmate|mate|mat(?:u|em)?",
+    "material": (r"materiál\w*|material|(?:win\w*|gain\w*|lose|up|down|ahead|získ\w*|ztrat\w*|vyhr\w*)"
+                 r"\s+(?:\w+\s+){0,2}(?:pawn|piece|rook|bishop|knight|queen|pěš\w*|figur\w*|věž\w*|střel\w*|"
+                 r"jezd\w*|dám\w*)|navíc|pawn up|pawn down|overall|celkově"),
+    "play": r"(?:can|could|may|můž\w*|lze|jde)\b[^?;]{0,54}\b(?:play|hrát|zahrát|táhnout)|legal|legální",
+    "why": r"why|proč|důvod\w*|reason|what does that achieve",
+    "best": r"best move|nejlepší tah|what (?:should|would|can) (?:I|you) play|co (?:mám |měl bych |můžu )?(?:hrát|zahrát)",
+    "defence": r"(?:un)?defend\w*|protect\w*|(?:ne)?kryt\w*|kryj\w*",
+}
+TOPIC_PATTERNS = {kind: re.compile(rf"\b(?:{words})\b", re.IGNORECASE) for kind, words in TOPICS.items()}
+MY_MOVE = re.compile(r"\b(?:my (?:last )?move|did I|do I|svým tahem|můj (?:poslední )?tah|mým tahem|"
+                     r"dávám|napadám|beru|zahrál jsem)\b", re.IGNORECASE)
+
+
+@dataclass(frozen=True)
+class Subject:
+    """One part of a question. A following part without a move refers to the same move, not the engine reply."""
+
+    topics: frozenset[str]
+    squares: tuple[chess.Square, ...]
+    pieces: tuple[chess.PieceType, ...]
+    mine: bool
+    token: str | None
+    side: chess.Color | None
+    number: int | None
+    attacker: bool
+
+
+def _subject(text: str) -> Subject:
+    topics = {kind for kind, pattern in TOPIC_PATTERNS.items() if pattern.search(text)}
+    if "best" in topics:
+        topics.discard("play")
+    if "mate" in topics and re.search(r"\b(?:forc\w*|vynuc\w*|vede|hroz\w*|threat\w*)\b", text, re.I):
+        topics.remove("mate")
+        topics.add("forced_mate")
+    squares, tokens = [], []
+    for start, token in located_tokens(text):
+        if names_square(text, start, token):
+            squares.append(chess.parse_square(token))
+        else:
+            tokens.append((start, token))
+    pieces = tuple(kind for word in re.findall(r"\w+", text.lower()) for prefix, kind in PIECE_TYPE
+                   if word.startswith(prefix) and not word.startswith(("dámsk", "královsk")) and word != "dám")
+    side, number = _hints(text, tokens[0][0])[:2] if tokens else (None, None)
+    attacker = bool(re.search(r"\b(?:what does|what (?:is|can) my|which squares|co (?:můj|moje|napadá)|"
+                              r"která pole|jaká pole)\b", text, re.I))
+    return Subject(frozenset(topics), tuple(squares), pieces, bool(MY_MOVE.search(text)),
+                   tokens[0][1] if tokens else None, side, number, attacker)
 
 
 @dataclass
@@ -157,6 +212,7 @@ class Question:
     problem: str | None = None
     side: chess.Color | None = None
     number: int | None = None
+    subjects: list[Subject] = field(default_factory=list)
 
     @property
     def label(self) -> str:
@@ -183,11 +239,24 @@ def parse_question(board: chess.Board, text: str) -> Question:
     """The moves a question names, with move numbers and sides read from the text: "Can White play 3.d5 after
     2...e6?" plays 2… e6 first and asks about 3. d5; a move of the side not on move is not taken for the other
     side's move with the same letters."""
+    parsed = _parse_moves(board, text)
+    parsed.subjects = [_subject(part) for part in text.split("?") if part.strip()]
+    return parsed
+
+
+def _parse_moves(board: chess.Board, text: str) -> Question:
     found = []
+    previous_end = None
     for start, token in located_tokens(text):
         if names_square(text, start, token):
             continue
-        found.append((token, *_hints(text, start)))
+        side, number, after = _hints(text, start)
+        # "po 9...d5 10.Df3 tahem dxc4": the contiguous sequence belongs to "po".
+        if previous_end is not None and found[-1][3] and re.fullmatch(
+                r"\s+(?:\d{1,3}\s*(?:\.{1,3}|…)\s*)?", text[previous_end:start]):
+            after = True
+        found.append((token, side, number, after))
+        previous_end = start + len(token)
     b = board.copy(stack=False)
     prefix: list[chess.Move] = []
 
@@ -224,6 +293,12 @@ def _mismatch(board: chess.Board, side: chess.Color | None, number: int | None) 
         return "wrong_side"
     if number is not None and number != board.fullmove_number:
         return "wrong_number"
+    return None
+
+
+def follow_up(board: chess.Board, part: Subject) -> chess.Move | None:
+    if part.token and _mismatch(board, part.side, part.number) is None:
+        return parse_token(board, part.token)
     return None
 
 

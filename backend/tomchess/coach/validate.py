@@ -25,11 +25,11 @@ import chess
 
 from . import claims as C
 from .claims import Claim
-from .notation import SAN_TOKEN, bare, in_language, names_square, to_czech, to_english
+from .notation import PIECE_TYPE, SAN_TOKEN, bare, in_language, names_square, to_czech, to_english
 
 SENTENCE_END = re.compile(r"(?<=[.!?…])[ \t]+")
 NOT_LISTED = re.compile(r"is not check$")
-BRIEF_SKIP = re.compile(r"material is level|attacked but defended|doubled|isolated|passed pawn")
+BRIEF_SKIP = re.compile(r"material is level|attacked but defended|doubled|isolated|passed pawn|on rank \d")
 FOOTNOTE = re.compile("(?<=[^\\s.;:!?,(–—\ue100-\ue8ff])([ \t\u00a0]+)([\ue100-\ue8ff])"
                       "(?=[ \t]*(?:[.!?]|$|[\ue100-\ue8ff]))")
 CITE_GAP = re.compile("([\ue100-\ue8ff])([ \t]+)(?=[A-ZÁČĎÉĚÍŇÓŘŠŤÚŮÝŽ\ue100-\ue8ff]|\\d{1,3}(?:\\.|…))")
@@ -43,8 +43,6 @@ MOVE_NUMBER = re.compile(r"(?<![\w.,])(\d{1,3}(?:\.|…))[ \t]+(?=[KDVSJQRBN♔�
 MOVE_NUMBER_TIGHT = re.compile(r"(?<![\w.,])(\d{1,3}(?:\.|…))(?=[KDVSJQRBN♔♕♖♗♘♚♛♜♝♞]?[a-h]?[1-8]?x?[a-h][1-8]|O-O|0-0)")
 MARKDOWN = re.compile(r"\*\*|__|`|^#{1,6}\s+|^\s*[-*•]\s+", re.MULTILINE)
 PARAGRAPH = re.compile(r"\n\s*")
-PERCENT = re.compile(r"\d+(?:[.,]\d+)?\s?%")
-DECIMAL = re.compile(r"[+−-]?\d+[.,]\d+")
 # Moves joined only by spaces and move numbers ("1. e4 e5 2. Jf3") form one claimed sequence.
 RUN_GLUE = re.compile(r"[\s\u00a0]*(?:\d{1,3}(?:\.|…)[\s\u00a0]*)?")
 VALUES = {chess.PAWN: 1, chess.KNIGHT: 3, chess.BISHOP: 3, chess.ROOK: 5, chess.QUEEN: 9, chess.KING: 0}
@@ -80,10 +78,9 @@ def _parse(board: chess.Board, core: str) -> chess.Move | None:
 
 @dataclass
 class Facts:
-    """What the text may rely on: verified moves and lines, numbers, engine grades and the verified claims."""
+    """What the text may rely on: verified moves and lines, engine grades and the verified claims."""
 
     moves: set[str] = field(default_factory=set)
-    numbers: set[str] = field(default_factory=set)
     lines: list[list[str]] = field(default_factory=list)
     suffixes: dict[str, set[str]] = field(default_factory=dict)
     # Where each verified move is played (FEN before it); the moves the engine itself chose or rated as good and
@@ -136,12 +133,12 @@ class Facts:
         cid = cid.upper()
         return self.claims.get(self.aliases.get(cid, cid))
 
-    def claim_list(self, lang: str = "cs", brief: bool = False) -> list[str]:
+    def claim_list(self, lang: str = "cs", brief: bool = False, required: tuple[str, ...] = ()) -> list[str]:
         """The claims the model may cite. "Does not give check" is checked on the board when said, so it is not
         listed; ``brief`` (a live comment) also leaves out level material, defended pieces and pawn structure.
         Claims not listed still pass when copied word for word."""
         return [f"[{c.id}] {c.en if lang == 'en' else c.cs}" for c in self.claims.values()
-                if not (NOT_LISTED.search(c.en) or (brief and BRIEF_SKIP.search(c.en)))]
+                if c.id in required or not (NOT_LISTED.search(c.en) or (brief and BRIEF_SKIP.search(c.en)))]
 
     def root(self, board: chess.Board, where: tuple[str, str] = C.ROOT, full: bool = True) -> None:
         """The position the text is about, named ``where`` in claims: material, and unless only that is wanted
@@ -206,7 +203,7 @@ class Facts:
             if endorse_from is not None:
                 self.endorsed |= {(bare(san), "") for san in san_cz[endorse_from:]}
             return
-        b = board.copy(stack=False)
+        b = board.copy()
         if b.fen() not in self.current:
             self.current.append(b.fen())
         self._root_claims(b)
@@ -225,6 +222,9 @@ class Facts:
             if i == 0:
                 first_label = C.label(b, move)
             self._move_claims(b, move, first=i == 0, detail=detail and i < 2, line=None if i == 0 else first_label)
+            if i == 0 and (detail or endorse_from == 0):
+                for cs, en in C.motion_claims(b, move, self.you):
+                    self.add_claim(cs, en, about=(fen, move.uci()))
             before = b.copy(stack=False)
             b.push(move)
             played.append((before, move))
@@ -335,6 +335,7 @@ class Checked:
     pending: list[tuple[str, str]] = field(default_factory=list)
     # What was rejected and why (a code from REASONS), for asking the model again.
     rejected: list[tuple[str, str]] = field(default_factory=list)
+    citations: set[str] = field(default_factory=set)
 
 
 def _verified_core(token: str, facts: Facts) -> str | None:
@@ -386,6 +387,7 @@ NEGATIVE = (r"mistake|blunder|inaccuracy|error|worse|weaker|bad|chyb\w*|hrub\w+\
             r"|špatn\w*")
 NEGATIVE_WORD = re.compile(rf"(?:{NEGATIVE})$", re.IGNORECASE)
 MILD_WORD = re.compile(rf"(?:{MILD})$", re.IGNORECASE)
+VERDICT_WORD = re.compile(rf"\b(?:{POSITIVE}|{MILD}|{NEGATIVE})\b", re.IGNORECASE)
 # "2… cxd4 was better", "2… Jc6 je chyba"
 VERDICT_AFTER = re.compile(
     r"\s+(?:(?:was|is|were|are|would\s+(?:have\s+been|be)|looks?|seems?)\s+"
@@ -471,9 +473,6 @@ MATE_DEED = re.compile(
     r"|matuje\b|(?P<lead>vede\s+k\s+(?:vynucenému\s+)?matu)|(?:is|was)\s+(?P<n3>not\s+)?(?:a\s+)?(?:check)?mate\b"
     r"|(?P<n4>isn[’']t)\s+(?:a\s+)?(?:check)?mate\b|(?:gives|delivers)\s+(?:check)?mate\b|mates\b"
     r"|(?P<lead2>leads?\s+to\s+(?:a\s+)?(?:forced\s+)?(?:check)?mate))", re.IGNORECASE)
-PIECE_TYPE = (("pawn", chess.PAWN), ("pěš", chess.PAWN), ("knight", chess.KNIGHT), ("jezd", chess.KNIGHT),
-              ("bishop", chess.BISHOP), ("střel", chess.BISHOP), ("rook", chess.ROOK), ("věž", chess.ROOK),
-              ("queen", chess.QUEEN), ("dám", chess.QUEEN), ("king", chess.KING), ("král", chess.KING))
 # Words that may stand between a move and its verb ("2… cxd4 only takes", "3. d5 a ten vyžene", "10. Df3 může").
 SUBJECT_GAP = re.compile(
     r"[\s\u00a0]*(?:(?:only|just|then|also|both|simply|immediately|would|will|and|can|could|you|now|jen|jenom|také"
@@ -680,6 +679,8 @@ def _groups(text: str, mentions: list[Mention]) -> list[list[Mention]]:
 def _verdicts_ok(clause: str, groups: list[list[Mention]], facts: Facts) -> bool:
     """"X was better/best/good" needs a move the engine chose or graded so; "X is a mistake" one it graded so."""
     recommend = RECOMMEND.search(clause) is not None
+    if not groups and (recommend or VERDICT_WORD.search(clause)):
+        return False
     for group in groups:
         subject = [m for m in group if not m.compared]
         if not subject:
@@ -887,10 +888,7 @@ def _square_after(clause: str, end: int) -> int | None:
 
 
 def _taken(board: chess.Board, move: chess.Move) -> tuple[int, chess.Piece | None]:
-    if board.is_en_passant(move):
-        square = move.to_square + (-8 if board.turn == chess.WHITE else 8)
-    else:
-        square = move.to_square
+    square = C.capture_square(board, move)
     return square, board.piece_at(square)
 
 
@@ -1126,6 +1124,62 @@ def _overlaps(span: tuple[int, int], spans: list[tuple[int, int]]) -> bool:
     return any(s < span[1] and span[0] < e for s, e in spans)
 
 
+# Only connective language, verified move evaluations and general coaching can remain after the
+# concrete, replayed parts of a clause have been accounted for. Unknown descriptions fail closed.
+LINKS = frozenset("""
+    a ale i či nebo jen jenom také taky oba obě místo než po před při pak hned tu tady teď v se si
+    tak proto protože že kterým které který kterou kterém kterého tím to ten tah tahem tahy tahu tahů
+    ty tvůj tvoje tvá jsi jste máš hraj hraješ hrál zahraj zahrál hrát zahrát může můžeš soupeř
+    soupeře bílý bílého černý černého na do pustí zabrání postupu tomu ti mu ho právě zároveň
+    je jsou bylo byla byl byly chyba hrubá nepřesnost nepřesný nepřesné dobrý dobré nejlepší lepší
+    výborný skvělý přirozený známý podle enginu engine doporučuje pozice pořádku aktivně aktivní opatrně
+    ano správně dobře zahráno zkus příště pravidlo tip
+    an the as of by with for on to at here in instead after before then if or and but so because
+    which that it both just also only this such now would can could yes no you your opponent
+    white black play plays played playing move moves reply was were is are be s a lets push avoids avoid
+    mistake blunder inaccuracy better best good excellent great natural known fine position actively active
+    carefully next time try rule engine recommends well done
+""".split())
+
+
+def _wording_problem(clause: str, local: list[Mention], deeds: list[tuple[int, int]], generic: bool) -> str | None:
+    spans = list(deeds)
+    for mention in local:
+        number = NUMBER_BEFORE.search(clause[:mention.start])
+        if number and mention.placed:
+            ply = (int(number[1]) - 1) * 2 + (number[2] == "…")
+            if ply != mention.placed.ply:
+                return "move"
+        spans.append((number.start() if number else mention.start, mention.end))
+        if mention.placed and chess.BB_SQUARES[mention.placed.move.to_square] & chess.BB_CENTER:
+            centre = re.match(r"\s+(?:obsazuje střed|takes the centre)\b", clause[mention.end:], re.I)
+            if centre:
+                spans.append((mention.end, mention.end + centre.end()))
+    # The target after a verified capture or attack was replayed by _deeds, including en passant.
+    for _, end in deeds:
+        square = re.match(r"\s+(?:na|on|at)\s+[a-h][1-8]\b", clause[end:], re.I)
+        if square:
+            spans.append((end, end + square.end()))
+    spans.extend(m.span() for m in PIECE_AT.finditer(clause))
+    rest = list(clause)
+    for start, end in spans:
+        rest[start:end] = " " * (end - start)
+    words = "".join(rest)
+    if re.search(r"(?<!\w)[a-h][1-8]\b", words):
+        return "wording"
+    if any(ch.isnumeric() or ch in "%‰" for ch in words):
+        return "number"
+    if deeds:
+        # A named actor ("your bishop attacks …") has already passed _own_piece.
+        words = re.sub(rf"\b(?:{PIECE_WORDS})\b", "", words, flags=re.I)
+    if generic and re.fullmatch(r"(?:pravidlo:\s*)?kryj figury[.!]?|watch the check[.!]?|pozor na šach[.!]?",
+                                words.strip(), re.I):
+        return None
+    if not set(re.findall(r"\w+", words.lower())) <= LINKS:
+        return "wording"
+    return None
+
+
 def _clause_problem(clause: str, offset: int, local: list[Mention], groups: list[list[Mention]],
                     mentions: list[Mention], seen: list[list[Placed]], facts: Facts,
                     pending: list[tuple[str, str]], generic: bool, state: dict) -> str | None:
@@ -1147,7 +1201,7 @@ def _clause_problem(clause: str, offset: int, local: list[Mention], groups: list
                     return name
     if not _pieces_ok(clause, offset, mentions, seen, facts):
         return "piece_on"
-    return None
+    return _wording_problem(clause, local, spans, generic)
 
 
 def _claims_ok(text: str, facts: Facts, history: list[list[Placed]], pending: list[tuple[str, str]],
@@ -1188,14 +1242,23 @@ def _generic(text: str) -> bool:
     return not any(not names_square(text, m.start(), m.group(0)) for m in SAN_TOKEN.finditer(text))
 
 
+QUANTITY = re.compile(r"[%‰]|(?<!\w)\d+\b(?![.…])")
+
+
 def _sentence_ok(sentence: str, facts: Facts, lang: str, history: list[list[Placed]],
                  pending: list[tuple[str, str]], cuts: list[str], rejected: list[tuple[str, str]],
-                 copied: frozenset[str] = frozenset()) -> str | None:
+                 copied: frozenset[str], used: list[Claim]) -> str | None:
     if POISON in sentence:
         rejected.append((sentence, "unknown_claim"))
         return None
     # Words the model copied itself fit its own sentence; a [T#] is put in place as a whole clause only.
     for cited in CITED.finditer(sentence):
+        if QUANTITY.search(used[ord(cited[0]) - SENTINEL].en):
+            # A valid evaluation is still wrong if the model prefixes it with a different move.
+            clause = sentence[:cited.start()].rsplit(";", 1)[-1] + sentence[cited.end():].split(";", 1)[0]
+            if clause.strip(" \t\u00a0.!?"):
+                rejected.append((sentence, "claim_inline"))
+                return None
         if cited.group(0) in copied:
             continue
         if not (PLACE_BEFORE.search(sentence[:cited.start()]) and PLACE_AFTER.match(sentence[cited.end():])):
@@ -1246,10 +1309,9 @@ def _sentence_ok(sentence: str, facts: Facts, lang: str, history: list[list[Plac
         last = end
     out.append(sentence[last:])
     text = "".join(out)
-    for match in [*PERCENT.finditer(text), *DECIMAL.finditer(text)]:
-        if match.group(0).replace(" ", "") not in facts.numbers and match.group(0) not in facts.numbers:
-            rejected.append((sentence, "number"))
-            return None
+    if re.search(r"[%‰]|\d[.,]\d", text):
+        rejected.append((sentence, "number"))
+        return None
     return _claims_ok(text, facts, history, pending, cuts, rejected, _generic(text))
 
 
@@ -1280,6 +1342,8 @@ def _cite(text: str, facts: Facts, lang: str) -> tuple[str, list[Claim], frozens
 
     text = CITE.sub(cite, text)
     for claim in sorted(facts.claims.values(), key=lambda c: -len(c.cs)):
+        if QUANTITY.search(claim.en):
+            continue  # Quantities require an actual citation, never a copied number.
         pattern = _verbatim(claim.en if lang == "en" else claim.cs)
         text = pattern.sub(lambda _m, c=claim: mark(c, copy=True), text)
     return RAW_CITE.sub(POISON, text), used, frozenset(copied)
@@ -1302,6 +1366,7 @@ def _shown(text: str, used: list[Claim]) -> str:
 
 def check(text: str, facts: Facts, lang: str = "cs") -> Checked:
     paragraphs, dropped = [], 0
+    citations: set[str] = set()
     history: list[list[Placed]] = []
     if facts.topic is not None:
         board = chess.Board(facts.topic[0])
@@ -1311,7 +1376,7 @@ def check(text: str, facts: Facts, lang: str = "cs") -> Checked:
     pending: list[tuple[str, str]] = []
     cuts: list[str] = []
     rejected: list[tuple[str, str]] = []
-    text = MOVE_NUMBER.sub(lambda m: m.group(1) + "\u00a0", MARKDOWN.sub("", text))
+    text = MOVE_NUMBER.sub(lambda m: m.group(1) + "\u00a0", MARKDOWN.sub("", CITED.sub(POISON, text)))
     text = MOVE_NUMBER_TIGHT.sub(lambda m: m.group(1) + "\u00a0", text)
     text, used, copied = _cite(text, facts, lang)
     # "[T6] Lepší bylo…", "[T6] [T7]": a citation the model did not end with a full stop still ends its sentence.
@@ -1336,14 +1401,19 @@ def check(text: str, facts: Facts, lang: str = "cs") -> Checked:
             sentence = sentence.strip()
             if not sentence:
                 continue
-            ok = _sentence_ok(sentence, facts, lang, history, pending, cuts, rejected, copied)
+            ok = _sentence_ok(sentence, facts, lang, history, pending, cuts, rejected, copied, used)
             if ok is None:
                 dropped += 1
             else:
+                # A model can echo the exact claim and cite it again. Never discard part of a sentence.
+                single = CITED.fullmatch(ok.rstrip(".!?…"))
+                if single and used[ord(single[0]) - SENTINEL].id in citations:
+                    continue
+                citations.update(used[ord(m[0]) - SENTINEL].id for m in CITED.finditer(ok))
                 shown = _render(ok, used, lang)
                 # "… [T3]" at the end of a text: the claim's sentence still ends with a full stop.
                 kept.append(shown if SENTENCE_STOP.search(shown) else shown + ".")
         if kept:
             paragraphs.append(" ".join(kept))
     return Checked("\n\n".join(paragraphs), dropped + len(cuts), list(dict.fromkeys(pending)),
-                   [(_shown(fragment, used), code) for fragment, code in rejected])
+                   [(_shown(fragment, used), code) for fragment, code in rejected], citations)
