@@ -93,8 +93,14 @@ def test_routine_pawn_trade_is_not_a_fork_and_colle_is_whites_plan(lang):
     story = teaching.overview(g, a, lang)
     assert "Colle" in story["start"][0] and card.point not in story["black"][0]
     assert ("mírnou převahu" if lang == "cs" else "slight edge") not in story["end"][0]
+    a["positions"][-1]["eval"]["cp"] = 380
+    story = teaching.overview(g, a, lang)
+    assert ("rezervu na hodinách" if lang == "cs" else "reserve on the clock") not in story["plan"][0]
+    assert ("hodiny" if lang == "cs" else "clock") in story["end"][0]
     del after["played"]
-    assert ("jezdec z c3 může dobrat" if lang == "cs" else "knight from c3 could take") in teaching.lesson(a, 11, lang).point
+    hypothetical = teaching.lesson(a, 11, lang).point
+    assert ("Kdyby" if lang == "cs" else "If your opponent") in hypothetical
+    assert "c3" in hypothetical and "f6" in hypothetical
 
 
 def test_batches_make_progress_budget_long_games_and_fail_closed_per_ply():
@@ -200,6 +206,7 @@ def test_trap_bait_first_swing_and_avoidable_mate_are_distinct(lang):
     for i in (5, 6, 7):
         assert "Blackburne-Kostić" in teaching.lesson(a, i, lang).point
     assert all(s in teaching.lesson(a, 7, lang).point for s in ("g2", "e5"))
+    assert all(s in teaching.lesson(a, 10, lang).point for s in ("h1", "f1", "g2"))
     assert ("De2" if lang == "cs" else "Qe2") in teaching.lesson(a, 12, lang).point
     assert all(s in teaching.lesson(a, 13, lang).point for s in ("e2", "e4", "e1", "f3", "vazba" if lang == "cs" else "pin"))
     story = teaching.overview(game, a, lang)
@@ -231,10 +238,16 @@ def test_practical_checks_are_based_on_the_previous_attack_and_actual_trade():
     g, a = study_data("e4 e5 Bc4 Bc5 Qh5 g6 Qxe5+ Kf8 Ba6 bxa6 Qxc5+ d6 Qc3 Qf6 Qxc7 Ne7 Qc3 Bg4 Qh3 Bxh3 Nxh3")
     king = teaching.lesson(a, 7, "en")
     assert "escapes check" in king.point and "castling" in king.point and "development" not in king.habit
+    defence = a["positions"][5]
+    defence["lines"] = pos(defence["fen"], DRAW, [(["d8e7"], DRAW)])["lines"]
+    a["positions"][6]["eval"]["cp"] = 450
     before, after = a["positions"][18:20]
     before["lines"] = pos(before["fen"], DRAW, [(["c3f6"], DRAW)])["lines"]
     after["eval"]["cp"] = -672
     a.update(summarise(a["positions"], "white"))
+    for lang in ("cs", "en"):
+        point = teaching.lesson(a, 5, lang).point
+        assert all(word in point for word in ("g6", "f7#", "e7", "e5"))
     coach = Coach(MemoryRepository(), FakeLLM(), None, make_settings())
     for i in (18, 19):
         result = asyncio.run(coach.ask("user", g, a, i, [], "Co jsem měl před tahem zkontrolovat a proč?"))
@@ -245,6 +258,8 @@ def test_missed_fork_and_equal_resignation_explain_different_moments():
     game, a = study_data("e4 e5 Nf3 Nc6 h3 Nf6 Nc3 Bb4 a3 h6 axb4 d5 d3 dxe4 dxe4 Nxb4 Qxd8+ Kxd8 Bd2 Na6 "
                          "Nd5 Nxe4 Bxa6 bxa6 Bc3 Bb7 O-O-O Nxf2 Rd2", color="black", winner="white", reason="resign")
     positions = a["positions"]
+    positions[18]["lines"] = pos(positions[18]["fen"], DRAW, [(["e1d1"], DRAW)])["lines"]
+    positions[18]["eval"]["cp"] = 701
     before, after = positions[19:21]
     positions[9]["lines"] = pos(positions[9]["fen"], DRAW, [(["b4c3"], DRAW)])["lines"]
     positions[10]["lines"] = pos(positions[10]["fen"], DRAW, [(["a3b4"], DRAW)])["lines"]
@@ -261,9 +276,11 @@ def test_missed_fork_and_equal_resignation_explain_different_moments():
         assert all(s in result["answer"]["text"] for s in ("knight", "c2", "rook on a1", "king on e1"))
     story = teaching.overview(game, a, "en")
     assert all(s in story["end"][0] for s in ("resigned", "equal", "rook on h1"))
+    assert "ještě mohl vzít věž na h1" in teaching.overview(game, a, "cs")["end"][0]
     assert "lost the bishop on b4 to the pawn on a3" in story["black"][0]
     assert story["black"][0].index("b4") < story["black"][0].index("c2")
     assert "turning point" not in str(story)
+    assert all(word in story["white"][0] for word in ("fork on c2", "king to d1"))
     llm = FakeLLM()
     sf = DeepEngines({(before["fen"], None): [(["b4c2", "e1e2", "c2a1"], -261)]})
     coach = Coach(MemoryRepository(), llm, sf, make_settings())
@@ -273,12 +290,128 @@ def test_missed_fork_and_equal_resignation_explain_different_moments():
     assert "knight on c2" in text and direct["answer"]["variants"] and not llm.calls
 
 
+def test_saving_one_of_two_forked_rooks_does_not_ignore_the_attack():
+    _, a = study_data("O-O-O Nxf2 Rd2", color="black", fen="r2k3r/pbp2pp1/p6p/3Np3/4n3/2B2N1P/1PP2PP1/R3K2R w KQ - 2 14")
+    positions = a["positions"]
+    positions[1]["lines"] = pos(positions[1]["fen"], DRAW, [(["e4f2", "f3e5", "f2d1"], DRAW)])["lines"]
+    positions[2]["eval"]["cp"] = 607
+    positions[2]["lines"] = pos(positions[2]["fen"], DRAW, [(["f3e5", "f7f6"], DRAW)])["lines"]
+    positions[3]["lines"] = pos(positions[3]["fen"], DRAW, [(["f2h1", "d5b6", "d8e7"], DRAW)])["lines"]
+    a.update(summarise(positions, "black"))
+    for lang in ("cs", "en"):
+        castle = teaching.lesson(a, 0, lang)
+        assert all(s in castle.point for s in ("d1", "d5", "d8", "odtažný" if lang == "cs" else "uncover"))
+        point = teaching.lesson(a, 2, lang).point
+        assert all(s in point for s in ("d1", "h1", "d2", "f2", "zachránil" if lang == "cs" else "saves", "e5"))
+        assert ("neřeší" if lang == "cs" else "nothing to stop") not in point
+        a["moves"][2]["materialChange"]["best"] = -10
+        assert "e5" not in teaching.lesson(a, 2, lang).point
+        a.update(summarise(positions, "black"))
+
+
+def test_brilliance_requires_the_offered_piece_to_be_taken_not_an_unrelated_capture():
+    _, a = study_data("e4 e5 Nf3 Nc6 h3 Nf6 Nc3 Bb4 a3", color="black")
+    after = a["positions"][-1]
+    after["lines"] = pos(after["fen"], DRAW, [(["b4c3", "d2c3", "f6e4", "f3e5", "c6e5", "c1f4"], DRAW)])["lines"]
+    a["moves"][-1].update(cls="brilliant", reasons=["sacrifice"])
+    refresh_review_grades(a, "black")
+    assert a["moves"][-1]["cls"] == "best" and "sacrifice" not in a["moves"][-1]["reasons"]
+    _, a = study_data("Rxa5 Rxa5 Kd2 Rxa6 Kc3", fen="4k3/8/N7/r2r4/8/8/8/R3K3 w - - 0 1")
+    after = a["positions"][1]
+    after["lines"] = pos(after["fen"], DRAW, [(["d5a5", "e1d2", "a5a6", "d2c3"], DRAW)])["lines"]
+    a.update(summarise(a["positions"], "white"))
+    assert a["moves"][0]["materialChange"]["played"] == -3
+    assert a["moves"][0]["cls"] == "best"
+    _, a = study_data("Ra5 Rxa5 Kd2", fen="4k3/8/8/3r4/8/8/8/R3K3 w - - 0 1")
+    taken = a["positions"][1]
+    taken["lines"] = pos(taken["fen"], DRAW, [(["d5a5", "e1d2"], DRAW)])["lines"]
+    a.update(summarise(a["positions"], "white"))
+    assert a["moves"][0]["cls"] == "brilliant"
+    assert "rook on a5" in teaching.lesson(a, 0, "en").point
+
+
 def test_exchange_is_counted_through_the_last_recapture_not_a_temporary_queen_gain():
     _, a = study_data("d4 d5 Nf3 Nf6 e3 e6 Nc3 c5 Bd3 a6 e4 dxe4 Nxe4 Nxe4 Bxe4 cxd4 Qxd4 Qxd4 Nxd4", color="black")
     for i, square in ((12, "e4"), (16, "d4")):
         point = teaching.lesson(a, i, "en").point
         assert square in point and "trade is even" in point and "gain" not in point
         assert "rovná výměna" in teaching.lesson(a, i, "cs").point
+    for lang in ("cs", "en"):
+        habits = [teaching.lesson(a, i, lang).habit for i in range(12, 19)]
+        assert all(one != two for one, two in zip(habits, habits[1:]))
+
+
+@pytest.mark.parametrize("lang", ["cs", "en"])
+def test_pawns_already_traded_and_another_knight_capture_would_be_unsafe(lang):
+    _, a = study_data("e4 e5 Nf3 Nc6 h3 Nf6 Nc3 Bb4 a3 h6 axb4 d5 d3 dxe4 dxe4 Nxb4", color="black")
+    card = teaching.lesson(a, 14, lang)
+    assert all(s in card.point for s in ("d3", "e4", "f6", "c3"))
+    assert ("stálo materiál" if lang == "cs" else "lose material") in card.point
+    assert ("může dobrat" if lang == "cs" else "could take the pawn back") not in card.point
+    assert card.point.index("rovná výměna" if lang == "cs" else "trade is even") < card.point.index("f6")
+    assert card.habit != teaching.lesson(a, 13, lang).habit
+
+
+@pytest.mark.parametrize("line, target, support, defence", [
+    ("e4 e5 Bc4 Bc5 Qh5", "f7", "c4", "d8e7"),
+    ("e4 e5 Bc4 Bc5 Qf3", "f7", "c4", "d8e7"),
+    ("e4 e5 Bc4 Bc5 a3 Qh4", "f2", "c5", "d1e2"),
+    ("e4 e5 Bc4 Bc5 a3 Qf6", "f2", "c5", "d1e2"),
+])
+def test_new_mate_threat_precedes_other_targets_and_has_a_real_defence(line, target, support, defence):
+    _, a = study_data(line)
+    after = a["positions"][-1]
+    after["lines"] = pos(after["fen"], DRAW, [([defence], DRAW)])["lines"]
+    for lang, queen in [("cs", "D"), ("en", "Q")]:
+        point = teaching.lesson(a, len(a["moves"]) - 1, lang).point
+        assert f"{queen}x{target}#" in point.split(".")[0]
+        assert support in point and defence[2:] in point
+        if line.endswith("Qh5"):
+            assert "e5" in point and point.index(target) < point.index("e5")
+
+
+def test_mate_threat_is_not_inferred_from_a_queen_attack_alone_or_an_ineffective_reply():
+    _, a = study_data("e4 e5 Qh5")
+    assert "Qxf7#" not in teaching.lesson(a, 2, "en").point
+    _, a = study_data("e4 e5 Bc4 Bc5 Qh5")
+    after = a["positions"][-1]
+    after["lines"] = pos(after["fen"], DRAW, [(["a7a6"], DRAW), (["d8e7"], DRAW)])["lines"]
+    point = teaching.lesson(a, 4, "en").point
+    assert "a6" not in point and "e7" in point
+
+
+def test_retreat_from_a_pawn_attack_names_the_attacker_and_the_escape_square():
+    _, a = study_data("d4 Nd7", fen="r4k1r/p3np1p/3p1qp1/p1n5/4P3/5P2/PPPP1NPP/RNB1K2R w KQ - 1 14")
+    for lang in ("cs", "en"):
+        card = teaching.lesson(a, 1, lang)
+        assert all(s in card.point for s in ("d4", "c5", "d7"))
+        assert ("ústupu" if lang == "cs" else "retreating") in card.habit
+
+
+@pytest.mark.parametrize("color", ["white", "black"])
+def test_missed_queen_explains_whose_piece_escaped_in_the_game_and_why_it_turned(color):
+    g, a = study_data("Qb6 c6 Qd4 c5", color=color, reason="resign",
+                      fen="r1b1kb1r/ppppqp1p/8/6p1/2BQP1n1/2N5/PPP2PPP/R1B1K1NR w KQkq - 1 10")
+    positions = a["positions"]
+    for p, cp in zip(positions, [893, -684, 661, 650, 740]):
+        p["eval"]["cp"] = cp
+    positions[0]["lines"] = pos(positions[0]["fen"], DRAW, [(["d4h8"], DRAW)])["lines"]
+    positions[1]["lines"] = pos(positions[1]["fen"], DRAW, [(["a7b6"], DRAW)])["lines"]
+    a.update(summarise(positions, color))
+    for lang in ("cs", "en"):
+        cs = lang == "cs"
+        first = teaching.lesson(a, 0, lang)
+        assert ("dvou pěšců" if cs else "two pawns") in first.point
+        assert ("kryje" if cs else "protects") in first.habit
+        card = teaching.lesson(a, 1, lang)
+        target = ("tvou nekrytou dámu" if cs else "your undefended queen") if color == "white" else (
+            "soupeřovu nekrytou dámu" if cs else "your opponent’s undefended queen")
+        assert all(word in card.point for word in (target, "c6", "b6", "d4"))
+        story = teaching.overview(g, a, lang)
+        assert all(word in story["black"][0] for word in (target, "d4", "Zlom" if cs else "turning point"))
+        assert story["white"][0].count("b6") == 1
+        if color == "white":
+            assert first.habit in story["plan"][0]
 
 
 def test_old_review_cannot_keep_a_fork_badge_for_a_pawn_that_can_be_taken():

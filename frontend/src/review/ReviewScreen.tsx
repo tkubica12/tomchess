@@ -34,7 +34,7 @@ import { ReviewMoveList } from "./ReviewMoveList";
 import { Dots, SummaryCard } from "./SummaryCard";
 import { branchPlay, branchSeek, emptyBranch, movePrefix, plyOfFen, samePosition, type Branch } from "./branch";
 import { MARKED } from "./classes";
-import { expectedPoints, percent } from "./evalFormat";
+import { expectedPoints } from "./evalFormat";
 import { TONE_BRUSH, type Anchor, type BranchKind, type ShownVariant, type Tone } from "./model";
 import { announceXp } from "../training/xp";
 import { errorCode, useReview } from "./useReview";
@@ -748,8 +748,9 @@ export function ReviewScreen({ gameId, initialPly }: { gameId: string; initialPl
               markers={markers}
               current={mode.kind === "practice" ? mode.practice.ply : ply}
               onSeek={goGame}
-              describe={(p) => t("eval.graphValue", { move: positionLabel(p), p: percent(you === "white" ? values[p] : 1 - values[p]) })}
-              detached={mode.kind !== "game"}
+              player={you}
+              move={evalRequest ? contextMove(evalRequest.ply, evalRequest.moves) ?? t("review.start") : positionLabel(ply)}
+              branch={mode.kind === "game" ? undefined : shownEval ? expectedPoints(shownEval) : null}
             />
           )}
 

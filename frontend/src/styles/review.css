@@ -294,6 +294,16 @@
   stroke-dasharray: 0.32 0.15;
 }
 
+[data-theme="dark"] .review__board line[marker-end="url(#arrowhead-tp)"] {
+  stroke: #e1e7ed;
+  opacity: 0.95;
+  filter: drop-shadow(0 0 0.018px #162230);
+}
+
+[data-theme="dark"] .review__board marker[id="arrowhead-tp"] path {
+  fill: #e1e7ed;
+}
+
 .review__board line[marker-end="url(#arrowhead-c5)"] {
   stroke-dasharray: 0.1 0.13;
 }
@@ -608,6 +618,12 @@
 
 .graph--detached .graph__cursor {
   stroke-dasharray: 4 3;
+}
+
+.graph__branch {
+  fill: #0e7d93;
+  stroke: #fff;
+  stroke-width: 2;
 }
 
 .graph__mark {
@@ -1988,6 +2004,10 @@ a.result__analysis--link:hover .result__analysis-label {
   .evalbar {
     width: 100%;
     height: 1.25rem;
+  }
+
+  [data-theme="dark"] .evalbar {
+    box-shadow: 0 0 0 2px var(--sq-dark);
   }
 
   .evalbar::after {

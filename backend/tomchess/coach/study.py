@@ -14,7 +14,7 @@ from . import teaching
 
 log = logging.getLogger(__name__)
 
-VERSION = 2
+VERSION = 3
 BATCH_SIZE = 10
 MAX_BATCH_CALLS = 4
 LEASE_MS = 90_000

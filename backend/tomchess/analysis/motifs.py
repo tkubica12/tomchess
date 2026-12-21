@@ -16,6 +16,31 @@ def balance(board: chess.Board, color: chess.Color) -> int:
     return material(board, color) - material(board, not color)
 
 
+def offers_piece(board: chess.Board, move: chess.Move, lines: list[dict]) -> bool:
+    """The first engine reply accepts the moved piece, not an unrelated loss later in the PV."""
+    unit = board.piece_type_at(move.from_square)
+    if unit not in (chess.KNIGHT, chess.BISHOP, chess.ROOK, chess.QUEEN) or not lines:
+        return False
+    take = chess.Move.from_uci(lines[0]["uci"])
+    if take.to_square != move.to_square:
+        return False
+    taken = board.copy(stack=False)
+    taken.push(move)
+    if not taken.is_legal(take) or not taken.is_capture(take):
+        return False
+    taken.push(take)
+    before = balance(board, board.turn)
+    if before - balance(taken, board.turn) < 2:
+        return False
+    for reply in taken.generate_legal_captures(to_mask=1 << take.to_square):
+        taken.push(reply)
+        loss = before - balance(taken, board.turn)
+        taken.pop()
+        if loss < 2:
+            return False
+    return True
+
+
 def settled_change(board: chess.Board, pv: list[str], color: chess.Color, plies: int = 4, extend: int = 4) -> int:
     """Material change for ``color`` after about ``plies`` moves of a line, once the exchanges settle.
 

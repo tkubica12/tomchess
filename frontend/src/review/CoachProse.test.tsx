@@ -1,11 +1,14 @@
+import { act } from "react";
+import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Analysis } from "../api/types";
 import { setLanguage } from "../i18n";
 import { figurine } from "../lib/chess";
 import { numberedFigurines, tMoves } from "./CoachProse";
 import { MoveCard } from "./MoveCard";
 import { PositionFacts } from "./EvalBar";
+import { EvalGraph } from "./EvalGraph";
 
 const plain = (html: string) => html.replace(/\u00a0/g, " ");
 
@@ -58,6 +61,57 @@ describe("MoveCard explanations", () => {
     expect(html).not.toContain("7 %");
     const pending = renderToStaticMarkup(<PositionFacts player="black" fen={fen} result={null} ev={null} />);
     expect(pending).toContain("Vyhlídky <strong>–</strong>");
+  });
+
+  it.each(["cs", "en"] as const)("announces the live branch, not the game cursor, in %s", (lang) => {
+    setLanguage(lang);
+    const render = (branch?: number | null, player: "white" | "black" = "white") => plain(renderToStaticMarkup(
+      <EvalGraph values={[0.96, 0.07]} markers={[]} current={1} onSeek={() => {}} player={player}
+        move={branch === undefined ? "10. Qb6" : "10. Qxh8"} branch={branch} />,
+    )).replace(" %", "%");
+    expect(render()).toMatch(/aria-valuetext="10\. Qb6: [^"]+7%"/);
+    expect(render(0.96)).toContain(lang === "cs" ? "Odbočka 10. Qxh8: tvoje vyhlídky 96%" : "Variation 10. Qxh8: your outlook 96%");
+    expect(render(0.96, "black")).toMatch(/Qxh8: [^"]+4%"/);
+    expect(render(null)).not.toMatch(/Qb6|7%|96%/);
+    expect(render(0)).toMatch(/Qxh8: [^"]+0%"/);
+    expect(render()).not.toContain("Qxh8");
+  });
+
+  it("shows the variation at the same ply without changing the game curve or leaking stale marks", () => {
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    vi.stubGlobal("ResizeObserver", class {
+      observe() {}
+      disconnect() {}
+    });
+    vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(400);
+    vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(72);
+    const el = document.createElement("div");
+    const root = createRoot(el);
+    const render = (branch?: number | null) => act(() => root.render(
+      <EvalGraph values={[0.96, 0.07, 0.92]} markers={[{ ply: 0, cls: "blunder" }]} current={1}
+        onSeek={() => {}} player="white" move="10." branch={branch} />,
+    ));
+    try {
+      render();
+      const curve = el.querySelector(".graph__curve")?.getAttribute("d");
+      const mark = el.querySelector(".graph__mark--on");
+      expect(Number(mark?.getAttribute("cy"))).toBeCloseTo(63.52);
+      render(0.96);
+      const dot = el.querySelector(".graph__branch");
+      expect(dot?.getAttribute("cx")).toBe(mark?.getAttribute("cx"));
+      expect(Number(dot?.getAttribute("cy"))).toBeCloseTo(6.56);
+      expect(el.querySelector(".graph__mark--on")).toBeNull();
+      expect(el.querySelector(".graph__curve")?.getAttribute("d")).toBe(curve);
+      render(null);
+      expect(el.querySelector(".graph__branch, .graph__mark--on")).toBeNull();
+      render();
+      expect(el.querySelector(".graph__branch")).toBeNull();
+      expect(el.querySelector(".graph__mark--on")).toBe(mark);
+    } finally {
+      act(() => root.unmount());
+      vi.restoreAllMocks();
+      vi.unstubAllGlobals();
+    }
   });
 });
 

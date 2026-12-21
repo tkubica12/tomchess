@@ -86,7 +86,7 @@ TomChess je osobní šachová aplikace pro hru a výuku na webu a na Androidu. I
 | ID | Požadavek | Priorita |
 |---|---|---|
 | ROZ-1 | Po každé dokončené partii se automaticky zadá rozbor. Doběhne i po zavření aplikace. Ihned je dostupný zápis a přehrávač (vpřed, vzad, skok na tah), během zpracování je vidět průběh. | MVP |
-| ROZ-2 | Po výběru tahu ukazuje deska pozici po něm. Vyhlídky vyjadřují stejné hodnocení Stockfishe jako pruh a bod grafu, z pohledu hráče (mat 100 nebo 0 %). Zvlášť se ukazuje rozdíl materiálu. Obě hodnoty sledují i odbočky, otočení desky je nemění. Detail přes *?* vysvětlí výpočet i šipky. | MVP |
+| ROZ-2 | Po výběru tahu ukazuje deska pozici po něm. Vyhlídky vyjadřují stejné hodnocení Stockfishe jako pruh a bod grafu, z pohledu hráče (mat 100 nebo 0 %). Zvlášť se ukazuje rozdíl materiálu. Obě hodnoty sledují i odbočky, otočení desky je nemění. V odbočce křivka zachová průběh partie, samostatný bod u kurzoru a popisek pro čtečku sledují právě zobrazenou pozici. Detail přes *?* vysvětlí výpočet i šipky. | MVP |
 | ROZ-3 | Hodnocení každého tahu obou stran, nejen vybraných momentů: **brilantní, skvělý, nejlepší, výborný, dobrý, teorie, nepřesnost, chyba, hrubá chyba, promarněná šance**. Zobrazit důvod, přesnost jednotlivých tahů i partie a zvlášť označit vynucený tah či přehlédnutý mat. Viz [výpočty](#5-pojmy-a-výpočty). | MVP |
 | ROZ-4 | Nejvýše tři klíčové momenty pro první průchod: povedené rozhodnutí, promarněná příležitost a situace k procvičení, pokud v partii skutečně nastaly. Ostatní tahy zůstanou dostupné. | MVP |
 | ROZ-5 | V klíčovém momentu deska stojí **před** rozhodnutím. Hráč může řešení skrýt a zkusit vlastní tah (*Zkusit znovu*). Uznává se i jiný dostatečně dobrý tah. | MVP |

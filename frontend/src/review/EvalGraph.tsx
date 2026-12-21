@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import type { MoveClass } from "../api/types";
+import type { Color, MoveClass } from "../api/types";
 import { t } from "../i18n";
+import { percent } from "./evalFormat";
 import { areaPath, graphPoints, linePath, plyForX, sliderKey, xForPly, yForValue } from "./graph";
 
 export interface GraphMarker {
@@ -14,10 +15,10 @@ interface EvalGraphProps {
   markers: GraphMarker[];
   current: number;
   onSeek: (ply: number) => void;
-  /** Spoken position for the slider, including the player's outlook. */
-  describe: (ply: number) => string;
-  /** The board shows a side line anchored at ``current``. */
-  detached?: boolean;
+  player: Color;
+  move: string;
+  /** White's live share at the game cursor. Null while unknown, omitted on the main line. */
+  branch?: number | null;
 }
 
 const PAD = 4;
@@ -26,7 +27,7 @@ const PAD = 4;
  * The game's story printed on card stock: black ink fills from the top down to White's share,
  * the bare card below it is White's. Tap or drag to jump; arrows, PageUp/Down, Home/End too.
  */
-export function EvalGraph({ values, markers, current, onSeek, describe, detached }: EvalGraphProps) {
+export function EvalGraph({ values, markers, current, onSeek, player, move, branch }: EvalGraphProps) {
   const box = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
   const dragging = useRef(false);
@@ -64,6 +65,11 @@ export function EvalGraph({ values, markers, current, onSeek, describe, detached
   const max = Math.max(0, count - 1);
   const cursorX = x(current);
   const previousX = current > 0 ? x(current - 1) : cursorX;
+  const detached = branch !== undefined;
+  const share = detached ? branch : values[current];
+  const description = share == null ? t("eval.none") : t(detached ? "eval.graphBranch" : "eval.graphValue", {
+    move, p: percent(player === "white" ? share : 1 - share),
+  });
 
   return (
     <div
@@ -75,7 +81,7 @@ export function EvalGraph({ values, markers, current, onSeek, describe, detached
       aria-valuemin={0}
       aria-valuemax={max}
       aria-valuenow={current}
-      aria-valuetext={describe(current)}
+      aria-valuetext={description}
       onKeyDown={(event) => {
         const next = sliderKey(event.key, current, count);
         if (next === null) return;
@@ -112,16 +118,18 @@ export function EvalGraph({ values, markers, current, onSeek, describe, detached
           {markers.map((m) => {
             const a = points[m.ply + 1];
             if (!a) return null;
+            const active = !detached && m.ply + 1 === current;
             return (
               <circle
                 key={m.ply}
-                className={`graph__mark graph__mark--${m.cls}${m.ply + 1 === current ? " graph__mark--on" : ""}`}
+                className={`graph__mark graph__mark--${m.cls}${active ? " graph__mark--on" : ""}`}
                 cx={a.x}
                 cy={a.y}
-                r={m.ply + 1 === current ? 5.5 : 4.5}
+                r={active ? 5.5 : 4.5}
               />
             );
           })}
+          {branch != null && <circle className="graph__branch" cx={cursorX} cy={yForValue(branch, h, PAD)} r={5} />}
         </svg>
       )}
     </div>

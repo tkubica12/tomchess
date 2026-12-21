@@ -208,7 +208,8 @@ def classify_move(positions: list[dict], ply: int, prev: dict | None, standard_s
         if ep_before >= 0.8 and ep_after < 0.6:
             reasons.append("missed_win")
     else:
-        sacrifice = played_change <= -2 and ep_after >= 0.45 and ep_before < 0.97 and loss <= EXCELLENT
+        sacrifice = (played_change <= -2 and ep_after >= 0.45 and ep_before < 0.97 and loss <= EXCELLENT
+                     and motifs.offers_piece(board, move, after["lines"]))
         second_gap = ep(lines[0], color) - ep(lines[1], color) if len(lines) >= 2 else 0.0
         recapture = prev is not None and prev.get("captureSquare") == move.to_square and board.is_capture(move)
         only_move = is_best and second_gap >= ONLY_MOVE_GAP and not recapture and not (
@@ -330,13 +331,15 @@ def summarise(positions: list[dict], human_color: str) -> dict:
 
 
 def refresh_review_grades(analysis: dict, human_color: str) -> None:
-    """Regrade only stale mate and fork claims, using the saved MultiPV without an engine job."""
+    """Regrade stale mate, fork and sacrifice claims using saved MultiPV without an engine job."""
     positions = analysis["positions"]
     for m in analysis["moves"]:
         i = m["ply"]
         lines = positions[i]["lines"]
         stale = (not m["forced"] and m["cls"] not in ("mistake", "blunder") and lines
                  and avoidable_mate(positions[i+1]["eval"], lines[0], m["color"], m["uci"]))
+        if m["cls"] == "brilliant":
+            stale = stale or not motifs.offers_piece(chess.Board(positions[i]["fen"]), chess.Move.from_uci(m["uci"]), positions[i+1]["lines"])
         for claim, at in (("missed_fork", i), ("allowed_fork", i+1)):
             if claim in m["reasons"]:
                 pos = positions[at]
