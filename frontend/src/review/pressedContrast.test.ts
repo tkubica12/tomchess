@@ -11,40 +11,29 @@ const html = (theme: string) => `<!doctype html>
 <body><section class="card"><div class="prose"><ul class="prose__lines">
 <li><span class="vline">1. e4 e5</span><button type="button" class="btn btn--quiet prose__show" aria-pressed="false">Ukázat</button></li>
 <li><span class="vline">1. d4 d5</span><button type="button" class="btn btn--quiet prose__show" aria-pressed="false">Ukázat</button></li>
-</ul></div></section>
-<script>
-  for (const button of document.querySelectorAll(".prose__show"))
-    button.addEventListener("click", () => {
-      for (const other of document.querySelectorAll(".prose__show")) other.setAttribute("aria-pressed", String(other === button));
-    });
-</script></body></html>`;
-
-async function open(page: Page, theme: string): Promise<void> {
-  await page.setContent(html(theme));
-  for (const path of stylesheets) await page.addStyleTag({ path });
-  await page.addStyleTag({ content: "*, *::before, *::after { transition: none !important; animation: none !important; }" });
-  const ink = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--card-ink").trim());
-  expect(ink).toMatch(/^#[0-9a-f]{6}$/i);
-}
+</ul></div></section></body></html>`;
 
 interface Look {
   ratio: number;
+  color: string;
   background: string;
   hover: boolean;
   focus: boolean;
   outline: string;
 }
 
-// Text contrast over the composited background, with any CSS colour syntax resolved by a canvas.
-const look = (page: Page, nth: number): Promise<Look> =>
-  page.locator(".prose__show").nth(nth).evaluate((el) => {
-    const ctx = document.createElement("canvas").getContext("2d", { willReadFrequently: true })!;
-    const rgba = (css: string) => {
-      ctx.clearRect(0, 0, 1, 1);
-      ctx.fillStyle = css;
-      ctx.fillRect(0, 0, 1, 1);
-      return [...ctx.getImageData(0, 0, 1, 1).data];
-    };
+function observeButtons() {
+  const buttons = document.querySelectorAll<HTMLButtonElement>(".prose__show");
+  const target = buttons[1];
+  const ctx = document.createElement("canvas").getContext("2d", { willReadFrequently: true })!;
+  const rgba = (css: string) => {
+    ctx.clearRect(0, 0, 1, 1);
+    ctx.fillStyle = css;
+    ctx.fillRect(0, 0, 1, 1);
+    return [...ctx.getImageData(0, 0, 1, 1).data];
+  };
+  const look = (nth: number): Look => {
+    const el = buttons[nth];
     const layers: number[][] = [];
     for (let node: Element | null = el; node; node = node.parentElement) {
       const layer = rgba(getComputedStyle(node).backgroundColor);
@@ -59,12 +48,66 @@ const look = (page: Page, nth: number): Promise<Look> =>
     const [a, b] = [lum(rgba(getComputedStyle(el).color)), lum(bg)].sort((x, y) => y - x);
     return {
       ratio: (a + 0.05) / (b + 0.05),
+      color: getComputedStyle(el).color,
       background: getComputedStyle(el).backgroundColor,
       hover: el.matches(":hover"),
       focus: el.matches(":focus-visible"),
       outline: getComputedStyle(el).outlineWidth,
     };
+  };
+
+  let frames: Promise<Look[]>;
+  target.addEventListener("click", () => {
+    target.setAttribute("aria-pressed", String(target.getAttribute("aria-pressed") !== "true"));
+    frames = new Promise<Look[]>((resolve) => {
+      // Sample synchronously before the first paint, then at every frame through two idle frames.
+      const samples = [look(1)];
+      let idle = 0;
+      const sample = () => {
+        samples.push(look(1));
+        idle = target.getAnimations().length ? 0 : idle + 1;
+        if (idle < 2) requestAnimationFrame(sample);
+        else resolve(samples);
+      };
+      requestAnimationFrame(sample);
+    });
   });
+  return { look, frames: () => frames };
+}
+
+async function open(page: Page, theme: string, input: "mouse" | "keyboard" | "touch") {
+  await page.setContent(html(theme));
+  for (const path of stylesheets) await page.addStyleTag({ path });
+  const ink = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--card-ink").trim());
+  expect(ink).toMatch(/^#[0-9a-f]{6}$/i);
+  const button = page.locator(".prose__show").nth(1);
+  if (input !== "touch") await button.hover();
+  // Let stylesheet loading and the initial hover finish before measuring the press.
+  await page.evaluate(async () => {
+    await Promise.all(document.getAnimations().map((animation) => animation.finished));
+  });
+  const probe = await page.evaluateHandle(observeButtons);
+  const look = (nth: number) => probe.evaluate((p, index) => p.look(index), nth);
+  const toggle = async (pressed: boolean) => {
+    if (input === "keyboard") await page.keyboard.press("Enter");
+    else if (input === "touch") {
+      await button.tap();
+      await button.hover(); // Reproduce sticky hover even when the emulator drops it after a tap.
+    } else await button.click();
+    expect(await button.getAttribute("aria-pressed")).toBe(String(pressed));
+    const frames = await probe.evaluate((p) => p.frames());
+    if (input !== "touch") expect(frames.every((frame) => frame.hover)).toBe(true);
+    if (input === "keyboard") expect(frames.every((frame) => frame.focus && frame.outline === "3px")).toBe(true);
+    const ratios = frames.map((frame) => frame.ratio);
+    const trace = ratios.map((r) => r.toFixed(2)).join(", ");
+    expect.soft(Math.min(...ratios), `aria-pressed=${pressed}, contrast by frame: ${trace}`).toBeGreaterThanOrEqual(4.5);
+    const state = await look(1);
+    expect(state.hover).toBe(true);
+    expect(state.ratio).toBeGreaterThanOrEqual(4.5);
+    return state;
+  };
+  return { look, toggle };
+}
 
 describe.each(["light", "dark"])("active Show button in the %s theme", (theme) => {
   let browser: Browser;
@@ -77,50 +120,42 @@ describe.each(["light", "dark"])("active Show button in the %s theme", (theme) =
 
   afterAll(async () => {
     await browser?.close();
-  });
+  }, 60_000);
 
   test("keeps its colours while the mouse stays on it", async () => {
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
-    await open(page, theme);
-    await page.locator(".prose__show").nth(1).click();
-    const hovered = await look(page, 1);
+    const { look, toggle } = await open(page, theme, "mouse");
+    const hovered = await toggle(true);
     await page.mouse.move(0, 0);
-    const away = await look(page, 1);
-    expect(hovered.hover).toBe(true);
-    expect(hovered.ratio).toBeGreaterThanOrEqual(4.5);
+    const away = await look(1);
     expect(hovered.background).toBe(away.background);
+    expect(hovered.color).toBe(away.color);
+    await toggle(false);
     await page.locator(".prose__show").nth(0).hover();
-    expect((await look(page, 0)).ratio).toBeGreaterThanOrEqual(4.5);
+    expect((await look(0)).ratio).toBeGreaterThanOrEqual(4.5);
+    await page.close();
   }, 60_000);
 
   test("keeps its colours and focus ring when chosen from the keyboard", async () => {
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
-    await open(page, theme);
+    const { toggle } = await open(page, theme, "keyboard");
     await page.keyboard.press("Tab");
     await page.keyboard.press("Tab");
-    await page.keyboard.press("Enter");
-    await page.locator(".prose__show").nth(1).hover();
-    const state = await look(page, 1);
-    expect(state.focus).toBe(true);
-    expect(state.outline).toBe("3px");
-    expect(state.ratio).toBeGreaterThanOrEqual(4.5);
+    await toggle(true);
+    await toggle(false);
+    await page.close();
   }, 60_000);
 
   test("keeps its colours after a tap on a 360 px phone", async () => {
     const context = await browser.newContext({ viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true });
     const page = await context.newPage();
-    await open(page, theme);
+    const { look, toggle } = await open(page, theme, "touch");
     const shows = page.locator(".prose__show");
-    const rest = await look(page, 0);
-    await shows.nth(1).tap();
-    // Phones keep :hover on the tapped button; the emulator does not, so hover it explicitly.
-    await shows.nth(1).hover();
-    const tapped = await look(page, 1);
-    expect(await shows.nth(1).getAttribute("aria-pressed")).toBe("true");
-    expect(tapped.hover).toBe(true);
-    expect(tapped.ratio).toBeGreaterThanOrEqual(4.5);
+    const rest = await look(0);
+    await toggle(true);
+    await toggle(false);
     await shows.nth(0).hover();
-    expect((await look(page, 0)).background).toBe(rest.background);
+    expect((await look(0)).background).toBe(rest.background);
     await context.close();
   }, 60_000);
 });

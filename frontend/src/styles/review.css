@@ -712,6 +712,8 @@ button.san--best:hover {
 .prose__show {
   flex: none;
   padding-inline: var(--space-3);
+  /* Swap the text and background together on both selection and release. */
+  transition-property: transform, box-shadow;
 }
 
 /* The shown line stays dark under a pointer, keyboard focus or a sticky touch hover. */
