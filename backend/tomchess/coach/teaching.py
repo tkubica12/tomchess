@@ -571,9 +571,10 @@ def _escape(board: chess.Board, previous: chess.Move, move: chess.Move, after: c
                       f"{who} napadá {target}. Po ústupu na {destination} už může {capturer} při výměně vzít {guard}.",
                       "A retreat need not leave the line of attack if taking would cost the attacker more." if en else
                       "Při ústupu hledej i krytá pole, kde by soupeř za braní zaplatil dražší figurou.")
-    other_targets = [t for t in _attacks(board, attacker) if t != move.from_square
-                     and motifs.VALUES[board.piece_type_at(t)] >= 3 and after.is_legal(chess.Move(attacker, t))]
-    if other_targets and not _recapture(after, move.to_square, None):
+    fork = motifs.fork_targets(board, attacker)
+    other_targets = [t for t in fork if t != move.from_square and after.is_legal(chess.Move(attacker, t))
+                     and motifs.is_fork_target(after, attacker, t)]
+    if move.from_square in fork and other_targets and not _recapture(after, move.to_square, None):
         other_target = _target(board, other_targets[0], en)
         other_field = chess.square_name(other_targets[0])
         return Lesson(f"{who} forked {target} and {other_target}. Moving from {origin} to {destination} saves one, but the other on {other_field} is still attacked." if en else
@@ -925,9 +926,22 @@ def _move_lesson(m: dict, board: chess.Board, move: chess.Move, after: chess.Boa
                     and motifs.VALUES[after.piece_type_at(reply.to_square)] >= 3
                     and not _recapture(after, move.to_square, None)
                     and move.to_square not in after.attacks(previous.to_square)):
+                guard = next(iter(board.attackers(color, move.from_square)), None)
+                if guard is not None and not motifs.is_fork_target(board, previous.to_square, move.from_square):
+                    defender = _target(board, guard, en, False).capitalize()
+                    protected = _target(board, move.from_square, en)
+                    attacker = _target(board, previous.to_square, en, False)
+                    target = _target(board, reply.to_square, en)
+                    point = (f"{defender} already guards {protected}. After {m['san']}, {attacker} still attacks {target}." if en else
+                             f"{defender} už kryje {protected}. Po {to_czech(m['san'])} ale {attacker} dál napadá {target}.")
+                    escape = Lesson(point, "When two pieces are attacked, where could you take back without losing material?" if en else
+                                    "Když jsou napadené dvě figury, na kterém poli můžeš dobrat beze ztráty?")
                 if best and board.is_capture(best) and m["materialChange"]["best"] > m["materialChange"]["played"]:
                     contrast = (f" Stockfish prefers {san}: its line leaves {side} better off in material." if en else
                                 f" Stockfish doporučuje {san}. V jeho variantě vychází {side.lower()} materiálně lépe.")
+                    if motifs.balance(board, color) + m["materialChange"]["best"] <= 0:
+                        contrast = (f" Stockfish prefers {san}: {side}’s material balance would be better than after {m['san']} and {after.san(reply)}." if en else
+                                    f" Stockfish doporučuje {san}. {side} by na tom byl materiálně lépe než po {to_czech(m['san'])} a {to_czech(after.san(reply))}.")
                     return Lesson(escape.point + contrast, escape.habit)
                 return escape
             if ("hanging_piece" in m["reasons"] and after.is_capture(reply) and reply.to_square == move.to_square

@@ -319,12 +319,11 @@ def reach_claim(board: chess.Board, move: chess.Move, you: chess.Color | None,
     lbl, lbl_en = in_line(label(board, move), context)
     after = board.copy(stack=False)
     after.push(move)
-    return piece_reach(after, move.to_square, you, (f"po {lbl}", f"after {lbl_en}"),
-                       fork=len(motifs.forks(board, move)) >= 2)
+    return piece_reach(after, move.to_square, you, (f"po {lbl}", f"after {lbl_en}"), check_fork=True)
 
 
 def piece_reach(after: chess.Board, square: int, you: chess.Color | None, where: tuple[str, str],
-                fork: bool = False) -> tuple[str, str]:
+                check_fork: bool = False) -> tuple[str, str]:
     piece = after.piece_at(square)
     nom, _acc, _few, _many, gender = CS[piece.piece_type]
     owner_cs = _owner_cs(piece.color, you, "nom", gender)
@@ -335,6 +334,8 @@ def piece_reach(after: chess.Board, square: int, you: chess.Color | None, where:
     head_cs = f"{where[0]} napadá {owner_cs} {nom} na {name}"
     head_en = f"{where[1]} {owner_en} {EN[piece.piece_type]} on {name} attacks"
     if targets:
+        # The suffix describes the whole list, not just a subset of the attacked pieces.
+        fork = check_fork and len(targets) >= 2 and len(motifs.fork_targets(after, square)) == len(targets)
         cs = _join([f"{_owner_cs(t.color, you, 'acc', CS[t.piece_type][4])} {CS[t.piece_type][1]} na "
                     f"{chess.square_name(sq)}" for sq, t in targets], "a")
         en = _join([f"{_owner_en(t.color, you)} {EN[t.piece_type]} on {chess.square_name(sq)}" for sq, t in targets],

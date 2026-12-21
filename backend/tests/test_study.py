@@ -66,6 +66,7 @@ def test_counterattack_and_habit_depend_on_the_reply_and_whether_it_was_played(l
     after["eval"]["cp"] = -700
     a.update(summarise(a["positions"], g["humanColor"]))
     card = teaching.lesson(a, 8, lang)
+    assert set(forks(chess.Board(before["fen"]), chess.Move.from_uci("e5f7"))) == {chess.G5, chess.H8}
     actual = "V partii" if lang == "cs" else "In the game"
     assert actual in card.point and all(square in card.point for square in ("g5", "h8", "g2", "h1"))
     assert ("rošáda" if lang == "cs" else "Castling") in card.point
@@ -306,9 +307,34 @@ def test_resigning_while_ahead_names_the_player_and_respects_the_outlook_thresho
     assert ahead not in teaching.overview(g, a, lang)["end"]
 
 
+def test_a_defended_bishop_is_not_a_fork_target_for_a_queen():
+    board = chess.Board("rnb2k1r/p1Q1np1p/p2p1rp1/8/4P3/8/PPPP1PPP/RNB1K1NR w KQ - 1 9")
+    move = board.parse_san("Qc3")
+    assert not forks(board, move)
+    board.remove_piece_at(chess.E7)
+    assert set(forks(board, move)) == {chess.C8, chess.F6}
+
+
+@pytest.mark.parametrize("lang", ["cs", "en"])
+def test_moving_a_guarded_bishop_leaves_the_queen_attacked_not_saved_from_a_fork(lang):
+    _, a = study_data("Qc3 Bg4 Qh3 Bxh3 Nxh3", fen="rnb2k1r/p1Q1np1p/p2p1qp1/8/4P3/8/PPPP1PPP/RNB1K1NR w KQ - 1 9")
+    before, after = a["positions"][1:3]
+    before["lines"] = pos(before["fen"], DRAW, [(["f6c3", "b1c3", "b8c6", "g1e2"], DRAW)])["lines"]
+    after["lines"] = pos(after["fen"], DRAW, [(["c3f6", "h8g8", "f6g5"], DRAW)])["lines"]
+    after["eval"]["cp"] = 70
+    a.update(summarise(a["positions"], "white"))
+    assert not forks(chess.Board(a["positions"][0]["fen"]), chess.Move.from_uci("c7c3"))
+    card = teaching.lesson(a, 1, lang)
+    assert all(s in card.point for s in ("e7", "c8", "g4", "c3", "f6"))
+    assert ("dál napadá dámu na f6" if lang == "cs" else "still attacks the queen on f6") in card.point
+    assert ("lépe než po Sg4 a Dxf6" if lang == "cs" else "better than after Bg4 and Qxf6") in card.point
+    assert not any(s in text for text in card.readings() for s in ("vidlič", "fork", "zachránil", "saves one"))
+
+
 def test_saving_one_of_two_forked_rooks_does_not_ignore_the_attack():
     _, a = study_data("O-O-O Nxf2 Rd2", color="black", fen="r2k3r/pbp2pp1/p6p/3Np3/4n3/2B2N1P/1PP2PP1/R3K2R w KQ - 2 14")
     positions = a["positions"]
+    assert set(forks(chess.Board(positions[1]["fen"]), chess.Move.from_uci("e4f2"))) == {chess.D1, chess.H1}
     positions[1]["lines"] = pos(positions[1]["fen"], DRAW, [(["e4f2", "f3e5", "f2d1"], DRAW)])["lines"]
     positions[2]["eval"]["cp"] = 607
     positions[2]["lines"] = pos(positions[2]["fen"], DRAW, [(["f3e5", "f7f6"], DRAW)])["lines"]

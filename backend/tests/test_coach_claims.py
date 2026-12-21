@@ -61,6 +61,17 @@ def cite(facts: Facts, cs_text: str) -> str:
 # ------------------------------------------------------------------ audit errors
 
 
+def test_reach_does_not_label_a_defended_bishop_as_part_of_a_fork():
+    board = chess.Board("rnb2k1r/p1Q1np1p/p2p1rp1/8/4P3/n7/PPPP1PPP/RNB1K1NR w KQ - 1 9")
+    move = board.parse_san("Qc3")
+    cs, en = C.reach_claim(board, move, chess.WHITE)
+    assert all(sq in text for text in (cs, en) for sq in ("a3", "f6", "c8"))
+    assert "vidlička" not in cs and "fork" not in en
+    board.remove_piece_at(chess.E7)
+    cs, en = C.reach_claim(board, move, chess.WHITE)
+    assert "vidlička" in cs and "fork" in en
+
+
 def test_game_a_the_piece_taken_and_who_gains_come_from_the_line_position():
     # After 10. exd5 Bxf2+ 11. Kxf2 Nxh5 Black takes White's queen on h5, not "you win the knight on h5".
     board = board_after(GAME_A)
