@@ -131,15 +131,15 @@ def test_czech_and_english_notation_are_both_understood():
 
 
 def test_validator_drops_unverified_moves_and_claims():
-    facts = Facts(moves={"Jf3", "Sc4", "e5", "Jxe5"}, numbers={"62%"}, endorsed={("e5", "")},
+    facts = Facts(moves={"Jf3", "Sc4", "e5", "Jxe5"}, endorsed={("e5", "")},
                   grades={("Sc4", ""): {"inaccuracy"}}, you=chess.WHITE)
     text = ("Zahrál jsi Jf3. Lepší bylo Nc3. Po Sc4 dáš mat. Získáš dámu. Ztratíš jezdce. "
             "Šance klesla na 62 %. Šance je 40 %. Pole f7 je slabé. Hraj d4. Příště zahraj Nf3.")
     checked = check(text, facts)
-    assert checked.text == "Zahrál jsi Jf3. Šance klesla na 62 %. Pole f7 je slabé. Příště zahraj Jf3."
-    assert checked.dropped == 6
+    assert checked.text == "Zahrál jsi Jf3. Příště zahraj Jf3."
+    assert checked.dropped == 8
     assert [code for _fragment, code in checked.rejected] == ["move", "own_words", "own_words", "material", "number",
-                                                               "move"], "every rejection says why"
+                                                               "number", "wording", "move"], "every rejection says why"
     numbered = check("Tahem **4. Jxe5** jsi hrál aktivně. Po 4… e5 hraj Sc4.\n\nPravidlo: kryj figury.", facts)
     assert numbered.text == "Tahem 4.\u00a0Jxe5 jsi hrál aktivně. Po 4…\u00a0e5 hraj Sc4.\n\nPravidlo: kryj figury."
     tight = check("Tah 3.Sc4 je nepřesný. Lepší bylo 3…e5.", facts)
@@ -181,12 +181,12 @@ def test_validator_takes_signs_order_squares_and_material_from_the_verified_posi
 
 
 def test_english_text_gets_the_same_checks_and_english_notation():
-    facts = Facts(moves={"Jf3", "Sc4", "e5", "Jxe5"}, numbers={"62%"}, you=chess.WHITE)
+    facts = Facts(moves={"Jf3", "Sc4", "e5", "Jxe5"}, you=chess.WHITE)
     text = ("You played Nf3. Nc3 was better. After Bc4 you deliver mate. You win the queen. You lose a knight. "
             "Your outlook fell to 62 %. It is 40 %. The f7 square is weak. Play d4. Next time play Jf3.")
     checked = check(text, facts, "en")
-    assert checked.text == "You played Nf3. Your outlook fell to 62 %. The f7 square is weak. Next time play Nf3."
-    assert checked.dropped == 6
+    assert checked.text == "You played Nf3. Next time play Nf3."
+    assert checked.dropped == 8
     assert check("Bc4 is checkmate.", facts, "en").dropped == 1
     assert check("Then you get mated.", facts, "en").dropped == 1
     assert check("Získáš dámu.", facts, "en").dropped == 1, "a Czech claim is checked in an English text too"
@@ -316,10 +316,11 @@ class FakeLLM:
         if self.down:
             raise RuntimeError("model down")
         if prompt.startswith("Napiš krátké shrnutí"):
-            return '```json\n{"summary": "Krátká partie, ve které ses vzdal.", "moments": {}}\n```'
+            return '```json\n{"summary": "[T1].", "moments": {}}\n```'
         if prompt.startswith("Write a short summary"):
-            return '{"summary": "A short game you resigned.", "moments": {}}'
-        return self.replies.pop(0) if self.replies else "Dobrý tah."
+            return '{"summary": "[T1].", "moments": {}}'
+        reply = self.replies.pop(0) if self.replies else "Dobrý tah."
+        return reply(prompt) if callable(reply) else reply
 
     async def close(self):
         return None
@@ -359,7 +360,7 @@ def test_finished_game_gets_full_review_automatically(coached):
     assert analysis["moves"][0]["mine"]["moves"][:2] == [body["game"]["moves"][0]["uci"], body["game"]["moves"][1]["uci"]]
     assert "human" in analysis["positions"][0] and "human" not in analysis["positions"][1]
     assert analysis["accuracy"]["white"] is not None
-    assert analysis["coach"] == {"status": "done", "summary": {"text": "Krátká partie, ve které ses vzdal.",
+    assert analysis["coach"] == {"status": "done", "summary": {"text": "Partie skončila tvou prohrou. Tvoje přesnost byla 100 %, soupeřova 100 %.",
                                                                 "variants": []}, "moments": {}, "at": analysis["coach"]["at"],
                                  "lang": "cs"}
     assert "userId" not in analysis
@@ -390,7 +391,8 @@ def test_questions_are_answered_from_engine_calculation(coached):
     assert answer.status_code == 200, answer.text
     body = answer.json()
     assert body["checked"] == {"san": "Nf3", "uci": "g1f3", "legal": True}
-    assert body["answer"]["text"] == "Po Jf3 je pozice v pořádku."
+    assert body["answer"]["text"].startswith("1.\u00a0Jf3: stejně dobrý jako nejlepší.")
+    assert "tvůj jezdec na f3" in body["answer"]["text"] and "možnéDůvody" in coached.llm.calls[-1]["prompt"]
     assert "dotazovanýTah" in coached.llm.calls[-1]["prompt"]
     assert body["answer"]["variants"][0]["moves"][0] == "g1f3"
 
@@ -561,7 +563,8 @@ def test_english_account_gets_english_coach_and_keeps_each_language_apart(coache
     coach = h.client.get(f"/api/games/{gid}/analysis").json()["analysis"]["coach"]
     assert coach == {"status": "missing"}, "an older Czech summary is not shown to an English account"
     calls = len(h.llm.calls)
-    assert h.post(f"/api/games/{gid}/coach/review").json()["summary"]["text"] == "A short game you resigned."
+    assert h.post(f"/api/games/{gid}/coach/review").json()["summary"]["text"] == \
+        "You lost the game. Your accuracy was 100%, your opponent's 100%."
     assert not CZECH_LETTERS.search(h.llm.calls[-1]["prompt"]), h.llm.calls[-1]["prompt"]
     analysis = h.client.get(f"/api/games/{gid}/analysis").json()["analysis"]
     assert analysis["coach"]["lang"] == "en" and "coachByLang" not in analysis
@@ -577,14 +580,15 @@ def test_english_account_gets_english_coach_and_keeps_each_language_apart(coache
 
     h.llm.replies = ["After Nf3 the position is fine. Qh5 would not work.", "After Nf3 the position is fine."]
     answer = h.post(f"/api/games/{gid}/coach/ask", {"ply": 0, "moves": [], "question": "Why not Jf3?"}).json()
-    assert answer["checked"]["san"] == "Nf3" and answer["answer"]["text"] == "After Nf3 the position is fine."
+    assert answer["checked"]["san"] == "Nf3" and "your knight on f3" in answer["answer"]["text"]
+    assert "possibleReasons" in h.llm.calls[-1]["prompt"]
     assert "askedMove" in h.llm.calls[-1]["prompt"]
     illegal = h.post(f"/api/games/{gid}/coach/ask", {"ply": 0, "moves": [], "question": "Why not Bxf7?"}).json()
     assert illegal["answer"]["text"] == "Bxf7 cannot be played in this position."
 
     set_language(h, "cs")
     analysis = h.client.get(f"/api/games/{gid}/analysis").json()["analysis"]
-    assert analysis["coach"]["summary"]["text"] == "Krátká partie, ve které ses vzdal."
+    assert analysis["coach"]["summary"]["text"] == "Partie skončila tvou prohrou. Tvoje přesnost byla 100 %, soupeřova 100 %."
     h.llm.replies = ["Tah e4 obsazuje střed."]
     czech = h.post(f"/api/games/{gid}/coach/explain", {"ply": 0, "more": False}).json()
     assert czech["text"] == "Tah e4 obsazuje střed.", "each language has its own cached explanation"
@@ -593,4 +597,4 @@ def test_english_account_gets_english_coach_and_keeps_each_language_apart(coache
 def test_new_game_is_reviewed_in_the_account_language(coached):
     set_language(coached, "en")
     coach = finished_game(coached)["analysis"]["coach"]
-    assert coach["lang"] == "en" and coach["summary"]["text"] == "A short game you resigned."
+    assert coach["lang"] == "en" and coach["summary"]["text"] == "You lost the game. Your accuracy was 100%, your opponent's 100%."

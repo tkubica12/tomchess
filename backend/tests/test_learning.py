@@ -11,6 +11,7 @@ from tomchess.learning import imports, rating, stats
 from tomchess.learning.imports import ChessCom
 
 from .conftest import Harness, make_settings
+from .test_coach_claims import cited
 from .test_review import DRAW, FakeLLM, chain, finished_game, pos
 
 # --------------------------------------------------------------------- rating
@@ -280,7 +281,7 @@ def test_live_comment_offers_an_equally_good_move_as_an_example(coached):
     state = game
     for uci in ["e2e4", "b1c3", "a2a3"]:
         state = h.wait_bot(h.move(state, uci).json())
-    h.llm.replies = ["Šlo brát pěšce, například 3. Jxd5 nebo 3. exd5."]
+    h.llm.replies = [cited("šlo brát pěšce, například 3.\u00a0Jxd5 nebo 3.\u00a0exd5")]
     body = h.post(f"/api/games/{game['id']}/coach/comment", {"ply": 4}).json()
     prompt = h.llm.calls[-1]["prompt"]
     assert "lepšíTah" in prompt and "stejněDobrýJeTaké" in prompt and "například" in prompt
@@ -291,12 +292,12 @@ def test_live_comment_offers_an_equally_good_move_as_an_example(coached):
                            headers={"X-CSRF-Token": h.csrf, "Origin": "http://localhost:5173"})
     assert english.status_code == 200
     h.llm.replies = ["You could take a pawn, for example 3. Jxd5 or 3. exd5. That wins the queen.",
-                     "You could take a pawn, for example 3. Jxd5 or 3. exd5."]
+                     cited("you could take the pawn, for example 3.\u00a0Nxd5 or 3.\u00a0exd5")]
     body = h.post(f"/api/games/{game['id']}/coach/comment", {"ply": 4}).json()
     prompt = h.llm.calls[-1]["prompt"]
     assert "That wins the queen" in prompt, "the rejected sentence goes back to the model with its reason"
     assert "betterMove" in prompt and "equallyGoodIs" in prompt and "for example" in prompt
-    assert body["text"].replace("\u00a0", " ") == "You could take a pawn, for example 3. Nxd5 or 3. exd5.", \
+    assert body["text"].replace("\u00a0", " ") == "You could take the pawn, for example 3. Nxd5 or 3. exd5.", \
         "a comment is cached per language and checked like a Czech one"
 
 
@@ -307,9 +308,9 @@ def test_live_comment_after_a_takeback_belongs_to_the_new_position(coached):
     state = game
     for uci in ["e2e4", "g1f3"]:
         state = h.wait_bot(h.move(state, uci).json())
-    h.llm.replies = ["Dobrý vývoj jezdce."]
+    h.llm.replies = [cited("tahem 2.\u00a0Jf3 se tvůj jezdec poprvé zapojuje do hry")]
     first = h.post(f"/api/games/{game['id']}/coach/comment", {"ply": 2}).json()
-    assert first["text"] == "Dobrý vývoj jezdce."
+    assert first["text"] == "Tahem 2.\u00a0Jf3 se tvůj jezdec poprvé zapojuje do hry."
     for _ in range(2):
         state = h.post(f"/api/games/{game['id']}/takeback", {"expectedRevision": state["revision"]}).json()
     assert state["moves"] == []
@@ -317,6 +318,6 @@ def test_live_comment_after_a_takeback_belongs_to_the_new_position(coached):
         state = h.wait_bot(h.move(state, uci).json())
     assert [m["uci"] for m in state["moves"]][:3] == ["e2e4", "c7c5", "g1f3"]
     calls = len(h.llm.calls)
-    h.llm.replies = ["Jezdec jde do hry."]
+    h.llm.replies = [cited("tahem 2.\u00a0Jf3 se tvůj jezdec přibližuje ke středu")]
     again = h.post(f"/api/games/{game['id']}/coach/comment", {"ply": 2}).json()
-    assert len(h.llm.calls) == calls + 1 and again["text"] == "Jezdec jde do hry."
+    assert len(h.llm.calls) == calls + 1 and again["text"] == "Tahem 2.\u00a0Jf3 se tvůj jezdec přibližuje ke středu."

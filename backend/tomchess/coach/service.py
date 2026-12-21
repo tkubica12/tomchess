@@ -23,6 +23,7 @@ from ..analysis.opening_names import localize
 from ..games.rules import build_board
 from . import claims as C
 from . import notation
+from . import questions
 from .validate import Checked, Facts, check
 
 log = logging.getLogger(__name__)
@@ -54,11 +55,8 @@ Pravidla:
 - Piš česky a hráči tykej. Krátce, konkrétně a přátelsky, bez obecných frází.
 - Šachy sám nepočítáš. Vycházíš jen z faktů v JSON, které spočítal engine; nic si nedomýšlej.
 - Tahy piš přesně tak, jak jsou ve faktech, v české notaci (K král, D dáma, V věž, S střelec, J jezdec, pěšec bez písmene). Žádný jiný tah ani variantu nepiš.
-- Materiál, napadené, kryté a vázané figury, šach, mat, hrozby, vynucené tahy, vidličky a strukturu pěšců nepiš vlastními slovy, jen citací [T3] ze seznamu ověřenáTvrzení, jako samostatnou větu s tečkou nebo za středníkem: „Tohle je hrubá chyba. [T4]. Lepší bylo 10… Jf6.“ Když tvrzení chybí, fakt vynech.
-- Co tah bere nebo napadá, smíš napsat sám, ale s tím tahem ve stejné větě: „Lepší bylo 4. Dxc4, které bere pěšce na c4.“
-- Jinak piš vlastními slovy jen myšlenku tahu (vývoj, střed, bezpečí krále, aktivita figur), známku, lepší tah z faktů a obecné pravidlo.
-- Netvrď, že tah něčemu zabrání, předejde nebo něco dovolí, pokud to přímo neukazují ověřené varianty; napiš raději, co tah udělá.
-- Čísla a procenta uváděj jen ta, která jsou ve faktech. Hodnocení enginu v pěšcích neuváděj.
+- Odpověď slož z citací ze seznamu ověřenáTvrzení. Vrať jen vybrané odkazy jako celé věty s tečkou: „[T4]. [T7]. [T9].“ Kód místo nich vloží věty. Každou použij jen jednou. Odkazy nejsou poznámky pod čarou!
+- Vyber nejprve odpověď či hodnocení, pak konkrétní důvod a užitečný tip. Dej přednost významu před výčtem polí. Co chybí, vynech. Žádná vlastní fakta, pohyby, popisy polohy, čísla ani procenta. Nepřepisuj citace vlastními slovy.
 - Používej správné české šachové výrazy (figura, pěšec, jezdec, střelec, věž, dáma, král, braní, šach, mat, vidlička, vazba, rošáda), nikdy „kámen“.
 - Hráče neoslovuj jménem a nepiš žádné osobní údaje.
 - Piš prostý text bez Markdownu (žádné hvězdičky, nadpisy ani odrážky). Tahy s číslem piš jako „4. Jxe5“ nebo „4… Jf6“."""
@@ -68,23 +66,18 @@ SHORT_TASK = ("Vysvětli tento tah ve 2–3 větách: co tah udělal, proč je d
 MORE_TASK = ("Vysvětli tento tah podrobněji v 5–8 větách: myšlenku nebo hrozbu v pozici, co se stane po zahraném tahu "
              "(projdi ověřenou odpověď soupeře), proč je lepší pokračování lepší (projdi jeho první tahy) "
              "a jedno pravidlo pro příště.")
-ASK_TASK = ("Odpověz na otázku hráče ve 2–4 větách. Pokud se ptá na konkrétní tah, fakta obsahují jeho propočet "
-            "enginem: řekni, jak dobrý je ve srovnání s nejlepším tahem a proč, podle ověřené varianty.")
-COMMENT_TASK = ("Okomentuj hráčův právě zahraný tah v tréninkové partii jednou až dvěma krátkými větami "
-                "(nejvýš 30 slov). Řekni, co tah udělal; u chyby proč a co bylo lepší, u dobrého tahu ho pochval. "
-                "Nepiš procenta ani jiná čísla kromě čísla tahu. Varianty mají čísla tahů; tah s třemi tečkami "
-                "hraje černý, nepřipisuj tahy soupeře hráči. Když fakta uvádějí i stejně dobrý jiný tah, nepiš, "
-                "že správný byl jen jeden: napiš „například“ a řekni jejich společnou myšlenku.")
+ASK_TASK = ("Odpověz přímo na každou část otázky. Začni všemi citacemi z povinnéCitace, bez přeformulování. "
+            "Je-li uveden seznam možnéDůvody, přidej z něj aspoň jednu citaci jako konkrétní důvod. "
+            "Neodbočuj k jiným tahům ani k procentům.")
+COMMENT_TASK = ("Okomentuj právě zahraný tah v tréninku. Vyber dvě citace: známku tahu a jeho nejdůležitější "
+                "důsledek. U chyby přidej třetí citaci, co bylo lepší. Nejvýš 30 slov.")
 REVIEW_TASK = ("Napiš krátké shrnutí partie (2–3 věty) a ke každému klíčovému momentu 2–3 věty výkladu. "
                "Odpověz pouze jako JSON ve tvaru {\"summary\": \"...\", \"moments\": {\"<ply>\": \"...\"}} "
-               "s klíči ply z faktů.")
+               "s klíči ply z faktů. Pro summary vyber výsledek z tvrzeníShrnutí a jeden poučný moment. "
+               "Pro každý moment použij pouze jeho vlastní ověřenáTvrzení.")
 # Only facts with percentages need the rule about them.
-OUTLOOK = ("\n- Procenta „vyhlídky“ jsou očekávané skóre podle enginu (100 % jistá výhra, 50 % vyrovnaná pozice, "
-           "0 % jistá prohra). Nenazývej je šancí na výhru; piš třeba „vyhlídky 54 %“ nebo slovy, např. "
-           "„vyrovnaná pozice“.")
-OUTLOOK_EN = ("\n- The \"outlook\" percentages are the engine's expected score (100 % a certain win, 50 % an equal "
-              "position, 0 % a certain loss). Do not call them a chance of winning; write e.g. \"outlook 54%\" or in "
-              "words, e.g. \"an equal position\".")
+OUTLOOK = "\n- Vyhlídky jsou očekávané skóre podle enginu, ne šance na výhru. Použij pouze příslušnou citaci."
+OUTLOOK_EN = "\n- Outlook is the engine's expected score, not a win probability. Use only its corresponding citation."
 TASKS_CS = {"short": SHORT_TASK, "more": MORE_TASK, "ask": ASK_TASK, "comment": COMMENT_TASK, "review": REVIEW_TASK}
 
 # ------------------------------------------------------------------ English
@@ -94,11 +87,8 @@ Rules:
 - Write in English and address the player as "you". Short, concrete and friendly, no generic phrases.
 - You do not calculate chess yourself. Use only the facts in the JSON, which the engine computed; never invent anything.
 - Write moves exactly as they appear in the facts, in English algebraic notation (K king, Q queen, R rook, B bishop, N knight, pawns without a letter). Do not write any other move or line.
-- Never state material, attacked, defended or pinned pieces, check, mate, threats, forced moves, forks or pawn structure in your own words; only cite [T3] from verifiedClaims, as its own sentence with a full stop or after a semicolon: "That is a blunder. [T4]. 10… Nf6 was better." If no claim fits, leave the fact out.
-- What a move takes or attacks you may say yourself, with that move in the same sentence: "4. Qxc4 was better, which takes the pawn on c4."
-- Otherwise write in your own words only the idea of the move (development, centre, king safety, piece activity), the grade, the better move from the facts and a general rule.
-- Do not claim that a move prevents, avoids or allows something unless the verified lines show it; say what the move does instead.
-- Quote only numbers and percentages that are in the facts. Do not give engine evaluations in pawns.
+- Compose the answer from verifiedClaims. Return only selected references as complete sentences with full stops: "[T4]. [T7]. [T9]." Code inserts the sentences. Use each only once. These are NOT footnotes!
+- Choose the answer or grade first, then a concrete reason and useful advice. Prefer meaning to lists of squares. Omit missing facts. No free-form facts, movement, locations, numbers or percentages. Do not paraphrase citations.
 - Use correct English chess terms (piece, pawn, knight, bishop, rook, queen, king, capture, check, checkmate, fork, pin, castling).
 - Never address the player by name and never write personal data.
 - Write plain text without Markdown (no asterisks, headings or bullet points). Write numbered moves as "4. Nxe5" or "4… Nf6"."""
@@ -109,17 +99,15 @@ TASKS_EN = {
     "more": ("Explain this move in more detail in 5–8 sentences: the idea or threat in the position, what happens after "
              "the move played (walk through the opponent's verified reply), why the better continuation is better "
              "(walk through its first moves) and one rule for next time."),
-    "ask": ("Answer the player's question in 2–4 sentences. If they ask about a specific move, the facts contain its "
-            "engine calculation: say how good it is compared with the best move and why, following the verified line."),
-    "comment": ("Comment on the move the player just played in a training game in one or two short sentences "
-                "(at most 30 words). Say what the move did; for a mistake say why and what was better, praise a good "
-                "move. Do not write percentages or other numbers except move numbers. Lines carry move numbers; a move "
-                "with three dots is played by Black, do not credit the opponent's moves to the player. When the facts "
-                "also list another equally good move, do not say only one move was right: write \"for example\" and "
-                "say the idea they share."),
+    "ask": ("Answer each part of the question directly. Start with all requiredCitations, without paraphrasing. "
+            "If possibleReasons is present, include at least one of those citations as a concrete reason. "
+            "Do not stray to other moves or percentages."),
+    "comment": ("Comment on the move just played in training. Pick two citations: its grade and the most important "
+                "consequence. For a mistake, add a third citation saying what was better. At most 30 words."),
     "review": ("Write a short summary of the game (2–3 sentences) and 2–3 sentences of explanation for each key moment. "
                "Answer only as JSON in the form {\"summary\": \"...\", \"moments\": {\"<ply>\": \"...\"}} "
-               "with the ply keys from the facts."),
+               "with the ply keys from the facts. For summary select the result from summaryClaims and one "
+               "instructive moment. For each moment use only its own verifiedClaims."),
 }
 
 # The facts are built once in Czech; an English account gets the same facts with English keys, labels and notation.
@@ -136,7 +124,8 @@ KEY_EN = {
     "otázka": "question", "varianta": "line", "dotazovanýTah": "askedMove", "variantaPoNěm": "lineAfterIt",
     "hodnocení": "verdict", "zahranýTahVPartii": "moveInGame", "pravděpodobnéPokračování": "likelyContinuation",
     "lepšíTah": "betterMove", "stejněDobrýJeTaké": "equallyGoodIs", "nekrytéFiguryPoTahu": "undefendedAfterMove",
-    "ověřenáTvrzení": "verifiedClaims",
+    "ověřenáTvrzení": "verifiedClaims", "povinnéCitace": "requiredCitations", "tvrzeníShrnutí": "summaryClaims",
+    "možnéDůvody": "possibleReasons",
 }
 CLASS_EN = {
     "brilliant": "brilliant", "great": "great", "best": "best", "excellent": "excellent", "good": "good",
@@ -201,8 +190,51 @@ def _pct(x: float) -> int:
     return int(round(x * 100))
 
 
-def _number_forms(values: list[int]) -> set[str]:
-    return {f"{v}%" for v in values}
+def _grade_claim(facts: Facts, board: chess.Board, move: chess.Move, verdict: str) -> str:
+    label = C.label(board, move)
+    return facts.add_claim(f"{label}: {verdict}", f"{notation.english_text(label)}: {VALUE_EN[verdict]}")
+
+
+def _compact_grade(text: str, data: dict, lang: str) -> str:
+    """Merge adjacent grade and action sentences only when both name exactly the same move."""
+    played = data.get("zahranýTah", {})
+    grade = played.get("známka")
+    if not grade:
+        return text
+    label = notation.in_language(played["tah"], lang).replace(" ", C.NBSP)
+    grade = VALUE_EN[grade] if lang == "en" else grade
+    opening = f"{label}: {grade}. "
+    if text.startswith(opening):
+        rest = text[len(opening):]
+        for prefix in ("", "After ", "With ", "Po ", "Tahem ", "Při "):
+            start = prefix + label
+            if rest.startswith((start + " ", start + ",")):
+                return f"{start} ({grade}){rest[len(start):]}"
+    return text
+
+
+def _recommend(facts: Facts, board: chess.Board, san: list[str]) -> None:
+    if not san:
+        return
+    first = C.label(board, board.parse_san(notation.to_english(san[0])))
+    facts.add_claim(f"engine doporučuje {first}", f"the engine recommends {notation.english_text(first)}")
+    if len(san) > 1:
+        line = _numbered(board, san[:4])
+        facts.add_claim(f"zkus si přehrát variantu {line}", f"try playing through {notation.english_text(line)}")
+
+
+TIPS = (
+    ("před tahem si zkus najít nejsilnější odpověď soupeře", "before moving, look for your opponent’s strongest reply"),
+    ("při výměně počítej materiál až po dobrání", "when trading, count material after the recapture"),
+    ("před útokem zkontroluj, které figury máš kryté", "before attacking, check which of your pieces are defended"),
+    ("v zahájení zkus zapojit do hry oba jezdce i střelce", "in the opening, try to develop both knights and bishops"),
+    ("při hledání tahu si nejdřív projdi šachy a braní", "when choosing a move, look at checks and captures first"),
+)
+
+
+def _tips(facts: Facts) -> None:
+    for cs, en in TIPS:
+        facts.add_claim(cs, en)
 
 
 def _move_label(board: chess.Board, san_cz: str) -> str:
@@ -250,19 +282,36 @@ def _before(board: chess.Board, move: chess.Move) -> tuple[str, str]:
     return f"před tahem {lbl}", f"before {notation.english_text(lbl)}"
 
 
+def _position(game: dict, analysis: dict, ply: int) -> chess.Board:
+    """Retain history only when the replay matches this exact analysis position."""
+    board = chess.Board(analysis["positions"][ply]["fen"])
+    moves = game.get("moves") or analysis["moves"]
+    if len(moves) >= ply and all("uci" in m for m in moves[:ply]):
+        initial = game.get("initialFen") or (None if game.get("setupMoves") else analysis["positions"][0]["fen"])
+        replay = chess.Board(initial or chess.STARTING_FEN)
+        for uci in list(game.get("setupMoves") or []) + [m["uci"] for m in moves[:ply]]:
+            move = chess.Move.from_uci(uci) if uci and notation.UCI_TOKEN.fullmatch(uci) else None
+            if move is None or move not in replay.legal_moves:
+                log.warning("coach: incomplete move history at ply %d", ply)
+                return board
+            replay.push(move)
+        if replay.fen() == board.fen():
+            return replay
+    return board
+
+
 def move_facts(analysis: dict, game: dict, ply: int, prefix: str = "T") -> tuple[dict, Facts, list[dict]]:
     """Facts about the move played from position ``ply`` (or the position itself at the end)."""
     positions = analysis["positions"]
     pos = positions[ply]
-    board = chess.Board(pos["fen"])
+    board = _position(game, analysis, ply)
     human = game["humanColor"]
     facts = Facts(you=_color(human), prefix=prefix)
     data: dict = {
         "pozice": {"naTahu": COLOR_CZ[pos["turn"]], "hráčHraje": "bílými" if human == "white" else "černými",
                    "fen": pos["fen"]},
     }
-    numbers = [_pct(ep(pos["eval"], human))]
-    data["pozice"]["vyhlídkyHráče%"] = numbers[0]
+    data["pozice"]["vyhlídkyHráče%"] = _pct(ep(pos["eval"], human))
     variants: list[dict] = []
     if ply < len(analysis["moves"]):
         a = analysis["moves"][ply]
@@ -273,7 +322,8 @@ def move_facts(analysis: dict, game: dict, ply: int, prefix: str = "T") -> tuple
         facts.add_line([san_cz], board, detail=True)
         facts.grade(san_cz, a["cls"], board)
         before, after = _pct(a["epBefore"]), _pct(a["epAfter"])
-        numbers += [before, after]
+        _grade_claim(facts, board, played, CLASS_CZ[a["cls"]])
+        facts.add_claim(*C.outlook(board, played, after, before))
         data["zahranýTah"] = {
             "tah": _move_label(board, san_cz),
             "kdo": "hráč" if a["by"] == "human" else ("soupeř" if game.get("mode") == "imported" else "soupeř (bot)"),
@@ -287,6 +337,8 @@ def move_facts(analysis: dict, game: dict, ply: int, prefix: str = "T") -> tuple
         if a.get("best"):
             data["nejlepšíTah"] = notation.to_czech(a["best"]["san"])
             facts.add_line([data["nejlepšíTah"]], board, endorse_from=0)
+            better = C.label(board, chess.Move.from_uci(a["best"]["uci"]))
+            facts.add_claim(f"lepší bylo {better}", f"{notation.english_text(better)} was better")
         if ply + 1 < len(positions):
             following = positions[ply + 1]
             _mates(facts, chess.Board(following["fen"]), following.get("lines", [])[:1])
@@ -305,6 +357,9 @@ def move_facts(analysis: dict, game: dict, ply: int, prefix: str = "T") -> tuple
             # "5. Jf3 5… Jc6": the played move followed by the reply that punishes it is one verified line.
             facts.add_line([san_cz] + notation.czech_line(chess.Board(refutation["fen"]), refutation["moves"]), board,
                            endorse_from=1)
+            reply = _numbered(board, [san_cz] + notation.czech_line(chess.Board(refutation["fen"]), refutation["moves"][:3]))
+            facts.add_claim(f"podívej se na odpověď soupeře: {reply}",
+                            f"look at the opponent’s reply: {notation.english_text(reply)}")
     else:
         facts.root(board)
     others = []
@@ -312,13 +367,13 @@ def move_facts(analysis: dict, game: dict, ply: int, prefix: str = "T") -> tuple
         cz = notation.czech_line(board, line["pv"][:6])
         facts.add_line(cz, board, endorse_from=0 if index == 0 else 1)
         others.append({"tahy": cz, "vyhlídkyTáhnoucího%": _pct(ep(line, pos["turn"]))})
-        numbers.append(others[-1]["vyhlídkyTáhnoucího%"])
+        if index == 0:
+            _recommend(facts, board, cz)
     if others:
         data["nejlepšíVariantyEnginu"] = others
     _mates(facts, board, pos.get("lines", [])[:3])
     _forced(facts, board, pos.get("lines", []))
     facts.add_no_mate()
-    facts.numbers = _number_forms(numbers)
     return data, facts, variants
 
 
@@ -365,9 +420,12 @@ def fallback_text(data: dict, lang: str = "cs") -> str:
 
 
 FEEDBACK = {
+    "relevance": ("chybí odpověď na část otázky, uveď tuto citaci či tah", "missing part of the answer: include this citation or move"),
+    "reason": ("vysvětli proč pomocí některé z těchto citací", "explain why with one of these citations"),
     "move": ("tah, který není v ověřených variantách, nebo tahy v jiném pořadí či se znaménkem, které nemají",
              "a move that is not in the verified lines, or moves in another order or with a sign they do not have"),
-    "number": ("číslo nebo procento, které ve faktech není", "a number or percentage that is not in the facts"),
+    "number": ("čísla nebo procenta mimo citaci", "numbers or percentages outside a citation"),
+    "wording": ("vlastní popis pozice nebo pohybu, použij jen citace", "free description of the position or motion; use citations only"),
     "verdict": ("hodnocení tahu (lepší, nejlepší, dobrý, chyba…), které engine nedal",
                 "a verdict on a move (better, best, good, mistake…) that the engine did not give"),
     "cause": ("tvrzení, že tah něčemu zabrání nebo něco dovolí, které ověřené pozice nepotvrzují",
@@ -534,10 +592,17 @@ class Coach:
         return check(raw, facts, lang)
 
     async def _answer(self, task: str, data: dict, facts: Facts, tier: str, max_tokens: int, lang: str,
-                      retries: int) -> str | None:
+                      retries: int, plan: questions.AnswerPlan | None = None) -> str | None:
         """The model's text once it passes the check whole; a rejected text is written again with the reasons
         (up to ``retries`` times). None when no attempt passed: the caller answers from the facts alone."""
-        data["ověřenáTvrzení"] = facts.claim_list(lang, brief=task == "comment")
+        if task in ("short", "more"):
+            _tips(facts)
+        required = tuple(plan.required) if plan else ()
+        if required:
+            data["povinnéCitace"] = [f"[{cid}]" for cid in required]
+        if plan and plan.reasons:
+            data["možnéDůvody"] = [f"[{cid}]" for cid in plan.reasons]
+        data["ověřenáTvrzení"] = facts.claim_list(lang, brief=task == "comment", required=required)
         previous = None
         for attempt in range(retries + 1):
             try:
@@ -547,8 +612,10 @@ class Coach:
                     raise
                 return None
             result = await self._checked(raw, facts, lang)
+            if plan and result.text:
+                result.rejected.extend(plan.missing(result))
             if result.text and not result.rejected:
-                return result.text
+                return _compact_grade(result.text, data, lang)
             previous = (raw, result.rejected or [(raw.strip()[:160], "empty")])
             log.info("coach %s rejected (attempt %d): %s", task, attempt + 1,
                      ",".join(code for _f, code in previous[1]))
@@ -581,16 +648,14 @@ class Coach:
             data, facts, variants = move_facts(analysis, game, km["ply"], prefix=f"T{km['ply']}-")
             data["druhMomentu"] = {"good": "povedené rozhodnutí", "missed": "promarněná příležitost",
                                    "practice": "situace k procvičení"}[km["kind"]]
+            _tips(facts)
             data["ověřenáTvrzení"] = facts.claim_list(lang)
             moments_data[str(km["ply"])] = data
             moment_facts[str(km["ply"])] = facts
             all_variants[str(km["ply"])] = variants
         result = game.get("result") or {}
         summary_facts = Facts(you=_color(human))
-        for facts in moment_facts.values():
-            summary_facts.merge(facts)
         acc_h, acc_b = analysis["accuracy"].get(human), analysis["accuracy"].get(other(human))
-        summary_facts.numbers = {f"{v:.0f}%" for v in (acc_h, acc_b) if v is not None}
         data = {
             "partie": {
                 "hráčHraje": "bílými" if human == "white" else "černými",
@@ -605,6 +670,16 @@ class Coach:
             },
             "klíčovéMomenty": moments_data,
         }
+        summary_facts.add_claim(summary_fallback(data, "cs").rstrip("."), summary_fallback(data, "en").rstrip("."))
+        count = data["partie"]["početTahů"]
+        summary_facts.add_claim(f"počet tahů v partii: {count}", f"moves in the game: {count}")
+        for cls, n in analysis["counts"].get(human, {}).items():
+            if n:
+                summary_facts.add_claim(f"tvoje tahy se známkou „{CLASS_CZ[cls]}“: {n}",
+                                        f"your moves graded “{CLASS_EN[cls]}”: {n}")
+        data["tvrzeníShrnutí"] = summary_facts.claim_list(lang)
+        for facts in moment_facts.values():
+            summary_facts.merge(facts)
         # Parts that pass are kept; the whole JSON is written again with the reasons for the parts that did not.
         texts: dict[str, str] = {}
         previous = None
@@ -626,7 +701,7 @@ class Coach:
                     continue
                 checked = await self._checked(text, facts, lang)
                 if checked.text and not checked.rejected:
-                    texts[key] = checked.text
+                    texts[key] = checked.text if key == "summary" else _compact_grade(checked.text, moments_data[key], lang)
                 else:
                     rejected += [(f"{key}: {fragment}", code) for fragment, code in
                                  checked.rejected or [(text[:160], "empty")]]
@@ -693,7 +768,7 @@ class Coach:
         positions = analysis["positions"]
         if not 0 <= ply < len(positions):
             raise CoachError(422, "invalid_ply")
-        board = chess.Board(positions[ply]["fen"])
+        board = _position(game, analysis, ply)
         for uci in branch:
             move = chess.Move.from_uci(uci) if notation.UCI_TOKEN.fullmatch(uci) else None
             if move is None or move not in board.legal_moves:
@@ -704,9 +779,9 @@ class Coach:
         parsed = notation.parse_question(board, question)
         if parsed.problem in ("wrong_side", "wrong_number") and not branch and ply > 0:
             # "Proč ne 12. Jc3?" asked at the position after 12. Jf3 is about the move that led here.
-            earlier = chess.Board(positions[ply - 1]["fen"])
+            earlier = _position(game, analysis, ply - 1)
             again = notation.parse_question(earlier, question)
-            if again.problem is None and again.asked is not None:
+            if again.problem is None and (again.asked is not None or again.prefix):
                 ply, board, parsed = ply - 1, earlier, again
         if parsed.problem == "illegal":
             return {"question": question, "ply": ply, "moves": branch,
@@ -746,8 +821,11 @@ class Coach:
             "pozice": {"naTahu": COLOR_CZ[mover], "hráčHraje": "bílými" if human == "white" else "černými", "fen": fen},
             "nejlepšíTah": {"varianta": best_cz, "vyhlídkyTáhnoucího%": _pct(best_ep)},
         }
-        numbers = [_pct(best_ep)]
+        _recommend(facts, board, best_cz)
+        facts.add_claim(*C.outlook(board, chess.Move.from_uci(best["uci"]), _pct(best_ep)))
         checked = None
+        played = None
+        verdict_id = None
         if asked is not None:
             if asked.uci() == best["uci"]:
                 line = best  # one calculation, one number: the asked move is the engine's choice
@@ -777,20 +855,25 @@ class Coach:
                 _mates(facts, board, [line])
                 data["dotazovanýTah"] = {"tah": san_cz, "variantaPoNěm": asked_cz,
                                          "vyhlídkyTáhnoucího%": _pct(asked_ep), "hodnocení": verdict}
-                numbers.append(_pct(asked_ep))
+                facts.add_claim(*C.outlook(board, asked, _pct(asked_ep)))
                 variants.insert(0, variant("ask-move", f"Po {san_cz}", fen, line["pv"], line["pvSan"]))
+            if line is not None:
+                verdict_id = _grade_claim(facts, board, asked, data["dotazovanýTah"]["hodnocení"])
         elif not branch and ply < len(analysis["moves"]):
-            move_data, move_fact, move_variants = move_facts(analysis, game, ply)
+            played = board.parse_san(analysis["moves"][ply]["san"])
+            move_data, move_fact, move_variants = move_facts(analysis, game, ply, prefix=f"T{ply}-")
             data["zahranýTahVPartii"] = move_data.get("zahranýTah")
             facts.merge(move_fact)
-            numbers += [int(n.rstrip("%")) for n in move_fact.numbers]
             variants += move_variants
         facts.add_no_mate()
-        facts.numbers = _number_forms(numbers)
-        await self._spend(user_id)
-        text = await self._answer("ask", data, facts, "main", 1500, lang, retries=2)
+        best_move = chess.Move.from_uci(best["uci"])
+        plan = questions.plan(parsed, board, played, best_move, facts, verdict_id)
+        text = None
+        if not plan.unknown:
+            await self._spend(user_id)
+            text = await self._answer("ask", data, facts, "main", 1500, lang, retries=2, plan=plan)
         if not text:
-            text = _ask_fallback(facts, board, asked, data, chess.Move.from_uci(best["uci"]), lang)
+            text = _ask_fallback(facts, plan, lang)
         return {"question": question, "ply": ply, "moves": branch, "checked": checked,
                 "answer": {"text": text, "variants": _referenced(text, variants, True), "tier": "main"}}
 
@@ -846,6 +929,7 @@ class Coach:
                    else "mistake" if loss < BLUNDER else "blunder")
             data["zahranýTah"]["známka"] = CLASS_CZ[cls]
             facts.grade(played_cz, cls, board)
+            _grade_claim(facts, board, move, CLASS_CZ[cls])
             reply = notation.czech_line(board, same["pv"][:3])
             facts.add_line(reply, board, endorse_from=1)
             if len(reply) > 1:
@@ -854,6 +938,7 @@ class Coach:
                 better = notation.czech_line(board, best["pv"][:3])
                 facts.add_line(better, board, endorse_from=0)
                 data["lepšíTah"] = _numbered(board, better[:1])
+                facts.add_claim(f"lepší bylo {data['lepšíTah']}", f"{notation.english_text(data['lepšíTah'])} was better")
                 data["lepšíPokračování"] = _numbered(board, better)
                 # Another move about as good as the best: the advice is "for example", not the one right move.
                 peer = next((ln for ln in lines[1:] if ln["uci"] not in (best["uci"], same["uci"])
@@ -862,6 +947,18 @@ class Coach:
                     alt = notation.czech_line(board, peer["pv"][:1])
                     facts.add_line(alt, board, endorse_from=0)
                     data["stejněDobrýJeTaké"] = _numbered(board, alt)
+                    a, b = (chess.Move.from_uci(ln["uci"]) for ln in (best, peer))
+                    options = (C.label(board, a), C.label(board, b))
+                    target = C.capture_square(board, a)
+                    if board.is_capture(a) and board.is_capture(b) and target == C.capture_square(board, b):
+                        piece = board.piece_type_at(target)
+                        cs = f"šlo brát {C.CS[piece][1]}"
+                        en = f"you could take the {C.EN[piece]}"
+                    else:
+                        cs, en = "lepší byly jiné tahy", "other moves were better"
+                    facts.add_claim(f"{cs}, například {options[0]} nebo {options[1]}",
+                                    f"{en}, for example {notation.english_text(options[0])} or "
+                                    f"{notation.english_text(options[1])}")
             _mates(facts, board, [best, same])
             _forced(facts, board, lines)
         await self._spend(user_id)
@@ -903,25 +1000,15 @@ def _misread(parsed: notation.Question, board: chess.Board, lang: str) -> str:
             f"a na tahu je {to_move_cs}. Vyber v rozboru pozici, ke které se ptáš, nebo napiš tah bez čísla.")
 
 
-def _ask_fallback(facts: Facts, board: chess.Board, asked: chess.Move | None, data: dict, best: chess.Move,
-                  lang: str) -> str:
-    """The engine's verdict on the asked move and the verified claims about it, without the model."""
+def _ask_fallback(facts: Facts, plan: questions.AnswerPlan, lang: str) -> str:
+    """Answer the question first, never substitute a line about a different move."""
     english = lang == "en"
-    parts: list[str] = []
-    asked_data = data.get("dotazovanýTah")
-    no_mate = facts.texts.get(C.NO_MATE[0])
-    if asked is not None and asked_data:
-        lbl = C.label(board, asked)
-        verdict = asked_data["hodnocení"]
-        parts.append(f"{notation.english_text(lbl)}: {VALUE_EN.get(verdict, verdict)}." if english else
-                     f"{lbl}: {verdict}.")
-        parts += _sentences(facts, _move_ids(facts, board, asked), lang, 3, quiet=True)
-    elif not no_mate:
-        parts.append("I can't answer that reliably from the verified calculation." if english else
-                     "Na tohle ti z ověřených výpočtů neumím spolehlivě odpovědět.")
-    if no_mate:
-        parts += _sentences(facts, [no_mate], lang, 1)
-    lbl = C.label(board, best)
-    parts.append(f"The engine recommends {notation.english_text(lbl)} here." if english else
-                 f"Engine tu doporučuje {lbl}.")
-    return " ".join(parts)
+    parts = _sentences(facts, plan.required, lang, len(plan.required), quiet=True)
+    if plan.reasons:
+        parts += _sentences(facts, plan.reasons, lang, 2)
+    elif plan.unknown and plan.subject:
+        parts += _sentences(facts, _move_ids(facts, *plan.subject), lang, 1)
+    if plan.unknown or not parts:
+        parts.insert(0, "I can't verify that reliably right now." if english else
+                     "Tohle teď neumím spolehlivě ověřit.")
+    return " ".join(dict.fromkeys(parts))
