@@ -64,8 +64,8 @@ def _capture(part: N.Subject, before: chess.Board, move: chess.Move | None, afte
     """Distinguish a named capture from a possible reply on a named square."""
     if len(part.squares) > 1:
         return None
-    takes_here = move and before.is_capture(move) and C.capture_square(before, move) in part.squares
-    if part.squares and not asked and not takes_here:
+    # A prefix ("after exd5") sets the position even when the reply is on the same square.
+    if part.squares and not asked:
         square = part.squares[0]
         if (part.capture_side is not None and part.capture_side != after.turn
                 or part.victim and after.piece_type_at(square) != part.victim):

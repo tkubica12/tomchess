@@ -912,6 +912,21 @@ def test_yes_no_tracks_the_actual_defender_and_only_legal_reply_not_the_notation
         assert plain(answer["answer"]["text"]).startswith(yes + "1… Kg8")
 
 
+def test_recapture_on_the_same_square_is_decided_after_the_prefix():
+    before = board_after(["e4", "d5"])
+    after = before.copy()
+    after.push_san("exd5")
+    lines = {(after.fen(), None): [(["d8d5"], 0)]}
+    for lang, question, answer in (
+        ("cs", "Po 2.exd5 může dáma vzít na d5?", "Ano, tahem 2… Dxd5 bere černá dáma z d8"),
+        ("en", "After 2.exd5, can the queen take d5?", "Yes, with 2… Qxd5, Black's queen from d8"),
+        ("cs", "Může po 2.exd5 černý král vzít na d5?", "Ne, po 2. exd5 černý král nemůže brát na d5"),
+        ("en", "Can the black king recapture on d5 after 2.exd5?", "No, after 2. exd5, Black's king cannot capture on d5"),
+    ):
+        result, _ = ask(question, before.fen(), "white", lines, [required_citations], lang)
+        assert plain(result["answer"]["text"]).startswith(answer), (question, result)
+
+
 def test_pawn_question_keeps_the_prefix_and_the_balance_of_the_exchange_even_on_fallback():
     b = board_after(GAME_C)
     after = b.copy()
