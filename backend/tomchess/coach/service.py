@@ -213,24 +213,88 @@ def _compact_grade(text: str, data: dict, lang: str) -> str:
     return text
 
 
-def _game_line(facts: Facts, analysis: dict, ply: int) -> list[str]:
+def _game_line(facts: Facts, analysis: dict, ply: int) -> list[chess.Move]:
     if ply >= len(analysis["moves"]) or not (mine := analysis["moves"][ply].get("mine")):
         return []
     facts.game_moves = {p["fen"]: uci for p, uci in zip(analysis["positions"][ply:], mine["moves"])}
-    return [notation.to_czech(san) for san in mine["san"]]
+    return [chess.Move.from_uci(uci) for uci in mine["moves"]]
 
 
-def _recommend(facts: Facts, board: chess.Board, san: list[str], played: list[str]) -> None:
-    if not san:
-        return
-    first = C.label(board, board.parse_san(notation.to_english(san[0])))
+def _recommend(facts: Facts, board: chess.Board, pv: list[str], played: list[chess.Move],
+               choice: tuple[chess.Move | None, chess.Move | None] = (None, None)) -> dict | None:
+    """The engine's recommendation and its line. Where the line leaves the game, say who could play what instead
+    and return that branch as a variant, so the sentence always has its own Show button."""
+    moves = [chess.Move.from_uci(uci) for uci in pv[:6]]
+    if not moves or moves[0] not in board.legal_moves:
+        return None
+    recommended, equal = choice
+    recommended = recommended or moves[0]
+    first = C.label(board, recommended)
     facts.add_claim(f"engine doporučuje {first}", f"the engine recommends {notation.english_text(first)}")
-    if len(san) > 1:
-        line = _numbered(board, san[:4])
-        if any(a != b for a, b in zip(san[:4], played)):
-            facts.add_claim(f"jiná možnost je {line}", f"another option is {notation.english_text(line)}")
-        else:
-            facts.add_claim(f"zkus si přehrát variantu {line}", f"try playing through {notation.english_text(line)}")
+    if equal is not None:
+        facts.add_claim(*C.equally_good(board, recommended, equal))
+    cz = notation.czech_line(board, pv[:6])
+    if len(cz) < 2:
+        return None
+    split = next((i for i, (a, b) in enumerate(zip(moves[:4], played)) if a != b), None)
+    if split is None:
+        line = _numbered(board, cz[:4])
+        facts.add_claim(f"zkus si přehrát variantu {line}", f"try playing through {notation.english_text(line)}")
+        return None
+    at = board.copy(stack=False)
+    for move in moves[:split]:
+        at.push(move)
+    if played[split] not in at.legal_moves:
+        return None
+    branch = cz[split:max(4, split + 2)]
+    facts.add_claim(*C.instead(at, played[split], _numbered(at, branch), reply=at.turn != board.turn))
+    san, b = [], at.copy(stack=False)
+    for uci in pv[split:]:
+        san.append(b.san(chess.Move.from_uci(uci)))
+        b.push(chess.Move.from_uci(uci))
+    return variant("alternative", "Jiná možnost", at.fen(), pv[split:], san)
+
+
+def _canonical(analysis: dict, ply: int, board: chess.Board) -> tuple[chess.Move | None, chess.Move | None]:
+    """The move the review recommends at a game position and a practically equal engine choice. A played move
+    graded as good as the best is the one recommended, so the review, its explanation and answers agree."""
+    lines = analysis["positions"][ply].get("lines") or []
+    if not lines or ply >= len(analysis["moves"]):
+        return None, None
+    a = analysis["moves"][ply]
+    top, played = chess.Move.from_uci(lines[0]["uci"]), board.parse_san(a["san"])
+    if played != top and a["epBefore"] - a["epAfter"] <= BEST_EPS:
+        return played, top
+    return top, None
+
+
+def _agreed(analysis: dict, ply: int, board: chess.Board, fresh: list[dict],
+            mover: str) -> tuple[chess.Move | None, chess.Move | None]:
+    """The review's recommendation, kept in an answer while the answer's own calculation rates it practically
+    as good as its best move; otherwise the fresh best move."""
+    recommended, equal = _canonical(analysis, ply, board)
+    values = {ln["uci"]: ep(ln, mover) for ln in fresh}
+    top = fresh[0]["uci"]
+    if recommended is None:
+        return None, None
+    if recommended.uci() in values:
+        if values[top] - values[recommended.uci()] > BEST_EPS:
+            return None, None
+    elif equal is None or equal.uci() != top:
+        return None, None
+    if equal is None and recommended.uci() != top:
+        equal = chess.Move.from_uci(top)
+    return recommended, equal
+
+
+def _add_variant(variants: list[dict], extra: dict | None, vid: str) -> None:
+    """Add a line unless a variant already shows it from the same position."""
+    if not extra or not extra["moves"]:
+        return
+    n = min(4, len(extra["moves"]))
+    if any(v and v["fen"] == extra["fen"] and v["moves"][:n] == extra["moves"][:n] for v in variants):
+        return
+    variants.append({**extra, "id": vid})
 
 
 TIPS = (
@@ -252,12 +316,12 @@ def _move_label(board: chess.Board, san_cz: str) -> str:
 
 
 def _numbered(board: chess.Board, cz: list[str]) -> str:
-    """``4. Jg5 4… d5 5. exd5``: move numbers make clear which side plays which move."""
+    """``4. Jg5 d5 5. exd5``, or ``4… d5 5. exd5`` when the line starts with Black's move."""
     out = []
     for i, san in enumerate(cz):
         white = (board.turn == chess.WHITE) == (i % 2 == 0)
         number = board.fullmove_number + (i + (0 if board.turn == chess.WHITE else 1)) // 2
-        out.append(f"{number}. {san}" if white else f"{number}… {san}")
+        out.append(f"{number}. {san}" if white else f"{number}… {san}" if i == 0 else san)
     return " ".join(out)
 
 
@@ -379,7 +443,8 @@ def move_facts(analysis: dict, game: dict, ply: int, prefix: str = "T") -> tuple
         facts.add_line(cz, board, endorse_from=0 if index == 0 else 1)
         others.append({"tahy": cz, "vyhlídkyTáhnoucího%": _pct(ep(line, pos["turn"]))})
         if index == 0:
-            _recommend(facts, board, cz, game_line)
+            _add_variant(variants, _recommend(facts, board, line["pv"], game_line, _canonical(analysis, ply, board)),
+                         f"{ply}-alternative")
     if others:
         data["nejlepšíVariantyEnginu"] = others
     _mates(facts, board, pos.get("lines", [])[:3])
@@ -501,7 +566,8 @@ def move_fallback(analysis: dict, ply: int, data: dict, facts: Facts, lang: str)
     """The grade, the better move and what the played move takes or attacks, from the verified facts only."""
     board = chess.Board(analysis["positions"][ply]["fen"])
     move = board.parse_san(analysis["moves"][ply]["san"])
-    return " ".join([fallback_text(data, lang), *_sentences(facts, _move_ids(facts, board, move), lang, 2)]).strip()
+    return C.points_once(" ".join([fallback_text(data, lang), *_sentences(facts, _move_ids(facts, board, move), lang, 2)])
+                         .strip())
 
 
 def summary_fallback(data: dict, lang: str) -> str:
@@ -523,9 +589,9 @@ def summary_fallback(data: dict, lang: str) -> str:
 def _numbered_en(board: chess.Board, moves: list[chess.Move]) -> str:
     b = board.copy(stack=False)
     out = []
-    for move in moves:
+    for i, move in enumerate(moves):
         out.append(f"{b.fullmove_number}. {b.san(move)}" if b.turn == chess.WHITE else
-                   f"{b.fullmove_number}… {b.san(move)}")
+                   f"{b.fullmove_number}… {b.san(move)}" if i == 0 else b.san(move))
         b.push(move)
     return " ".join(out)
 
@@ -795,10 +861,12 @@ class Coach:
             if again.problem is None and (again.asked is not None or again.prefix):
                 ply, board, parsed = ply - 1, earlier, again
         if parsed.problem == "illegal":
-            polar = any(s.polar and s.topics.intersection({"play", "capture", "check", "mate", "forced"})
+            # "Po 2...cxd4 zabrání to 3.d5?" is answered yes when the move cannot be played.
+            prevent = bool(parsed.prefix) and any(s.polar and "prevent" in s.topics for s in parsed.subjects)
+            polar = any(s.polar and s.topics.intersection({"play", "capture", "check", "mate", "forced", "allow"})
                         for s in parsed.subjects)
-            en = f"{'No, ' if polar else ''}{parsed.token} cannot be played in this position."
-            cs = f"{'Ne, tah' if polar else 'Tah'} {parsed.token} v této pozici zahrát nejde."
+            en = f"{'Yes, ' if prevent else 'No, ' if polar else ''}{parsed.token} cannot be played in this position."
+            cs = f"{'Ano, tah' if prevent else 'Ne, tah' if polar else 'Tah'} {parsed.token} v této pozici zahrát nejde."
             return {"question": question, "ply": ply, "moves": branch,
                     "checked": {"text": parsed.token, "legal": False},
                     "answer": {"text": en if lang == "en" else cs, "variants": []}}
@@ -827,8 +895,9 @@ class Coach:
         best_cz = notation.czech_line(board, best["pv"][:8])
         facts.add_line(best_cz, board, endorse_from=0, detail=asked is not None and asked.uci() == best["uci"])
         best_ep = ep(best, mover)
+        fresh = [best] + [line_dict(board, ln) for ln in top[1:2] if ln.pv]
         _mates(facts, board, [best])
-        _forced(facts, board, [best] + [line_dict(board, ln) for ln in top[1:2] if ln.pv])
+        _forced(facts, board, fresh)
         fen = board.fen()
         variants = [variant("ask-best", "Nejlepší pokračování", fen, best["pv"], best["pvSan"])]
         data: dict = {
@@ -836,7 +905,8 @@ class Coach:
             "pozice": {"naTahu": COLOR_CZ[mover], "hráčHraje": "bílými" if human == "white" else "černými", "fen": fen},
             "nejlepšíTah": {"varianta": best_cz, "vyhlídkyTáhnoucího%": _pct(best_ep)},
         }
-        _recommend(facts, board, best_cz, game_line)
+        agreed = _agreed(analysis, ply, board, fresh, mover) if game_line else (None, None)
+        _add_variant(variants, _recommend(facts, board, best["pv"], game_line, agreed), "ask-alternative")
         facts.add_claim(*C.outlook(board, chess.Move.from_uci(best["uci"]), _pct(best_ep)))
         checked = None
         played = None
@@ -883,7 +953,7 @@ class Coach:
         facts.add_no_mate()
         best_move = chess.Move.from_uci(best["uci"])
         second = chess.Move.from_uci(top[1].pv[0]) if len(top) > 1 and top[1].pv else None
-        plan = questions.plan(parsed, board, played, best_move, facts, verdict_id, second)
+        plan = questions.plan(parsed, board, played, best_move, facts, verdict_id, second, agreed[0])
         text = None
         if not plan.unknown:
             await self._spend(user_id)
@@ -1027,4 +1097,4 @@ def _ask_fallback(facts: Facts, plan: questions.AnswerPlan, lang: str) -> str:
     if plan.unknown or not parts:
         parts.insert(1 if plan.lead else 0, "I can't verify that reliably right now." if english else
                      "Tohle teď neumím spolehlivě ověřit.")
-    return " ".join(dict.fromkeys(parts))
+    return C.points_once(" ".join(dict.fromkeys(parts)))

@@ -714,7 +714,9 @@ button.san--best:hover {
   padding-inline: var(--space-3);
 }
 
-.card .prose__show[aria-pressed="true"] {
+/* The shown line stays dark under a pointer, keyboard focus or a sticky touch hover. */
+.card .prose__show[aria-pressed="true"],
+.card .prose__show[aria-pressed="true"]:hover:not(:disabled) {
   background: var(--card-ink);
   border-color: var(--card-ink);
   color: var(--card);

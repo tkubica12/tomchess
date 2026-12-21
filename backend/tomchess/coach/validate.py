@@ -1427,5 +1427,5 @@ def check(text: str, facts: Facts, lang: str = "cs") -> Checked:
                 kept.append(shown if SENTENCE_STOP.search(shown) else shown + ".")
         if kept:
             paragraphs.append(" ".join(kept))
-    return Checked("\n\n".join(paragraphs), dropped + len(cuts), list(dict.fromkeys(pending)),
+    return Checked(C.points_once("\n\n".join(paragraphs)), dropped + len(cuts), list(dict.fromkeys(pending)),
                    [(_shown(fragment, used), code) for fragment, code in rejected], citations)

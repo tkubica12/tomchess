@@ -7,6 +7,7 @@ const VARIANT_SUFFIX: [string, MessageKey][] = [
   ["-human", "variant.human"],
   ["-mine", "variant.mine"],
   ["-best", "variant.best"],
+  ["-alternative", "variant.alternative"],
 ];
 
 /** A variant's caption in the UI language; stored analyses carry Czech labels, the id says what the line is. */

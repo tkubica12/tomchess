@@ -17,6 +17,8 @@ from .notation import english_text, to_czech
 NBSP = "\u00a0"
 ROOT = ("v této pozici", "in this position")
 VALUES = {chess.PAWN: 1, chess.KNIGHT: 3, chess.BISHOP: 3, chess.ROOK: 5, chess.QUEEN: 9, chess.KING: 0}
+# Material in points could be taken for XP or the evaluation; the first mention in a text says what a point is.
+POINTS = (" (1 bod ≈ 1 pěšec)", " (1 point ≈ 1 pawn)")
 ORDER = (chess.QUEEN, chess.ROOK, chess.BISHOP, chess.KNIGHT, chess.PAWN)
 # Czech: nominative, accusative singular, accusative plural for 2–4 and for 5+, gender.
 CS = {
@@ -222,14 +224,14 @@ def material(board: chess.Board, you: chess.Color | None, where: tuple[str, str]
     if plus and minus:
         balance = sum(VALUES[p] * n for p, n in plus) - sum(VALUES[p] * n for p, n in minus)
         if not balance:
-            return (f"{where[0]} je bodová hodnota materiálu přibližně stejná",
-                    f"{where[1]} the material is roughly equal in value")
+            return (f"{where[0]} je bodová hodnota materiálu přibližně stejná{POINTS[0]}",
+                    f"{where[1]} the material is roughly equal in value{POINTS[1]}")
         ahead = me if balance > 0 else not me
         n = abs(balance)
         unit = "bod" if n == 1 else "body" if n < 5 else "bodů"
         who, verb = _side_en(ahead, you)
-        return (f"{where[0]} {_side_cs(ahead, you)} v materiálu asi o {n} {unit} víc",
-                f"{where[1]} {who} {verb} about {n} more {'point' if n == 1 else 'points'} of material")
+        return (f"{where[0]} {_side_cs(ahead, you)} v materiálu asi o {n} {unit} víc{POINTS[0]}",
+                f"{where[1]} {who} {verb} about {n} more {'point' if n == 1 else 'points'} of material{POINTS[1]}")
     ahead, extra = (me, plus) if plus else (not me, minus)
     who, verb = _side_en(ahead, you)
     cs = _join([_count_cs(p, n) for p, n in extra], "a")
@@ -442,6 +444,46 @@ def only_legal_claim(board: chess.Board, move: chess.Move,
         return None
     lbl, lbl_en = in_line(label(board, move), context)
     return f"{lbl} je jediný možný tah", f"{lbl_en} is the only legal move"
+
+
+def points_once(text: str) -> str:
+    """Explain points at their first mention only."""
+    for gloss in POINTS:
+        first = text.find(gloss)
+        if first >= 0:
+            end = first + len(gloss)
+            text = text[:end] + text[end:].replace(gloss, "")
+    return text
+
+
+def side_name(color: chess.Color) -> tuple[str, str]:
+    return ("bílý", "White") if color == chess.WHITE else ("černý", "Black")
+
+
+def equally_good(board: chess.Board, a: chess.Move, b: chess.Move) -> tuple[str, str]:
+    first, second = label(board, a), label(board, b)
+    return (f"{first} a {second} jsou zhruba stejně dobré",
+            f"{english_text(first)} and {english_text(second)} are about equally good")
+
+
+def instead(board: chess.Board, game_move: chess.Move, line: str, reply: bool) -> tuple[str, str]:
+    """"Instead of 1… d5, Black could reply 1… c5 2. Nc3 e6": who leaves the game, where, and with what."""
+    cs, en = side_name(board.turn)
+    verb_cs, verb_en = ("odpovědět", "reply") if reply else ("hrát", "play")
+    played = label(board, game_move)
+    return (f"místo {played} mohl {cs} {verb_cs} {line}",
+            f"instead of {english_text(played)}, {en} could {verb_en} {english_text(line)}")
+
+
+def still_possible(after: chess.Board, reply: str, follow: str | None, possible: bool,
+                   still: bool) -> tuple[str, str]:
+    """Whether the move named after a reply can still be played: "po 2… Jc6 může bílý pořád hrát 3. d5"."""
+    cs, en = side_name(after.turn)
+    if possible:
+        return (f"po {reply} může {cs} {'pořád ' if still else ''}hrát {follow}",
+                f"after {english_text(reply)}, {en} can {'still ' if still else ''}play {english_text(follow)}")
+    return (f"po {reply} {cs} nemůže hrát {follow}",
+            f"after {english_text(reply)}, {en} cannot play {english_text(follow)}")
 
 
 def only_good_claim(board: chess.Board, move: chess.Move) -> tuple[str, str]:

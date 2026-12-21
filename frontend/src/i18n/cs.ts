@@ -269,6 +269,7 @@ export const cs = {
   "variant.human": "Běžný lidský tah",
   "variant.mine": "Moje hra",
   "variant.best": "Nejlepší pokračování",
+  "variant.alternative": "Jiná možnost",
   "variant.yours": "Po tvém tahu",
   "variant.after": "Po {move}",
   "review.backToGame": "Zpět k partii",

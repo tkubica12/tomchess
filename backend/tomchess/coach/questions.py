@@ -111,16 +111,49 @@ def _attack(facts: Facts, part: N.Subject, board: chess.Board, move: chess.Move 
     return [C.piece_reach(after, origin, facts.you, where)]
 
 
+def _stop(part: N.Subject, parsed: N.Question, index: int, before: chess.Board, move: chess.Move,
+          after: chess.Board, facts: Facts) -> tuple[bool, list[tuple[str, str]]] | None:
+    """"Does 2...Nc6 prevent 3.d5?": whether the later move is still legal after the earlier one, and if so,
+    what it attacks. The direct answer is yes for "prevent" when it is not legal, for "allow" when it is."""
+    if part.follow and N.parse_token(before, part.token or "") == move:
+        first, reply, board = before, move, after
+        if N.mismatch(board, part.follow_side, part.follow_number) is not None:
+            return None
+        possible = N.playable(board, part.follow)
+        if possible is None:
+            return None
+        follow = N.parse_token(board, part.follow)
+    elif index == 0 and parsed.prefix and move == parsed.asked and (prior := _previous(before)):
+        # "Po 2...Jc6 zabrání to 3.d5?": the prefix is the earlier move, the asked move the later one.
+        (first, reply), board, possible, follow = prior, before, True, move
+    else:
+        return None
+    if follow is not None:
+        later = C.label(board, follow)
+    else:
+        san = N.to_czech(N.to_english(part.follow or ""))
+        later = f"{board.fullmove_number}{'.' if board.turn == chess.WHITE else '…'}{C.NBSP}{san}"
+    earlier = C.label(first, reply)
+    sentences = [C.still_possible(board, earlier, later, possible, still="prevent" in part.topics)]
+    if follow is not None:
+        facts.add_line([N.to_czech(first.san(reply)), N.to_czech(board.san(follow))], first)
+        sentences.append(C.reach_claim(board, follow, facts.you))
+    return (not possible if "prevent" in part.topics else possible), sentences
+
+
 def plan(parsed: N.Question, board: chess.Board, played: chess.Move | None, best: chess.Move,
-         facts: Facts, verdict: str | None = None, second: chess.Move | None = None) -> AnswerPlan:
-    """Bind each required fact to the position just before the named, played or prefixed move."""
+         facts: Facts, verdict: str | None = None, second: chess.Move | None = None,
+         recommended: chess.Move | None = None) -> AnswerPlan:
+    """Bind each required fact to the position just before the named, played or prefixed move. ``recommended``
+    is the review's choice where the engine rates it as good as ``best``; "best move" questions name it."""
     result = AnswerPlan()
+    recommended = recommended or best
     topics = set().union(*(s.topics for s in parsed.subjects))
     subject = None
     if parsed.asked:
         subject = board, parsed.asked
     elif "best" in topics:
-        subject = board, best
+        subject = board, recommended
     elif parsed.prefix:
         subject = _previous(board)
     elif any(s.mine for s in parsed.subjects) or (
@@ -159,6 +192,13 @@ def plan(parsed: N.Question, board: chess.Board, played: chess.Move | None, best
                 facts.topic = key
         claims = []
         direct = None
+        if part.topics.intersection({"prevent", "allow"}) and move:
+            stop = _stop(part, parsed, index, before, move, after, facts)
+            if stop:
+                direct, sentences = stop
+                claims.extend(sentences)
+            elif part.follow:
+                result.unknown = True
         if "forced" in part.topics:
             forced = (_forced(before, move, facts, best, second, "only_good" in part.topics)
                       if move and before.fen() == board.fen() else None)
@@ -235,7 +275,7 @@ def plan(parsed: N.Question, board: chess.Board, played: chess.Move | None, best
         before, move = result.subject
         if verdict and (not result.required or topics.intersection({"why", "best"})):
             result.required.append(verdict)
-        elif "best" in topics and not result.lead and before.fen() == board.fen() and move == best:
+        elif "best" in topics and not result.lead and before.fen() == board.fen() and move == recommended:
             label = C.label(before, move)
             result.required.insert(0, facts.add_claim(f"engine doporučuje {label}",
                                                       f"the engine recommends {N.english_text(label)}"))
