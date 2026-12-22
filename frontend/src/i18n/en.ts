@@ -38,7 +38,7 @@ export const en: Record<MessageKey, string> = {
   "home.yourMove": "Your move",
   "home.botMove": "Opponent to move",
   "home.quick": "Play {tc}",
-  "home.quickHint": "Rated game, {tempo}. Opponent “{level}”, you play {color}.",
+  "home.quickHint": "Rated game, {tempo}, against “{level}”. You get White or Black at random.",
   "tc.explain": "{min} min + {inc} s per move",
   "home.training": "Untimed game",
   "home.trainingHint": "You can take moves back and pause the game at any time.",
@@ -758,7 +758,6 @@ export const en: Record<MessageKey, string> = {
 
   "color.white": "as White",
   "color.black": "as Black",
-  "color.random": "random",
   "board.keys": "Use the arrow keys to pick a square, Enter or Space to pick up and drop a piece, and Esc to cancel.",
   "board.empty": "empty square",
   "board.picked": "picked up",

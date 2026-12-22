@@ -4,9 +4,9 @@ import type { Color, SetupChoice } from "../api/types";
 import { useApp } from "../app/context";
 import { Tempo } from "../app/Tempo";
 import { navigate, paths } from "../lib/router";
-import { availableLevelId } from "../lib/levels";
+import { availableLevelId, defaultSetup } from "../lib/levels";
 import { t, tCode } from "../i18n";
-import { defaultSetup, rememberSetup, startGame } from "./HomeScreen";
+import { rememberSetup, startGame } from "./HomeScreen";
 import { opponentHint, opponentName } from "../i18n/labels";
 
 const COLORS: { id: Color | "random"; key: "setup.color.white" | "setup.color.black" | "setup.color.random" }[] = [
