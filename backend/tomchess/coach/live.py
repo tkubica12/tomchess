@@ -49,15 +49,20 @@ ALLOWED = {
     "lost_material": ("Tímhle tahem jsi soupeři dovolil získat materiál.", "This move lets your opponent win material."),
 }
 HANGING_PAWN = ("Pozor, tímhle tahem jsi nechal pěšce bez krytí.", "Careful, this move leaves a pawn unprotected.")
+CHEAPER = ("Pozor, po tomhle tahu může levnější soupeřova figura vzít tvou figuru a krytí to nevyváží.",
+           "Careful, after this move a cheaper enemy piece can take one of yours, and protecting it doesn't make up for that.")
 IGNORED_THREAT = ("Soupeř už něco hrozil a tenhle tah to neřeší.",
                   "Your opponent was already threatening something and this move doesn't deal with it.")
 MISSED = {
     "more": ("Pořád vyhráváš, ale šlo to rychleji.", "This still wins, but there was a faster way."),
-    "bad": ("Tady jsi přehlédl silnější tah.", "You missed a stronger move here."),
     "fine": ("Není to chyba, ale šlo to líp.", "Not a mistake, but there was something better."),
 }
-FIND_REPLY = ("Najdeš, co teď soupeř může udělat?", "Can you find what your opponent can do now?")
-FIND_MATERIAL = ("Šlo tu získat materiál. Najdeš jak?", "You could have won material here. Can you find how?")
+# The bot often replies before the comment arrives, so prompts name the position they are about. Each is one
+# sentence: with the note above it the player reads at most two.
+FIND_REPLY = ("Najdeš, co mohl soupeř udělat po tvém tahu?", "Can you find what your opponent could do after your move?")
+FIND_MATERIAL = ("Vidíš, jak šlo před tvým tahem získat materiál?",
+                 "Can you see how you could have won material before your move?")
+AFTER_YOURS = ("Po tvém tahu: ", "After your move: ")
 EXAMPLE = ("Například: ", "For example: ")
 # Honest praise: "great" is the engine's clear first choice, "brilliant" a sound piece offer.
 PRAISE = {"great": ("Dobře nalezeno.", "Well found."), "brilliant": ("Výborně, odvážná oběť.", "Excellent, a bold sacrifice.")}
@@ -304,12 +309,14 @@ def _move_hint(board: chess.Board, move: chess.Move, lang: str, opponent: bool) 
         kind = f"{C.EN[piece]} {'check' if check else 'move'}"
         return f"Look for your opponent's {kind}." if opponent else f"Start with a {kind}."
     kind = f"{'šachem' if check else 'tahem'} {INSTRUMENTAL[piece]}"
-    return f"Soupeř může začít {kind}." if opponent else f"Začni {kind}."
+    return f"Soupeř mohl začít {kind}." if opponent else f"Začni {kind}."
 
 
 def _missed_frame(cls: str, lang: str) -> str:
-    key = "more" if cls == "more" else "bad" if cls in BAD else "fine"
-    return MISSED[key][_en(lang)]
+    """A note above a chance's question; a bad grade says enough by itself."""
+    if cls in BAD:
+        return ""
+    return MISSED["more" if cls == "more" else "fine"][_en(lang)]
 
 
 def _mate_prompt(record: dict, before: dict, lang: str) -> dict | None:
@@ -320,9 +327,9 @@ def _mate_prompt(record: dict, before: dict, lang: str) -> dict | None:
         return None
     first = chess.Move.from_uci(line[0])
     if lang == "en":
-        question = f"There was mate in {'one' if n == 1 else n} here. Can you see it?"
+        question = f"Can you see the mate in {'one' if n == 1 else n} you had before your move?"
     else:
-        question = f"Tady šlo dát mat {'jedním tahem' if n == 1 else f'do {n} tahů'}. Vidíš jak?"
+        question = f"Vidíš, jak šlo před tvým tahem dát mat {'jedním tahem' if n == 1 else f'do {n} tahů'}?"
     return {"question": question, "hint": _move_hint(board, first, lang, False), "solution": _solution(board, line, lang)}
 
 
@@ -375,9 +382,10 @@ def _reply_prompt(kind: str, after: dict, lang: str) -> tuple[dict, str] | None:
             names = [_piece_on(capture[1], capture[0], lang, True)] if capture else []
         if names:
             joined = (" and " if lang == "en" else " a ").join(names)
-            hint = f"Look at {joined}." if lang == "en" else f"Podívej se na {joined}."
+            hint = f"look at {joined}." if lang == "en" else f"podívej se na {joined}."
         else:
-            hint = ("Zkontroluj, které tvé figury nejsou kryté.", "Check which of your pieces are unprotected.")[_en(lang)]
+            hint = ("zkontroluj, které tvé figury nejsou kryté.", "check which of your pieces are unprotected.")[_en(lang)]
+        hint = AFTER_YOURS[_en(lang)] + hint
         theme = f"{kind}:{','.join(chess.square_name(sq) for sq in squares)}"
     if not line:
         return None
@@ -403,18 +411,35 @@ def _reply_captures(after: dict) -> bool:
     return chess.Board(after["fen"]).is_capture(chess.Move.from_uci(lines[0]["pv"][0]))
 
 
+def _exposure(board: chess.Board, take: chess.Move) -> str:
+    """How the reply wins the piece: "unguarded" when nothing can take back, "cheaper" when a cheaper piece takes
+    it and taking back still leaves a loss, "" otherwise."""
+    square = C.capture_square(board, take)
+    piece, taker = board.piece_type_at(square), board.piece_type_at(take.from_square)
+    taken = board.copy(stack=False)
+    taken.push(take)
+    if not any(C.capture_square(taken, m) == square for m in taken.generate_legal_captures()):
+        return "unguarded"
+    return "cheaper" if motifs.VALUES[taker] < motifs.VALUES[piece] else ""
+
+
 def _allowed_text(kind: str, before: dict, after: dict, lang: str) -> str:
-    """The one sentence about what the move allows; it never names the reply."""
+    """The one sentence about what the move allows; it never names the reply. "Unprotected" is said only when
+    nothing can take back, a piece that a cheaper one can take is told apart."""
     en = _en(lang)
     if kind in ("hanging_piece", "lost_material") and _reply_captures(after):
         board = chess.Board(after["fen"])
-        square = C.capture_square(board, chess.Move.from_uci(after["lines"][0]["pv"][0]))
+        take = chess.Move.from_uci(after["lines"][0]["pv"][0])
+        square = C.capture_square(board, take)
         prior = chess.Board(before["fen"])
         if prior.piece_at(square) == board.piece_at(square) and _en_prise(prior, square):
             return IGNORED_THREAT[en]
-        if _en_prise(board, square):
+        exposure = _exposure(board, take)
+        if exposure == "unguarded":
             return (HANGING_PAWN if board.piece_type_at(square) == chess.PAWN else ALLOWED["hanging_piece"])[en]
-    return ALLOWED[kind][en]
+        if exposure == "cheaper":
+            return CHEAPER[en]
+    return ALLOWED["lost_material" if kind == "hanging_piece" else kind][en]
 
 
 # ------------------------------------------------------------------ what to say
@@ -513,7 +538,7 @@ def history(positions: list[dict], ply: int, items: dict) -> list[Spoken]:
 def speaks(m: Moment, own: int, spoken: list[Spoken]) -> bool:
     """Major moments speak; light ones at most once per three own moves. The same situation is not described
     twice in a row unless it is urgent (a mate or a heavy loss)."""
-    if not m.kind or not m.text:
+    if not m.kind or not (m.text or m.prompt):
         return False
     if m.urgent:
         return True

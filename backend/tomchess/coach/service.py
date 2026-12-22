@@ -106,7 +106,7 @@ KEY_EN = {
 CLASS_EN = {
     "brilliant": "brilliant", "great": "great", "best": "best", "excellent": "excellent", "good": "good",
     "book": "book", "inaccuracy": "inaccuracy", "mistake": "mistake", "blunder": "blunder", "miss": "miss",
-    "more": "missed win",
+    "more": "faster win",
 }
 REASON_EN = {
     "forced": "the only legal move",
@@ -824,14 +824,15 @@ class Coach:
             moment = live.moment(record, positions, earlier, lang)
             if not live.speaks(moment, live.own_index(positions, ply), live.history(positions, ply, items)):
                 moment = live.Moment()
-        if moment.text:
+        spoken = bool(moment.text or moment.prompt)
+        if spoken:
             result["text"] = moment.text
             if moment.prompt:
                 result["prompt"] = moment.prompt
         items[str(ply)] = {
             "uci": played["uci"], "fen": positions[ply]["fen"], "lang": lang, "comments": comments, "result": result,
-            "cls": record["cls"], "loss": record["loss"], "kind": moment.kind if moment.text else "",
-            "theme": moment.theme if moment.text else "", "afterFen": positions[ply + 1]["fen"],
+            "cls": record["cls"], "loss": record["loss"], "kind": moment.kind if spoken else "",
+            "theme": moment.theme if spoken else "", "afterFen": positions[ply + 1]["fen"],
             "afterEval": after["eval"], "afterLines": live.trimmed_lines(after["lines"]),
         }
         await self._store(cache, etag)

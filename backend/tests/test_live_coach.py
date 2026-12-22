@@ -88,13 +88,13 @@ def test_a_hanging_queen_gets_a_question_then_a_hint_and_a_solution():
     assert (result["cls"], result["tentative"]) == ("blunder", False)
     assert result["text"] == "Pozor, tímhle tahem jsi nechal figuru bez krytí.", "the reply itself stays hidden"
     assert result["prompt"] == {
-        "question": "Najdeš, co teď soupeř může udělat?", "hint": "Podívej se na svou dámu na e5.",
+        "question": "Najdeš, co mohl soupeř udělat po tvém tahu?", "hint": "Po tvém tahu: podívej se na svou dámu na e5.",
         "solution": {"text": "Například: 3… Jxe5 4. f4", "moves": ["c6e5", "f2f4"], "san": ["Nxe5", "f4"],
                      "fen": fen_after(QUEEN_TRAP)}}
     assert llm.calls == []
     english = comment(game_of(QUEEN_TRAP), 4, queen_trap_lines(), "en")
     assert english["text"] == "Careful, this move leaves a piece unprotected."
-    assert english["prompt"]["hint"] == "Look at your queen on e5."
+    assert english["prompt"]["hint"] == "After your move: look at your queen on e5."
     assert english["prompt"]["solution"]["text"] == "For example: 3… Nxe5 4. f4"
 
 
@@ -104,12 +104,12 @@ def test_a_missed_mate_is_a_question_with_an_example_solution():
         fen_after(SCHOLAR): [(["f8c5", "b1c3"], 30)],
     })
     result = comment(game_of(SCHOLAR), 6, lines)
-    assert result["cls"] == "miss" and result["text"] == "Tady jsi přehlédl silnější tah."
+    assert result["cls"] == "miss" and result["text"] == "", "the grade says it; the question follows"
     assert result["prompt"] == {
-        "question": "Tady šlo dát mat jedním tahem. Vidíš jak?", "hint": "Začni šachem dámou.",
+        "question": "Vidíš, jak šlo před tvým tahem dát mat jedním tahem?", "hint": "Začni šachem dámou.",
         "solution": {"text": "Například: 4. Dxf7#", "moves": ["h5f7"], "san": ["Qxf7#"], "fen": fen_after(SCHOLAR[:6])}}
     english = comment(game_of(SCHOLAR), 6, lines, "en")["prompt"]
-    assert (english["question"], english["hint"]) == ("There was mate in one here. Can you see it?",
+    assert (english["question"], english["hint"]) == ("Can you see the mate in one you had before your move?",
                                                       "Start with a queen check.")
 
 
@@ -132,7 +132,7 @@ def test_a_move_that_allows_mate_says_so_and_asks_for_the_reply():
     })
     result = comment(game_of(["f3", "e5", "g4"]), 2, lines)
     assert result["cls"] == "blunder" and result["text"] == "Tímhle tahem jsi soupeři dovolil mat."
-    assert result["prompt"]["hint"] == "Soupeř může začít šachem dámou."
+    assert result["prompt"]["hint"] == "Soupeř mohl začít šachem dámou."
     assert result["prompt"]["solution"]["text"] == "Například: 2… Dh4#"
 
 
@@ -143,7 +143,7 @@ def test_a_missed_free_piece_asks_how_to_win_material():
         fen_after(["Ke2"], knight): [(["e5c6", "e2e3"], 0), (["e8e7"], 0)],
     })
     result = comment(game_of(["Ke2"], knight), 0, lines)
-    assert result["prompt"]["question"] == "Šlo tu získat materiál. Najdeš jak?"
+    assert result["prompt"]["question"] == "Vidíš, jak šlo před tvým tahem získat materiál?"
     assert result["prompt"]["hint"] == "Podívej se na jezdce na e5."
     assert result["prompt"]["solution"]["text"] == "Například: 1. Jxe5 Ke7"
     assert "Jxe5" not in result["text"]
@@ -208,6 +208,28 @@ def test_comment_sentences_keep_move_numbers_and_checks_whole():
     assert live.sentences(text, 3) == "Po 3. Jxd5 vyhráváš pěšce. Hraj Jxf7+. Pak 4... Dxd8 a konec."
 
 
+def test_a_defended_piece_that_a_cheaper_one_can_take_is_not_called_unprotected():
+    # 1.e4 e5 2.Bc4 c6 3.Qh5 Nf6 4.Qh3 h6 5.Qe6+: the bishop on c4 covers e6, but a pawn takes the queen.
+    seq = ["e4", "e5", "Bc4", "c6", "Qh5", "Nf6", "Qh3", "h6", "Qe6+"]
+    lines = Lines({
+        fen_after(seq[:8]): [(["h3g3", "d7d5"], 0), (["d2d3", "d7d5"], -20), (["h3e6", "f7e6"], -900)],
+        fen_after(seq): [(["f7e6", "c4e2"], -900), (["d7e6", "c4e6"], -880)],
+    })
+    cs = comment(game_of(seq), 8, lines)
+    assert cs["cls"] == "blunder"
+    assert cs["text"] == "Pozor, po tomhle tahu může levnější soupeřova figura vzít tvou figuru a krytí to nevyváží."
+    assert "bez krytí" not in cs["text"]
+    # The bot may already have taken the queen when this appears: the prompt names the position it is about.
+    assert cs["prompt"]["question"] == "Najdeš, co mohl soupeř udělat po tvém tahu?"
+    assert cs["prompt"]["hint"] == "Po tvém tahu: podívej se na svou dámu na e6."
+    assert cs["prompt"]["solution"]["fen"] == fen_after(seq)
+    en = comment(game_of(seq), 8, lines, "en")
+    assert en["text"] == ("Careful, after this move a cheaper enemy piece can take one of yours, and protecting it doesn't make "
+                          "up for that.")
+    assert (en["prompt"]["question"], en["prompt"]["hint"]) == (
+        "Can you find what your opponent could do after your move?", "After your move: look at your queen on e6.")
+
+
 def test_a_lost_pawn_is_asked_about_and_an_ignored_threat_is_told_apart():
     start = "4k3/8/8/2p5/3P4/4P3/8/4K3 w - - 0 1"
     unguarded = comment(game_of(["e4"], start), 0, Lines({
@@ -215,7 +237,7 @@ def test_a_lost_pawn_is_asked_about_and_an_ignored_threat_is_told_apart():
         fen_after(["e4"], start): [(["c5d4", "e1d2"], -100), (["e8d7"], 40)],
     }))
     assert unguarded["cls"] == "mistake" and unguarded["text"] == "Pozor, tímhle tahem jsi nechal pěšce bez krytí."
-    assert unguarded["prompt"]["hint"] == "Podívej se na svého pěšce na d4."
+    assert unguarded["prompt"]["hint"] == "Po tvém tahu: podívej se na svého pěšce na d4."
     assert unguarded["prompt"]["solution"]["text"] == "Například: 1… cxd4 2. Kd2"
 
     seq = ["e4", "d5", "a3"]
