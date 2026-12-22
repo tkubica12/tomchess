@@ -15,6 +15,10 @@ interface SummaryCardProps {
   onShowVariant: (variant: Variant) => void;
   activeVariant: string | null;
   onDownload: () => void;
+  /** Takes the review to a move the summary points at. */
+  onShowMove: (ply: number) => void;
+  /** The game move the board shows (0-based); null in a side line, an analysis or a practice. */
+  activeMove: number | null;
 }
 
 export function Dots() {
@@ -28,7 +32,7 @@ export function Dots() {
 }
 
 /** The review's front card: stamped result, opening, the coach's summary, then accuracy and verdict counts. */
-export function SummaryCard({ game, analysis, retrying, onRetryCoach, onShowVariant, activeVariant, onDownload }: SummaryCardProps) {
+export function SummaryCard({ game, analysis, retrying, onRetryCoach, onShowVariant, activeVariant, onDownload, onShowMove, activeMove }: SummaryCardProps) {
   const outcome = outcomeOf(game) ?? "aborted";
   const you = game.humanColor;
   const them = you === "white" ? "black" : "white";
@@ -52,7 +56,15 @@ export function SummaryCard({ game, analysis, retrying, onRetryCoach, onShowVari
         )}
 
         {/* The coach's word first: for a beginner it matters more than any number below it. */}
-        <CoachSummary coach={analysis.coach} retrying={retrying} onRetry={onRetryCoach} onShowVariant={onShowVariant} activeVariant={activeVariant} />
+        <CoachSummary
+          coach={analysis.coach}
+          retrying={retrying}
+          onRetry={onRetryCoach}
+          onShowVariant={onShowVariant}
+          activeVariant={activeVariant}
+          onShowMove={onShowMove}
+          activeMove={activeMove}
+        />
 
         <div className="rv-acc">
           <p className="rv-acc__caption" id="rv-acc-caption">
@@ -121,18 +133,22 @@ function CoachSummary({
   onRetry,
   onShowVariant,
   activeVariant,
+  onShowMove,
+  activeMove,
 }: {
   coach: CoachReview;
   retrying: boolean;
   onRetry: () => void;
   onShowVariant: (variant: Variant) => void;
   activeVariant: string | null;
+  onShowMove: (ply: number) => void;
+  activeMove: number | null;
 }) {
   if (coach.status === "disabled" && !coach.summary) return null;
   return (
     <div className="rv-coach" aria-live="polite">
       <h3 className="rv-coach__title">{t("review.coach")}</h3>
-      {coach.summary && <CoachProse text={coach.summary} onShow={onShowVariant} activeId={activeVariant} />}
+      {coach.summary && <CoachProse text={coach.summary} onShow={onShowVariant} activeId={activeVariant} onShowMove={onShowMove} activePly={activeMove} />}
       {coach.status === "missing" ? (
         <p className="rv-coach__wait">
           <Dots />

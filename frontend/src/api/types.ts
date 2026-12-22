@@ -103,7 +103,7 @@ export interface SetupChoice {
 export interface Me {
   user: { name: string; csrfToken: string };
   settings: Settings;
-  source: { url: string; revision: string };
+  source: { url: string; version?: string; revision: string };
 }
 
 export interface AppConfig {
@@ -140,6 +140,8 @@ export type MoveClass =
   | "excellent"
   | "good"
   | "book"
+  /** Still winning, but a verified short mate was missed: not a mistake, never shown as best. */
+  | "more"
   | "inaccuracy"
   | "mistake"
   | "blunder"
@@ -208,6 +210,8 @@ export interface CoachText {
   text: string;
   variants: Variant[];
   tier?: "main" | "deep" | "fast";
+  /** Paragraphs (0-based, split on blank lines) that point at a move: ``ply`` indexes ``analysis.moves``. */
+  anchors?: { paragraph: number; ply: number }[];
 }
 
 export interface CoachReview {
@@ -381,14 +385,52 @@ export interface ImportResult {
 
 // ------------------------------------------------------ live comments (stage 3)
 
-/** Short coach comment on the human move ``ply`` of an active training game. */
+/**
+ * The answer to a live prompt, in words about the pieces where they stand on ``fen`` (the prompt's board);
+ * ``line`` is the same in notation, shown small under the words. ``moves`` (UCI) and ``san`` are played from ``fen``.
+ */
+export interface LiveSolution {
+  text: string;
+  line?: string;
+  moves: string[];
+  san: string[];
+  fen: string;
+}
+
+/** For misses: ask first, then the hint, then the solution on demand. */
+export interface LivePrompt {
+  question: string;
+  hint?: string;
+  /** Squares the hint names on the prompt's board: marked there (the arrow comes only with the solution). */
+  hintSquares?: string[];
+  solution?: LiveSolution;
+}
+
+/** Grade (and with coach comments on, a short note) for the human move ``ply`` of an active training game. */
 export interface LiveComment {
   ply: number;
   uci: string;
   san: string;
+  /** The grade; while ``pending`` only the server's guess, never shown. */
   cls: MoveClass | null;
+  /**
+   * False for a quick estimate: the client asks again with ``confirm`` and the review's own search, saved with the
+   * game and reused by the review, replaces it in place, so the confirmed grade is the review's grade. Missing on
+   * older cached answers (= final).
+   */
+  final?: boolean;
+  /** An estimate whose sign is clear: its word is shown, marked as preliminary until it is confirmed. */
+  preliminary?: boolean;
+  /** An estimate too close to call: no word, no colour and no text until the confirmation comes ("…"). */
+  pending?: boolean;
+  /** Older name of ``pending``. */
+  tentative?: boolean;
+  /** The confirmation failed or could not be saved: the answer stays an estimate (the client retries once). */
+  unconfirmed?: boolean;
+  /** 0–2 short sentences; empty for routine moves and whenever coach comments are off. */
   text: string;
-  tier: "fast" | "main";
+  prompt?: LivePrompt;
+  tier: "fast" | "main" | "engine";
 }
 
 // --------------------------------------------------- training (stage 3b)

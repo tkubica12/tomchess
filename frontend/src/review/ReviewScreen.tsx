@@ -782,6 +782,11 @@ export function ReviewScreen({ gameId, initialPly }: { gameId: string; initialPl
                 onShowVariant={(variant) => showCoachLine(variant, ply)}
                 activeVariant={activeVariantId}
                 onDownload={() => void downloadPgn()}
+                onShowMove={(move) => {
+                  goGame(move + 1);
+                  revealStage();
+                }}
+                activeMove={mode.kind === "game" ? index : null}
               />
             )}
             {analysis && (

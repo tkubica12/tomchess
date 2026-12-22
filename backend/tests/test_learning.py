@@ -11,7 +11,6 @@ from tomchess.learning import imports, rating, stats
 from tomchess.learning.imports import ChessCom
 
 from .conftest import Harness, make_settings
-from .test_coach_claims import cited
 from .test_review import DRAW, FakeLLM, chain, finished_game, pos
 
 # --------------------------------------------------------------------- rating
@@ -107,6 +106,17 @@ def test_analysed_games_feed_the_profile(coached):
     import asyncio
     found = asyncio.run(coached.repo.get("sub-player", f"gamestat:{gid}"))
     assert found is not None and (found[0]["moves"][0]["ply"], found[0]["moves"][0]["san"]) == (0, "e4")
+    assert isinstance(found[0]["tips"], list), "the review's tip themes are remembered for the next games"
+    analysis = asyncio.run(coached.repo.get("sub-player", f"analysis:{gid}"))
+    assert analysis is not None and analysis[0]["recentTips"] == []
+
+
+def test_recent_tips_are_the_previous_games_newest_first():
+    rows = [{"gameId": "g1", "at": 1, "tips": ["fork"]}, {"gameId": "g2", "at": 2},
+            {"gameId": "g3", "at": 3, "tips": ["hanging", "last_move"]}, {"gameId": "g4", "at": 4, "tips": ["mate"]},
+            {"gameId": "g5", "at": 5, "tips": ["later"]}]
+    assert stats.recent_tips(rows, "g4", 4) == [["hanging", "last_move"], [], ["fork"]]
+    assert stats.recent_tips(rows, "g5", None, limit=1) == [["mate"]]
 
 
 # -------------------------------------------------------------- chess.com
@@ -245,79 +255,47 @@ def coached():
     h.close()
 
 
-def test_live_comments_only_in_training_and_validated(coached):
+def test_live_grades_come_only_in_training_and_without_the_model(coached):
     h = coached
-    rated = h.new_game()
-    h.wait_bot(h.move(rated, "e2e4").json())
-    assert h.post(f"/api/games/{rated['id']}/coach/comment", {"ply": 0}).json()["error"] == "not_training"
-    assert h.post(f"/api/games/{rated['id']}/resign", {"requestId": "resign-rated-1"}).status_code == 200
-
     game = h.new_game(mode="training", timeControl="untimed")
     assert game["coachComments"] is True
     state = h.wait_bot(h.move(game, "e2e4").json())
-    h.llm.replies = ["Tah e4 obsazuje střed. Lepší bylo Dh5.", "Tah e4 obsazuje střed."]
     first = h.post(f"/api/games/{game['id']}/coach/comment", {"ply": 0})
     assert first.status_code == 200, first.text
     body = first.json()
-    assert body["text"] == "Tah e4 obsazuje střed." and (body["ply"], body["uci"], body["san"]) == (0, "e2e4", "e4")
-    assert h.llm.calls[-1]["tier"] == "fast"
-    retry = h.llm.calls[-1]["prompt"]
-    assert "neprošla kontrolou faktů" in retry and "Lepší bylo Dh5" in retry, "a rejected text is written again"
-    calls = len(h.llm.calls)
+    assert (body["ply"], body["uci"], body["san"], body["cls"], body["tier"]) == (0, "e2e4", "e4", "book", "engine")
+    assert body["text"] == "" and "prompt" not in body and body["tentative"] is False
     assert h.post(f"/api/games/{game['id']}/coach/comment", {"ply": 0}).json() == body
-    assert len(h.llm.calls) == calls
-
     assert h.post(f"/api/games/{game['id']}/coach/comment", {"ply": 1}).json()["error"] == "invalid_ply"
+
+    # With comments off the grade still comes, without words.
     assert h.post(f"/api/games/{game['id']}/coach", {"enabled": False}).status_code == 200
-    off = h.post(f"/api/games/{game['id']}/coach/comment", {"ply": 0})
-    assert off.status_code == 409 and off.json()["error"] == "coach_comments_off"
-    assert state["coachComments"] is True
+    state = h.wait_bot(h.move(state, "d2d4").json())
+    off = h.post(f"/api/games/{game['id']}/coach/comment", {"ply": 2})
+    assert off.status_code == 200 and off.json()["cls"] is not None
+    assert off.json()["text"] == "" and "prompt" not in off.json()
+    assert h.llm.calls == [], "live grades never call the language model"
+    assert h.post(f"/api/games/{game['id']}/resign", {"requestId": "resign-training-1"}).status_code == 200
+
+    rated = h.new_game()
+    h.wait_bot(h.move(rated, "e2e4").json())
+    assert h.post(f"/api/games/{rated['id']}/coach/comment", {"ply": 0}).json()["error"] == "not_training"
 
 
-def test_live_comment_offers_an_equally_good_move_as_an_example(coached):
+def test_live_grade_after_a_takeback_belongs_to_the_new_position(coached):
     h = coached
     game = h.new_game(mode="training", timeControl="untimed")
-    h.fake.scripted = ["d7d5", "f7f5"]
+    h.fake.scripted = ["e7e5", "g8f6", "d7d5", "g8f6"]
     state = game
-    for uci in ["e2e4", "b1c3", "a2a3"]:
+    for uci in ["e2e4", "a2a3"]:
         state = h.wait_bot(h.move(state, uci).json())
-    h.llm.replies = [cited("šlo brát pěšce, například 3.\u00a0Jxd5 nebo 3.\u00a0exd5")]
-    body = h.post(f"/api/games/{game['id']}/coach/comment", {"ply": 4}).json()
-    prompt = h.llm.calls[-1]["prompt"]
-    assert "lepšíTah" in prompt and "stejněDobrýJeTaké" in prompt and "například" in prompt
-    assert body["cls"] in ("inaccuracy", "mistake", "blunder")
-    assert body["text"].replace("\u00a0", " ") == "Šlo brát pěšce, například 3. Jxd5 nebo 3. exd5."
-
-    english = h.client.put("/api/me/settings", json={"language": "en"},
-                           headers={"X-CSRF-Token": h.csrf, "Origin": "http://localhost:5173"})
-    assert english.status_code == 200
-    h.llm.replies = ["You could take a pawn, for example 3. Jxd5 or 3. exd5. That wins the queen.",
-                     cited("you could take the pawn, for example 3.\u00a0Nxd5 or 3.\u00a0exd5")]
-    body = h.post(f"/api/games/{game['id']}/coach/comment", {"ply": 4}).json()
-    prompt = h.llm.calls[-1]["prompt"]
-    assert "That wins the queen" in prompt, "the rejected sentence goes back to the model with its reason"
-    assert "betterMove" in prompt and "equallyGoodIs" in prompt and "for example" in prompt
-    assert body["text"].replace("\u00a0", " ") == "You could take the pawn, for example 3. Nxd5 or 3. exd5.", \
-        "a comment is cached per language and checked like a Czech one"
-
-
-def test_live_comment_after_a_takeback_belongs_to_the_new_position(coached):
-    h = coached
-    game = h.new_game(mode="training", timeControl="untimed")
-    h.fake.scripted = ["e7e5", "b8c6", "c7c5", "d7d6"]
-    state = game
-    for uci in ["e2e4", "g1f3"]:
-        state = h.wait_bot(h.move(state, uci).json())
-    h.llm.replies = [cited("tahem 2.\u00a0Jf3 se tvůj jezdec poprvé zapojuje do hry")]
     first = h.post(f"/api/games/{game['id']}/coach/comment", {"ply": 2}).json()
-    assert first["text"] == "Tahem 2.\u00a0Jf3 se tvůj jezdec poprvé zapojuje do hry."
+    assert first["cls"] == "book"
     for _ in range(2):
         state = h.post(f"/api/games/{game['id']}/takeback", {"expectedRevision": state["revision"]}).json()
     assert state["moves"] == []
-    for uci in ["e2e4", "g1f3"]:
+    for uci in ["e2e4", "a2a3"]:
         state = h.wait_bot(h.move(state, uci).json())
-    assert [m["uci"] for m in state["moves"]][:3] == ["e2e4", "c7c5", "g1f3"]
-    calls = len(h.llm.calls)
-    h.llm.replies = [cited("tahem 2.\u00a0Jf3 se tvůj jezdec poprvé zapojuje do hry")]
+    assert [m["uci"] for m in state["moves"]][:3] == ["e2e4", "d7d5", "a2a3"]
     again = h.post(f"/api/games/{game['id']}/coach/comment", {"ply": 2}).json()
-    assert len(h.llm.calls) == calls + 1 and again["text"] == first["text"]
+    assert again["uci"] == "a2a3" and again["cls"] == "inaccuracy", "2. a3 leaves the e4 pawn to 2… dxe4"

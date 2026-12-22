@@ -1,6 +1,7 @@
 """Azure OpenAI (Foundry) access with managed identity.
 
-``main`` serves reviews, explanations and questions, ``fast`` serves short training comments.
+``main`` serves explanations and questions, ``review`` writes the post-game review (``main`` unless
+AZURE_OPENAI_REVIEW_DEPLOYMENT names another deployment), ``fast`` serves short training comments.
 The optional ``deep`` deployment remains available for compatibility with the deployment self-test.
 Every call logs its token usage and duration by purpose (comment, review, explain, ask; "-retry" when the
 validator sent the text back), so the cost of each function can be read from the logs.
@@ -14,7 +15,7 @@ import time
 log = logging.getLogger(__name__)
 
 SCOPE = "https://cognitiveservices.azure.com/.default"
-TIERS = ("main", "fast", "deep")
+TIERS = ("main", "fast", "deep", "review")
 
 
 class LLMUnavailable(Exception):
@@ -37,6 +38,8 @@ class LLM:
             return s.azure_openai_fast_deployment
         if tier == "deep" and s.azure_openai_deep_deployment:
             return s.azure_openai_deep_deployment
+        if tier == "review" and getattr(s, "azure_openai_review_deployment", ""):
+            return s.azure_openai_review_deployment
         return s.azure_openai_deployment
 
     def _base_url(self) -> str:
@@ -76,8 +79,8 @@ class LLM:
             kwargs.pop("reasoning")
             response = await client.responses.create(**kwargs)
         usage = getattr(response, "usage", None)
-        log.info("llm usage purpose=%s tier=%s input_tokens=%s output_tokens=%s seconds=%.2f", purpose, tier,
-                 getattr(usage, "input_tokens", None), getattr(usage, "output_tokens", None),
+        log.info("llm usage purpose=%s tier=%s model=%s input_tokens=%s output_tokens=%s seconds=%.2f", purpose, tier,
+                 model, getattr(usage, "input_tokens", None), getattr(usage, "output_tokens", None),
                  time.monotonic() - started)
         return (response.output_text or "").strip()
 

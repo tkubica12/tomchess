@@ -1,7 +1,8 @@
 import { Fragment, type ReactNode } from "react";
 import type { CoachText, Variant } from "../api/types";
+import { IconBoard } from "../app/icons";
 import { figurine } from "../lib/chess";
-import { parseCoachText } from "../lib/coachText";
+import { parseCoachText, splitMoveNumber } from "../lib/coachText";
 import { t, type MessageKey } from "../i18n";
 import { numberedLine } from "./branch";
 import { variantLabel } from "../i18n/labels";
@@ -63,26 +64,72 @@ function MovesInText({ text }: { text: string }) {
   );
 }
 
+/** A paragraph of coach prose: moves as figurine chips, each move number kept on the same line as its chip. */
+function ProseText({ text }: { text: string }) {
+  const segments = parseCoachText(text);
+  return (
+    <>
+      {segments.map((segment, j) => {
+        const next = segments[j + 1];
+        if (segment.kind === "text") {
+          return <Fragment key={j}>{next?.kind === "move" ? splitMoveNumber(segment.text)[0] : segment.text}</Fragment>;
+        }
+        const previous = segments[j - 1];
+        const number = previous?.kind === "text" ? splitMoveNumber(previous.text)[1] : "";
+        const glued = next?.kind === "text" && /^[.,;:!?…)“”"]/u.test(next.text);
+        const chip = <span className={glued ? "san san--chip san--glued" : "san san--chip"}>{segment.san}</span>;
+        return number ? (
+          <span key={j} className="prose__numbered">
+            {number}
+            {chip}
+          </span>
+        ) : (
+          <Fragment key={j}>{chip}</Fragment>
+        );
+      })}
+    </>
+  );
+}
+
 /** Coach prose with moves set as figurine chips and verified lines that step on the board. */
-export function CoachProse({ text, onShow, activeId, lesson }: { text: CoachText; onShow?: (variant: Variant) => void; activeId?: string | null; lesson?: boolean }) {
+export function CoachProse({ text, onShow, activeId, lesson, onShowMove, activePly }: {
+  text: CoachText;
+  onShow?: (variant: Variant) => void;
+  activeId?: string | null;
+  lesson?: boolean;
+  /** Takes the review to a move a paragraph is about (``text.anchors``). */
+  onShowMove?: (ply: number) => void;
+  /** The game move the board shows (0-based, as in ``text.anchors``); null when it shows no game move. */
+  activePly?: number | null;
+}) {
   const paragraphs = text.text.split(/\n\s*\n/).filter((p) => p.trim());
+  const anchorOf = (i: number) => (onShowMove ? text.anchors?.find((a) => a.paragraph === i) : undefined);
   return (
     <div className="prose">
-      {paragraphs.map((paragraph, i) => (
-        <p key={i}>
-          {lesson && i === 1 && <strong>{t("coach.nextTime")} </strong>}
-          {parseCoachText(paragraph).map((segment, j, all) => {
-            if (segment.kind === "text") return <Fragment key={j}>{segment.text}</Fragment>;
-            const next = all[j + 1];
-            const glued = next?.kind === "text" && /^[.,;:!?…)“”"]/u.test(next.text);
-            return (
-              <span key={j} className={glued ? "san san--chip san--glued" : "san san--chip"}>
-                {segment.san}
-              </span>
-            );
-          })}
-        </p>
-      ))}
+      {paragraphs.map((paragraph, i) => {
+        const anchor = anchorOf(i);
+        return (
+          <Fragment key={i}>
+            <p>
+              {lesson && i === 1 && <strong>{t("coach.nextTime")} </strong>}
+              <ProseText text={paragraph} />
+            </p>
+            {anchor && onShowMove && (
+              <button
+                type="button"
+                className="prose__anchor"
+                aria-pressed={activePly === anchor.ply}
+                onClick={() => onShowMove(anchor.ply)}
+              >
+                <span className="prose__anchor-label">
+                  <IconBoard />
+                  <span>{t("review.showOnBoard")}</span>
+                </span>
+              </button>
+            )}
+          </Fragment>
+        );
+      })}
       {onShow && text.variants.length > 0 && (
         <details className="prose__more">
           <summary>{t("branch.playLines")}</summary>

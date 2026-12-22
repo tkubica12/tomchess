@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import type { DrawShape } from "chessground/draw";
 import type { Key } from "chessground/types";
 import type { Color, SetupChoice } from "../api/types";
 import { ApiError, api } from "../api/client";
@@ -29,8 +30,11 @@ import { ClockCard, PlayerStrip } from "./PlayerStrip";
 import { PromotionPicker } from "./PromotionPicker";
 import { useGame } from "./useGame";
 import { GameOverCard } from "./GameOverCard";
-import { CoachCard } from "./CoachCard";
+import { CoachCard, restoreBoardView, type PromptView } from "./CoachCard";
 import { useLiveCoach } from "./useLiveCoach";
+import { badgeTarget, gradeBadge, gradeLook } from "./liveCoach";
+import { hintShapes, previewOf, previewStatus, promptPosition, shownCheck } from "./promptView";
+import { samePosition } from "../review/branch";
 import { opponentHint, opponentName } from "../i18n/labels";
 
 const other = (color: Color): Color => (color === "white" ? "black" : "white");
@@ -64,6 +68,25 @@ export function GameScreen({ gameId }: { gameId: string }) {
   const myTurn = Boolean(state && active && state.turn === myColor && !pending);
   const dests = useMemo(() => (state && myTurn && live ? legalDests(state.fen) : undefined), [state, myTurn, live]);
 
+  // The grade of the player's latest move sits on its square; a revealed hint marks the squares it names and a
+  // revealed solution shows its first move.
+  const training = Boolean(state && active && state.mode === "training" && !pending);
+  const graded = training && state ? badgeTarget(state.moves, coach.comments) : null;
+  const prompt = graded && coach.enabled && gradeLook(graded.comment) !== "pending" ? graded.comment.prompt : undefined;
+  const solution = prompt && coach.revealed.solution ? prompt.solution : undefined;
+  const hinted = prompt && coach.revealed.hint && !coach.revealed.solution ? prompt : undefined;
+  const shapes = useMemo(() => {
+    const list: DrawShape[] = [...hintShapes(hinted, shownFen)];
+    const first = solution?.moves[0];
+    if (solution && first && samePosition(solution.fen, shownFen)) {
+      list.push({ orig: first.slice(0, 2) as Key, dest: first.slice(2, 4) as Key, brush: "best" });
+    }
+    if (graded?.comment.cls && (live || (viewPly !== null && viewPly === graded.ply + 1))) {
+      list.push(gradeBadge(graded.uci.slice(2, 4) as Key, graded.comment.cls, gradeLook(graded.comment)));
+    }
+    return list;
+  }, [graded, solution, hinted, shownFen, live, viewPly]);
+
   const now = useNow(Boolean(state?.clock?.running) && active && !pending);
   const clock = state ? clockAt(state.clock, game.receivedAt, pending ? pending.at : now) : null;
   const running = pending ? null : clock?.running ?? null;
@@ -85,6 +108,32 @@ export function GameScreen({ gameId }: { gameId: string }) {
     },
     [ucis.length],
   );
+
+  // A prompt is about the position right before or right after the player's move, and the bot may have
+  // replied since: the card can show that position (with the solution's arrow) and come back to the game.
+  const promptAt = useMemo(
+    () => (graded && coach.enabled ? promptPosition(graded.comment.prompt?.solution?.fen, graded.ply, positions) : null),
+    [graded, coach.enabled, positions],
+  );
+  const shownPly = live ? ucis.length : viewPly ?? 0;
+  const promptView: PromptView | null = promptAt && {
+    after: promptAt.after,
+    shown: shownPly === promptAt.ply,
+    live,
+    show: () => go(promptAt.ply),
+    back: () => go(ucis.length),
+  };
+
+  // While a hint or solution is open or the prompt's earlier position is shown, a phone keeps the board in view as the
+  // card scrolls, and a wide screen gives the card the score sheet's room (screens.css, profile.css). When that ends,
+  // the phone puts the board back in view from wherever the card had scrolled the page.
+  const promptOpen = Boolean(prompt && (coach.revealed.hint || coach.revealed.solution || (promptView?.shown && !live)));
+  const mainRef = useRef<HTMLDivElement>(null);
+  const wasOpen = useRef(promptOpen);
+  useLayoutEffect(() => {
+    if (wasOpen.current && !promptOpen) restoreBoardView(mainRef.current);
+    wasOpen.current = promptOpen;
+  }, [promptOpen]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -190,6 +239,8 @@ export function GameScreen({ gameId }: { gameId: string }) {
     if (game.reconnecting) return t("game.reconnecting");
     if (pending) return t("game.sending");
     if (!active) return "";
+    // Another position on the board (a hint, a solution, the score sheet): its own side to move and check.
+    if (!live) return previewStatus(shownFen, previewOf(shownPly, state.moves));
     if (state.paused) return t("game.paused");
     if (state.turn === myColor) return state.check ? `${t("game.check")} · ${t("game.yourTurn")}` : t("game.yourTurn");
     return t("game.theirTurn");
@@ -227,7 +278,7 @@ export function GameScreen({ gameId }: { gameId: string }) {
   const modeLabel = t(`game.mode.${state.mode}`);
 
   return (
-    <div className={`game${active ? " game--active" : " game--over"}`}>
+    <div className={`game${active ? " game--active" : " game--over"}${promptOpen ? " game--prompt" : ""}`}>
       <header className="game__bar">
         <a className="btn btn--quiet btn--icon" aria-label={t("game.home")} {...linkProps(paths.home())}>
           <IconBack />
@@ -241,7 +292,7 @@ export function GameScreen({ gameId }: { gameId: string }) {
         </button>
       </header>
 
-      <div className="game__main">
+      <div className="game__main" ref={mainRef}>
         {strip(topColor)}
         <div className="game__board">
           <Board
@@ -251,11 +302,12 @@ export function GameScreen({ gameId }: { gameId: string }) {
             movableColor={active && live && !pending ? myColor : undefined}
             dests={dests}
             lastMove={lastMoveKeys(lastUci)}
-            check={live ? state.check && !pending : false}
+            check={live ? state.check && !pending : shownCheck(shownFen)}
             premove={active && live}
             onMove={onBoardMove}
             syncKey={syncKey}
             label={t("game.moves")}
+            shapes={shapes}
           />
           {promotion && <PromotionPicker color={myColor} onPick={onPromote} onCancel={cancelPromotion} />}
         </div>
@@ -294,7 +346,7 @@ export function GameScreen({ gameId }: { gameId: string }) {
           </div>
         )}
 
-        {active && state.mode === "training" && <CoachCard state={state} coach={coach} />}
+        {active && state.mode === "training" && <CoachCard state={state} coach={coach} view={promptView} />}
 
         {active && state.drawClaim && state.turn === myColor && (
           <div className="notice">

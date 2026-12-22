@@ -215,7 +215,46 @@ PHRASES = {
     "Ultra-Delayed Exchange Variation": "velmi odložená výměnná varianta",
     "Wing Gambit": "křídelní gambit",
     "Yugoslav Attack": "jugoslávský útok",
+    "Accelerated London System": "zrychlený londýnský systém",
+    "Chigorin Defense": "Čigorinova obrana",
+    "Chigorin Variation": "Čigorinova varianta",
+    "Italian Four Knights Variation": "italská varianta čtyř jezdců",
+    "Lopez Countergambit": "Lópezův protigambit",
+    "Modern Gambit": "moderní gambit",
+    "Queen's Knight": "varianta s dámským jezdcem",
+    "Slav Invitation": "s možným přechodem do slovanské obrany",
+    "Sicilian Invitation": "s možným přechodem do sicilské obrany",
+    "Pirc Invitation": "s možným přechodem do Pircovy obrany",
+    "Queen's Gambit Invitation": "s možným přechodem do dámského gambitu",
+    "Scotch Invitation Declined": "odmítnutý přechod do skotské hry",
+    "Bird Invitation": "varianta 2. Sb5",
+    "Small Center Defense": "obrana malým středem",
+    "Three Knights Game": "hra tří jezdců",
 }
+
+# English adjectives before a kind ("Italian Variation" -> "italská varianta"): the stem and whether it is
+# a soft adjective (one ending for all genders).
+ADJECTIVES = {
+    "Accelerated": ("zrychlen", False), "Austrian": ("rakousk", False), "Baltic": ("baltsk", False),
+    "Chinese": ("čínsk", False), "Classical": ("klasick", False), "Closed": ("zavřen", False),
+    "Czech": ("česk", False), "Danish": ("dánsk", False), "Delayed": ("odložen", False),
+    "Dutch": ("holandsk", False), "English": ("anglick", False), "Finnish": ("finsk", False),
+    "French": ("francouzsk", False), "German": ("německ", False), "Hungarian": ("maďarsk", False),
+    "Improved": ("vylepšen", False), "Indian": ("indick", False), "Italian": ("italsk", False),
+    "Knight": ("jezdcov", False), "Lithuanian": ("litevsk", False), "London": ("londýnsk", False),
+    "Main": ("hlavní", True), "Modern": ("moderní", True), "New": ("nov", False),
+    "Normal": ("normální", True), "Norwegian": ("norsk", False), "Old": ("star", False),
+    "Open": ("otevřen", False), "Poisoned": ("otráven", False), "Polish": ("polsk", False),
+    "Portuguese": ("portugalsk", False), "Quiet": ("klidn", False), "Reversed": ("obrácen", False),
+    "Romanian": ("rumunsk", False), "Russian": ("rusk", False), "Scandinavian": ("skandinávsk", False),
+    "Siberian": ("sibiřsk", False), "Sicilian": ("sicilsk", False), "Slav": ("slovansk", False),
+    "Spanish": ("španělsk", False), "Swiss": ("švýcarsk", False), "Symmetric": ("symetrick", False),
+    "Symmetrical": ("symetrick", False), "Ukrainian": ("ukrajinsk", False),
+}
+GENDER = {"varianta": "á", "formace": "á", "obrana": "á", "linie": "á", "past": "á", "hra": "á",
+          "útok": "ý", "gambit": "ý", "systém": "ý", "protigambit": "ý", "protiútok": "ý",
+          "zahájení": "é", "sevření": "é"}
+GENDER_NOUNS = {kind.capitalize() for kind in GENDER}
 
 # "<name> <kind>" -> "<kind in Czech> <name>"; the longest kind wins.
 KINDS = [
@@ -247,15 +286,30 @@ def _moves(text: str) -> str:
     return SAN.sub(lambda m: PIECES[m.group(1)], text)
 
 
+def _adjectives(words: list[str], kind: str) -> str | None:
+    """'Accelerated London' before 'systém' -> 'zrychlený londýnský'; None unless every word is known."""
+    ending = GENDER.get(kind)
+    if not ending or not words or any(w not in ADJECTIVES for w in words):
+        return None
+    return " ".join(stem if soft else stem + ending for stem, soft in (ADJECTIVES[w] for w in words))
+
+
 def _part(part: str) -> str:
     if part in PHRASES:
         return PHRASES[part]
+    if part in FAMILIES:
+        czech = FAMILIES[part]
+        first = czech.split(" ", 1)[0]
+        return czech[0].lower() + czech[1:] if first[-1] in "ýáéí" or first in GENDER_NOUNS else czech
     if part.startswith("with "):
         rest = _moves(part[5:])
         return ("se " if rest[:1] and rest[0] in "SsZzŠšŽž" else "s ") + rest
     for kind, czech in KINDS:
         if part.endswith(" " + kind):
-            return f"{czech} {_moves(part[: -len(kind) - 1])}"
+            name = part[: -len(kind) - 1]
+            if adjectives := _adjectives(name.split(), czech):
+                return f"{adjectives} {czech}"
+            return f"{czech} {_moves(name)}"
     for state, czech in STATES:
         if part.endswith(" " + state):
             return f"{_part(part[: -len(state) - 1])}, {czech}"

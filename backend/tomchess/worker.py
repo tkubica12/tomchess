@@ -13,7 +13,9 @@ import sys
 import time
 
 from .analysis.classify import summarise
-from .analysis.evaluate import ANALYSIS_VERSION, analysis_item_id, evaluate_positions
+from .analysis.evaluate import ANALYSIS_VERSION, adopt_known, analysis_item_id, evaluate_positions, stored_searches
+from .coach import teaching
+from .coach.live import comments_item_id, deep_blocks
 from .coach.llm import LLM
 from .coach.service import Coach
 from .config import Settings
@@ -21,7 +23,7 @@ from .engines.core import EngineManager
 from .games.service import game_item_id
 from .games.settle import SETTLE_WINDOW_MS, settle_game
 from .i18n import account_lang
-from .learning.stats import game_stat
+from .learning.stats import game_stat, recent_tips
 from .storage import Conflict, NotFound
 from .training import drills
 from .training.progress import ProgressStore
@@ -89,6 +91,17 @@ class AnalysisWorker:
                 log.exception("coach preparation failed; keeping the completed engine review")
         return outcome
 
+    async def _live_searches(self, user_id: str, game: dict) -> dict[str, dict]:
+        """Engine values the live coach confirmed during a training game, by position (empty for other games)."""
+        if game.get("mode") != "training":
+            return {}
+        try:
+            found = await self.repo.get(user_id, comments_item_id(game["gameId"]))
+        except Exception:  # noqa: BLE001 - without them the review simply searches every position itself
+            log.warning("live coach values unavailable")
+            return {}
+        return stored_searches(deep_blocks(found[0].get("items") or {})) if found else {}
+
     async def _analyse(self, user_id: str, game: dict) -> dict:
         game_id = game["gameId"]
         started = self.now()
@@ -101,11 +114,23 @@ class AnalysisWorker:
             human_elo = int(min(1800, max(400, round(own / 100) * 100)))
         else:
             human_elo = int(game.get("opponent", {}).get("oppoElo", 800))
+        depth, max_time_s = self.settings.analysis_depth, self.settings.analysis_max_time_s
+        # A training game's live coach already searched the positions around each confirmed grade with these very
+        # parameters. The review reuses those values, so a confirmed live grade and the review's grade are one value.
+        known = await self._live_searches(user_id, game)
         positions = await evaluate_positions(
-            self.engines, game, depth=self.settings.analysis_depth, max_time_s=self.settings.analysis_max_time_s,
-            human_elo=human_elo)
+            self.engines, game, depth=depth, max_time_s=max_time_s, human_elo=human_elo, known=known)
+        # The last confirmation can still be running when the game ends (the client asks for it after the move).
+        # A value stored while this analysis searched is adopted now; one stored later is not, and for that move the
+        # review keeps its own search (the confirm request itself is refused once the game is no longer active).
+        late = await self._live_searches(user_id, game)
+        if late and late != known:
+            adopt_known(positions, late, depth, max_time_s)
         completed = self.now()
         details = self.engines.status.details
+        # Tip themes of the player's last games, so the review does not repeat the same "next time" advice.
+        recent = recent_tips(await self.repo.query(user_id, "gamestat"), game_id,
+                             game.get("endedAt") or game.get("createdAt"))
         analysis = {
             "id": analysis_item_id(game_id),
             "type": "analysis",
@@ -118,6 +143,7 @@ class AnalysisWorker:
                        "maia": details.get("maia", ""), "humanElo": human_elo},
             "positions": positions,
             **summarise(positions, game["humanColor"]),
+            "recentTips": recent,
             "createdAt": started,
             "completedAt": completed,
         }
@@ -128,7 +154,12 @@ class AnalysisWorker:
     async def _complete(self, user_id: str, game: dict, analysis: dict) -> None:
         """Every step is idempotent, so a redelivery repeats them all instead of guessing which one failed."""
         game_id = game["gameId"]
-        await self.repo.upsert(game_stat(game, analysis))
+        try:
+            tips = [theme for theme, _ in teaching.game_lessons(analysis, await account_lang(self.repo, user_id))]
+        except Exception:  # noqa: BLE001 - the tip memory is a nicety; never fail the statistics for it
+            log.exception("tip themes failed")
+            tips = None
+        await self.repo.upsert(game_stat(game, analysis, tips))
         progress = ProgressStore(self.repo, self.now)
         try:
             await drills.create_for_game(self.repo, game, analysis, analysis.get("completedAt") or self.now())

@@ -46,6 +46,7 @@ class Settings:
     azure_openai_deployment: str = "gpt-6.2-sol"
     azure_openai_fast_deployment: str = ""
     azure_openai_deep_deployment: str = ""
+    azure_openai_review_deployment: str = ""
     chesscom_links: dict[str, str] = field(default_factory=dict)
     public_source_url: str = "https://github.com/tkubica12/tomchess"
     source_revision: str = ""
@@ -95,6 +96,7 @@ class Settings:
             azure_openai_deployment=e.get("AZURE_OPENAI_DEPLOYMENT", "gpt-6.2-sol"),
             azure_openai_fast_deployment=e.get("AZURE_OPENAI_FAST_DEPLOYMENT", ""),
             azure_openai_deep_deployment=e.get("AZURE_OPENAI_DEEP_DEPLOYMENT", ""),
+            azure_openai_review_deployment=e.get("AZURE_OPENAI_REVIEW_DEPLOYMENT", ""),
             chesscom_links=_parse_links(e.get("CHESSCOM_LINKS")),
             public_source_url=e.get("PUBLIC_SOURCE_URL", "https://github.com/tkubica12/tomchess"),
             source_revision=e.get("SOURCE_REVISION", ""),

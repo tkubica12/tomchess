@@ -11,6 +11,8 @@ import { ARROWS, cellOf, startSquare, stepCursor } from "./boardKeys";
 /** Arrow inks for review shapes: tuned to read on the slate squares in both themes. */
 export const BOARD_BRUSHES: Record<string, DrawBrush> = {
   best: { key: "tb", color: "#1f9d55", opacity: 0.85, lineWidth: 11 },
+  /** A live hint's circle round the square it names. */
+  hint: { key: "tk", color: "#2f6fbf", opacity: 0.9, lineWidth: 9 },
   line: { key: "tl", color: "#2f6fbf", opacity: 0.8, lineWidth: 11 },
   human: { key: "th", color: "#7b4fc2", opacity: 0.8, lineWidth: 11 },
   played: { key: "tp", color: "#3a4655", opacity: 0.7, lineWidth: 10 },
@@ -20,6 +22,7 @@ export const BOARD_BRUSHES: Record<string, DrawBrush> = {
   mistake: { key: "c4", color: "#e0661b", opacity: 0.9, lineWidth: 11 },
   blunder: { key: "c5", color: "#d33a2c", opacity: 0.92, lineWidth: 11 },
   miss: { key: "c6", color: "#b23c7e", opacity: 0.9, lineWidth: 11 },
+  more: { key: "c7", color: "#7d44c9", opacity: 0.9, lineWidth: 11 },
 };
 
 const reducedMotion = () => typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;

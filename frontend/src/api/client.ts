@@ -172,8 +172,12 @@ export const api = {
     request<ImportResult>("/api/imports", { method: "POST", body }),
   analyse: (id: string) =>
     request<{ status: AnalysisStatus }>(`/api/games/${encodeURIComponent(id)}/analyse`, { method: "POST" }),
-  liveComment: (id: string, ply: number, signal?: AbortSignal) =>
-    request<LiveComment>(`/api/games/${encodeURIComponent(id)}/coach/comment`, { method: "POST", body: { ply }, signal }),
+  liveComment: (id: string, ply: number, signal?: AbortSignal, confirm = false) =>
+    request<LiveComment>(`/api/games/${encodeURIComponent(id)}/coach/comment`, {
+      method: "POST",
+      body: confirm ? { ply, confirm } : { ply },
+      signal,
+    }),
   setCoachComments: (id: string, enabled: boolean) =>
     request<GameState>(`/api/games/${encodeURIComponent(id)}/coach`, { method: "POST", body: { enabled } }),
 

@@ -4,6 +4,7 @@ on:
   pull_request:
   push:
     branches: [main]
+    tags: ['v*.*.*']
   workflow_dispatch:
 
 permissions:
@@ -14,6 +15,18 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  version:
+    name: Release version
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: VERSION matches the web app, the API and any release tag
+        env:
+          TAG: ${{ github.ref_type == 'tag' && github.ref || '' }}
+        run: python3 .github/scripts/check_version.py --tag "$TAG"
+
   backend:
     name: Backend tests
     runs-on: ubuntu-latest
@@ -87,6 +100,7 @@ jobs:
             sleep 2
           done
           curl -fsS http://localhost:8000/healthz
+          curl -fsS http://localhost:8000/healthz | jq -e --arg v "$(cat VERSION)" '.version == $v' > /dev/null
           ready=$(curl -fsS 'http://localhost:8000/api/ready?wait=25')
           echo "$ready"
           echo "$ready" | grep -q '"ready":true'

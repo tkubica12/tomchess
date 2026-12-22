@@ -212,7 +212,7 @@ def create_app(
 
     @app.get("/healthz")
     async def healthz():
-        return {"status": "ok"}
+        return {"status": "ok", "version": __version__}
 
     @app.get("/api/ready")
     async def ready(wait: float = 20.0):
@@ -327,7 +327,7 @@ def create_app(
         return {
             "user": {"name": profile.get("displayName", ""), "csrfToken": app.state.sessions.csrf_token(user)},
             "settings": profile.get("settings", {}),
-            "source": {"url": settings.public_source_url, "revision": settings.source_revision},
+            "source": {"url": settings.public_source_url, "version": __version__, "revision": settings.source_revision},
         }
 
     @app.put("/api/me/settings")

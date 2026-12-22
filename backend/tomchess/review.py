@@ -19,7 +19,8 @@ from .engines import opponents
 from .games.service import GameError, GameService
 from .i18n import account_lang
 
-INTERNAL_FIELDS = ("id", "type", "userId", "_etag", "_rid", "_self", "_attachments", "_ts", "ttl", "coachByLang")
+INTERNAL_FIELDS = ("id", "type", "userId", "_etag", "_rid", "_self", "_attachments", "_ts", "ttl", "coachByLang",
+                   "recentTips")
 
 
 class BranchIn(BaseModel):

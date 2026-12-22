@@ -6,6 +6,8 @@ line the coach may cite comes from here, never from the language model.
 
 from __future__ import annotations
 
+import copy
+
 import chess
 
 from ..games.rules import build_board
@@ -51,12 +53,81 @@ def line_dict(board: chess.Board, line) -> dict:
     }
 
 
+def position_key(ply: int, fen: str) -> str:
+    """Key of a searched position: the same FEN at the same index of the game is the same position."""
+    return f"{ply}|{fen}"
+
+
+def search_params(depth: int, max_time_s: float, multipv: int) -> dict:
+    return {"depth": depth, "maxTime": float(max_time_s), "multipv": multipv}
+
+
+def stored_searches(blocks) -> dict[str, dict]:
+    """Searches saved during the game (``{"depth", "maxTime", "multipv", "positions": {key: {"eval", "lines"}}}``
+    blocks) by position key, each with the parameters it ran with. The first block that has a position wins, so a
+    position has one value however often it was saved."""
+    out: dict[str, dict] = {}
+    for block in blocks:
+        if not isinstance(block, dict):
+            continue
+        params = {k: block.get(k) for k in ("depth", "maxTime", "multipv")}
+        for key, value in (block.get("positions") or {}).items():
+            if isinstance(value, dict) and "eval" in value and "lines" in value:
+                out.setdefault(key, {"eval": value["eval"], "lines": value["lines"], **params})
+    return out
+
+
+def reusable(known: dict[str, dict] | None, ply: int, fen: str, depth: int, max_time_s: float,
+              multipv: int) -> dict | None:
+    """A saved search of this position made with exactly this depth, time and number of lines."""
+    value = (known or {}).get(position_key(ply, fen))
+    if not value:
+        return None
+    try:
+        same = (value.get("depth") == depth and float(value.get("maxTime")) == float(max_time_s)
+                and value.get("multipv") == multipv)
+    except (TypeError, ValueError):
+        return None
+    return value if same else None
+
+
+def adopt_known(positions: list[dict], known: dict[str, dict] | None, depth: int, max_time_s: float,
+                multipv: int = 3) -> int:
+    """Replace this analysis's own search of a position by a saved one with the same parameters; returns how many
+    positions changed. Maia's predictions stay: they do not depend on the search."""
+    changed = 0
+    for entry in positions:
+        value = reusable(known, entry["ply"], entry["fen"], depth, max_time_s, multipv)
+        if value and (entry.get("eval") != value["eval"] or entry.get("lines") != value["lines"]):
+            entry["eval"] = copy.deepcopy(value["eval"])
+            entry["lines"] = copy.deepcopy(value["lines"])
+            changed += 1
+    return changed
+
+
+async def search_position(engines, board: chess.Board, depth: int, max_time_s: float, multipv: int = 3) -> dict:
+    """The review's search of one position: ``eval`` of the first line and every line that has moves."""
+    if board.is_game_over(claim_draw=False):
+        return {"eval": _terminal(board), "lines": []}
+    count = min(multipv, board.legal_moves.count())
+    lines = await engines.deep_eval(board, depth=depth, max_time_s=max_time_s, multipv=count)
+    if not lines:
+        raise RuntimeError("engine returned no line")
+    best = lines[0]
+    return {"eval": {"cp": best.cp, "mate": best.mate, "wdl": list(best.wdl)},
+            "lines": [line_dict(board, line) for line in lines if line.pv]}
+
+
 async def evaluate_positions(engines, doc: dict, depth: int, max_time_s: float, multipv: int = 3,
-                             human_elo: int | None = None) -> list[dict]:
+                             human_elo: int | None = None, known: dict[str, dict] | None = None) -> list[dict]:
     """Evaluate the start position and the position after every move (scores from White's view).
 
     Where the player is to move, Maia-3 also predicts the most likely human moves at ``human_elo``;
     when its favourite differs from the played and engine lines, that move gets its own engine line.
+
+    ``known`` (from :func:`stored_searches`) holds searches already made during the game, such as the live coach's
+    confirmations: a position with the same ply, FEN, depth, time and number of lines is not searched again, so the
+    review grades a move on exactly the values the live grade was confirmed with.
     """
     board = build_board(doc.get("initialFen"), doc.get("setupMoves", []))
     moves = [m["uci"] for m in doc["moves"]]
@@ -64,17 +135,19 @@ async def evaluate_positions(engines, doc: dict, depth: int, max_time_s: float, 
     positions: list[dict] = []
     for ply in range(len(moves) + 1):
         entry: dict = {"ply": ply, "fen": board.fen(), "turn": "white" if board.turn == chess.WHITE else "black"}
+        saved = reusable(known, ply, entry["fen"], depth, max_time_s, multipv)
         if board.is_game_over(claim_draw=False):
             entry["eval"] = _terminal(board)
             entry["lines"] = []
         else:
-            count = min(multipv, board.legal_moves.count())
-            lines = await engines.deep_eval(board, depth=depth, max_time_s=max_time_s, multipv=count)
-            if not lines:
-                raise RuntimeError(f"engine returned no line at ply {ply}")
-            best = lines[0]
-            entry["eval"] = {"cp": best.cp, "mate": best.mate, "wdl": list(best.wdl)}
-            entry["lines"] = [line_dict(board, line) for line in lines if line.pv]
+            if saved:
+                entry["eval"] = copy.deepcopy(saved["eval"])
+                entry["lines"] = copy.deepcopy(saved["lines"])
+            else:
+                try:
+                    entry.update(await search_position(engines, board, depth, max_time_s, multipv))
+                except RuntimeError as exc:
+                    raise RuntimeError(f"{exc} at ply {ply}") from exc
             if human_elo is not None and entry["turn"] == human_color:
                 await _human(engines, board, entry, human_elo, moves[ply] if ply < len(moves) else None,
                              depth, max_time_s)

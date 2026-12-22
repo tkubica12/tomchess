@@ -2,6 +2,8 @@
 import { defineConfig, loadEnv, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import { VitePWA } from "vite-plugin-pwa";
+// The release version (CI checks it against the repository's VERSION file), built into the bundle for About.
+import pkg from "./package.json" with { type: "json" };
 
 const LOCAL_API = "http://localhost:8000";
 
@@ -105,6 +107,7 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, ".", "VITE_");
   const apiBase = env.VITE_API_BASE || LOCAL_API;
   return {
+    define: { __APP_VERSION__: JSON.stringify(pkg.version) },
     plugins: [
       react(),
       staticWebAppConfig(apiBase),

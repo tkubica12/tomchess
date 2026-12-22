@@ -9,6 +9,7 @@
   --cls-excellent: #78c69a;
   --cls-good: #a9bcae;
   --cls-book: #d8ae73;
+  --cls-more: #bf8ff2;
   --cls-inaccuracy: #e8b23a;
   --cls-mistake: #f28c4e;
   --cls-blunder: #ff7b6b;
@@ -31,6 +32,7 @@
   --cls-excellent: #2a6f48;
   --cls-good: #4f6b57;
   --cls-book: #7a5a2e;
+  --cls-more: #6f3cb8;
   --cls-inaccuracy: #8a5a00;
   --cls-mistake: #b04a0a;
   --cls-blunder: #c23a2c;
@@ -46,70 +48,99 @@
 .glyph--brilliant,
 .rmoves__cell--brilliant,
 .graph__mark--brilliant,
-.rv-stamp--brilliant {
+.rv-stamp--brilliant,
+.live__grade--brilliant,
+.grade-badge--brilliant {
   --cls: var(--cls-brilliant);
 }
 
 .glyph--great,
 .rmoves__cell--great,
 .graph__mark--great,
-.rv-stamp--great {
+.rv-stamp--great,
+.live__grade--great,
+.grade-badge--great {
   --cls: var(--cls-great);
 }
 
 .glyph--best,
 .rmoves__cell--best,
 .graph__mark--best,
-.rv-stamp--best {
+.rv-stamp--best,
+.live__grade--best,
+.grade-badge--best {
   --cls: var(--cls-best);
 }
 
 .glyph--excellent,
 .rmoves__cell--excellent,
 .graph__mark--excellent,
-.rv-stamp--excellent {
+.rv-stamp--excellent,
+.live__grade--excellent,
+.grade-badge--excellent {
   --cls: var(--cls-excellent);
 }
 
 .glyph--good,
 .rmoves__cell--good,
 .graph__mark--good,
-.rv-stamp--good {
+.rv-stamp--good,
+.live__grade--good,
+.grade-badge--good {
   --cls: var(--cls-good);
 }
 
 .glyph--book,
 .rmoves__cell--book,
 .graph__mark--book,
-.rv-stamp--book {
+.rv-stamp--book,
+.live__grade--book,
+.grade-badge--book {
   --cls: var(--cls-book);
+}
+
+.glyph--more,
+.rmoves__cell--more,
+.graph__mark--more,
+.rv-stamp--more,
+.live__grade--more,
+.grade-badge--more {
+  --cls: var(--cls-more);
 }
 
 .glyph--inaccuracy,
 .rmoves__cell--inaccuracy,
 .graph__mark--inaccuracy,
-.rv-stamp--inaccuracy {
+.rv-stamp--inaccuracy,
+.live__grade--inaccuracy,
+.grade-badge--inaccuracy {
   --cls: var(--cls-inaccuracy);
 }
 
 .glyph--mistake,
 .rmoves__cell--mistake,
 .graph__mark--mistake,
-.rv-stamp--mistake {
+.rv-stamp--mistake,
+.live__grade--mistake,
+.grade-badge--mistake {
   --cls: var(--cls-mistake);
 }
 
 .glyph--blunder,
 .rmoves__cell--blunder,
 .graph__mark--blunder,
-.rv-stamp--blunder {
+.rv-stamp--blunder,
+.live__grade--blunder,
+.grade-badge--blunder {
   --cls: var(--cls-blunder);
 }
 
 .glyph--miss,
 .rmoves__cell--miss,
 .graph__mark--miss,
-.rv-stamp--miss {
+.rv-stamp--miss,
+.live__grade--miss,
+.grade-badge--miss {
   --cls: var(--cls-miss);
 }
 
@@ -703,6 +734,11 @@
   margin-right: -0.2em;
 }
 
+/* A move number and its slip break as one word: "19." never ends a line without its move. */
+.prose__numbered {
+  white-space: nowrap;
+}
+
 button.san--chip {
   display: inline-block;
   line-height: 1.45;
@@ -768,6 +804,85 @@ button.san--best:hover {
   padding-inline: var(--space-3);
   /* Swap the text and background together on both selection and release. */
   transition-property: transform, box-shadow;
+}
+
+/* "Show on the board" under a summary paragraph: a small link to the move, not a call to action.
+   The button keeps a full touch height; only its slip is drawn, level with the paragraph's text. */
+.prose__anchor {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.5rem;
+  margin-left: calc(-1 * var(--space-2));
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--rv-link);
+  font-size: var(--step--1);
+  font-weight: 700;
+  line-height: 1.3;
+  text-align: left;
+}
+
+.prose__anchor-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.25rem var(--space-2);
+  border-radius: var(--radius-card);
+  transition: background-color 160ms var(--ease-out), color 160ms var(--ease-out);
+}
+
+.prose__anchor-label svg {
+  flex: none;
+  width: 0.875rem;
+  height: 0.875rem;
+}
+
+.prose__anchor-label span {
+  text-decoration: underline;
+  text-decoration-style: dotted;
+  text-underline-offset: 3px;
+}
+
+@media (hover: hover) {
+  .prose__anchor:hover .prose__anchor-label {
+    background: color-mix(in srgb, var(--rv-link) 12%, transparent);
+  }
+
+  .prose__anchor:hover .prose__anchor-label span {
+    text-decoration-style: solid;
+  }
+}
+
+/* The ring hugs the slip, not the taller touch area around it. */
+.prose__anchor:focus-visible {
+  outline: none;
+}
+
+.prose__anchor:focus-visible .prose__anchor-label {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* The paragraph whose move the board shows: its link turns into a dark slip, like a shown line. */
+.prose__anchor[aria-pressed="true"] .prose__anchor-label {
+  background: var(--card-ink);
+  color: var(--card);
+}
+
+.prose__anchor[aria-pressed="true"] .prose__anchor-label span {
+  text-decoration: none;
+}
+
+.rv-coach .prose .prose__anchor + p {
+  margin-top: var(--space-2);
+}
+
+@media (pointer: coarse) {
+  .prose__anchor {
+    min-height: var(--touch);
+  }
 }
 
 /* The shown line stays dark under a pointer, keyboard focus or a sticky touch hover. */

@@ -2,10 +2,16 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, api } from "../api/client";
 import type { GameState, LiveComment } from "../api/types";
 import { t } from "../i18n";
-import { acceptComment, coachedAt, commentTarget, keepPlayed, latestHumanPly, type CoachedMove } from "./liveCoach";
+import { afterConfirm, coachedAt, commentTarget, gradesWanted, keepPlayed, latestHumanPly, stillPlayed, type Asked, type CoachedMove } from "./liveCoach";
 
 export interface ShownComment extends CoachedMove {
   comment: LiveComment;
+}
+
+/** What the player has opened of the newest comment's prompt. */
+export interface Revealed {
+  hint: boolean;
+  solution: boolean;
 }
 
 export interface LiveCoach {
@@ -15,10 +21,15 @@ export interface LiveCoach {
   comments: ShownComment[];
   error: string | null;
   setEnabled: (on: boolean) => void;
+  revealed: Revealed;
+  reveal: (part: keyof Revealed) => void;
 }
 
 const KEEP = 3;
+/** One more try of a failed confirmation, a little later. */
+const RETRY_MS = 4000;
 const SILENT = new Set(["coach_comments_off", "not_training", "game_not_active", "invalid_ply"]);
+const HIDDEN: Revealed = { hint: false, solution: false };
 
 function errorText(error: unknown): string | null {
   if (error instanceof ApiError) {
@@ -29,25 +40,68 @@ function errorText(error: unknown): string | null {
   return t("live.error");
 }
 
-/** Short coach comments after the player's moves in a training game. Never touches the move flow. */
+/**
+ * A quick grade after each of the player's moves in a training game, with a short comment while the switch
+ * is on. Never touches the move flow.
+ */
 export function useLiveCoach(state: GameState | null, applyState: (next: GameState) => void): LiveCoach {
-  const training = state?.mode === "training" && state.status === "active";
+  const training = gradesWanted(state);
   const [override, setOverride] = useState<boolean | null>(null);
   const [toggling, setToggling] = useState(false);
   const [comments, setComments] = useState<ShownComment[]>([]);
   const [thinking, setThinking] = useState<CoachedMove | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const handled = useRef<CoachedMove[] | null>(null);
+  const [opened, setOpened] = useState<{ line: string } & Revealed>({ line: "", ...HIDDEN });
+  const handled = useRef<Asked[] | null>(null);
   const inflight = useRef<AbortController | null>(null);
-  const latest = useRef({ moves: state?.moves ?? [], enabled: false });
+  // Confirmations run on beside the next move's grade: a new move does not cancel them.
+  const confirming = useRef(new Set<AbortController>());
+  const retries = useRef(new Set<number>());
+  const latest = useRef(state?.moves ?? []);
 
   const enabled = Boolean(training && (override ?? state?.coachComments));
-  latest.current = { moves: state?.moves ?? [], enabled };
+  latest.current = state?.moves ?? [];
+  // While the switch is saving, the server may still answer with the old setting: ask for text only after.
+  const full = enabled && !toggling;
 
   const stop = () => {
     inflight.current?.abort();
     inflight.current = null;
     setThinking(null);
+  };
+
+  // A quick grade is an estimate: the review's own search confirms it in the background and the answer replaces it
+  // in place. Its values are saved with the game and the review reuses them, so the confirmed grade is the review's.
+  // A confirmation that fails (or is not saved) keeps the estimate, never final, and is asked once more later.
+  const confirm = (gameId: string, target: CoachedMove, retry = true) => {
+    const controller = new AbortController();
+    confirming.current.add(controller);
+    const settle = (next: LiveComment | null) =>
+      setComments((list) =>
+        list.map((c) => (c.ply === target.ply && c.uci === target.uci && c.line === target.line ? { ...c, comment: afterConfirm(c.comment, next) } : c)),
+      );
+    const again = () => {
+      if (!retry) return;
+      const timer = window.setTimeout(() => {
+        retries.current.delete(timer);
+        if (stillPlayed(latest.current, target)) confirm(gameId, target, false);
+      }, RETRY_MS);
+      retries.current.add(timer);
+    };
+    api
+      .liveComment(gameId, target.ply, controller.signal, true)
+      .then((comment) => {
+        if (controller.signal.aborted || (comment.uci && comment.uci !== target.uci)) return;
+        if (!stillPlayed(latest.current, target)) return;
+        settle(comment);
+        if (comment.final === false || comment.unconfirmed) again();
+      })
+      .catch(() => {
+        if (controller.signal.aborted || !stillPlayed(latest.current, target)) return;
+        settle(null);
+        again();
+      })
+      .finally(() => confirming.current.delete(controller));
   };
 
   useEffect(() => {
@@ -60,12 +114,10 @@ export function useLiveCoach(state: GameState | null, applyState: (next: GameSta
     }
     handled.current = keepPlayed(handled.current, moves);
     setComments((list) => keepPlayed(list, moves));
-    // While the switch is saving, the server may still say no: wait for its answer.
-    if (!enabled || toggling) return;
 
-    const target = commentTarget(moves, handled.current);
+    const target = commentTarget(moves, handled.current, full);
     if (!target) return;
-    handled.current = [...handled.current, target];
+    handled.current = [...handled.current.filter((h) => h.line !== target.line), { ...target, full }];
     inflight.current?.abort();
     const controller = new AbortController();
     inflight.current = controller;
@@ -75,26 +127,34 @@ export function useLiveCoach(state: GameState | null, applyState: (next: GameSta
       .liveComment(state.id, target.ply, controller.signal)
       .then((comment) => {
         if (controller.signal.aborted || (comment.uci && comment.uci !== target.uci)) return;
-        if (!acceptComment(latest.current.moves, target, latest.current.enabled)) return;
+        if (!stillPlayed(latest.current, target)) return;
         setComments((list) => [{ ...target, comment }, ...list.filter((c) => c.ply !== target.ply)].slice(0, KEEP));
+        if (comment.cls && comment.final === false) confirm(state.id, target);
       })
       .catch((err: unknown) => {
         if (controller.signal.aborted) return;
-        if (latest.current.enabled) setError(errorText(err));
+        setError(errorText(err));
       })
       .finally(() => {
         if (inflight.current !== controller) return;
         inflight.current = null;
         setThinking(null);
       });
-  }, [state?.id, state?.moves, training, enabled, toggling]);
+  }, [state?.id, state?.moves, training, full]);
 
-  // A takeback can remove the move being commented on: stop waiting for it.
+  // A takeback can remove the move being graded: stop waiting for it.
   useEffect(() => {
-    if (thinking && state && !acceptComment(state.moves, thinking, true)) stop();
+    if (thinking && state && !stillPlayed(state.moves, thinking)) stop();
   }, [state?.moves, thinking]);
 
-  useEffect(() => () => inflight.current?.abort(), []);
+  useEffect(
+    () => () => {
+      inflight.current?.abort();
+      confirming.current.forEach((controller) => controller.abort());
+      retries.current.forEach((timer) => window.clearTimeout(timer));
+    },
+    [],
+  );
 
   const setEnabled = useCallback(
     (on: boolean) => {
@@ -102,7 +162,6 @@ export function useLiveCoach(state: GameState | null, applyState: (next: GameSta
       setOverride(on);
       setToggling(true);
       setError(null);
-      if (!on) stop();
       api
         .setCoachComments(state.id, on)
         .then((next) => {
@@ -118,5 +177,16 @@ export function useLiveCoach(state: GameState | null, applyState: (next: GameSta
     [state?.id, applyState],
   );
 
-  return { enabled, toggling, thinking, comments, error, setEnabled };
+  const newest = comments[0]?.line ?? "";
+  const revealed = opened.line === newest && newest ? { hint: opened.hint, solution: opened.solution } : HIDDEN;
+  const reveal = useCallback(
+    (part: keyof Revealed) =>
+      setOpened((now) => {
+        const base = now.line === newest ? now : { line: newest, ...HIDDEN };
+        return part === "hint" ? { ...base, hint: true } : { ...base, solution: true };
+      }),
+    [newest],
+  );
+
+  return { enabled, toggling, thinking, comments, error, setEnabled, revealed, reveal };
 }

@@ -2,12 +2,13 @@
 
 The language model only explains. Facts (evaluations, classes, verified lines) come from the analysis;
 answers to questions about other moves are computed by Stockfish first. Chess facts about a position reach the
-text only as cited verified claims. Live comments and questions pass through :func:`validate.check`;
-reviews select whole verified lessons by ID (:mod:`study`). Never show clipped or unchecked model output.
+text only as cited verified claims. Answers to questions pass through :func:`validate.check`;
+reviews select whole verified lessons by ID (:mod:`study`). Live comments in training use no model (:mod:`live`). Never show clipped or unchecked model output.
 """
 
 from __future__ import annotations
 
+import copy
 import json
 import logging
 import re
@@ -15,13 +16,12 @@ import time
 
 import chess
 
-from ..analysis.classify import BAD, BEST_EPS, EXCELLENT, MISTAKE, ep, other, variant, verdict as line_verdict
+from ..analysis.classify import BAD, BEST_EPS, MISTAKE, ep, other, variant, verdict as line_verdict
 from ..analysis import motifs
-from ..analysis.evaluate import line_dict
-from ..games.rules import build_board
+from ..analysis.evaluate import line_dict, position_key
 from . import claims as C
 from . import notation
-from . import questions, teaching
+from . import live, questions, teaching
 from .study import CoachError, Study
 from .validate import Checked, Facts, check
 
@@ -30,7 +30,7 @@ log = logging.getLogger(__name__)
 CLASS_CZ = {
     "brilliant": "brilantní", "great": "skvělý", "best": "nejlepší", "excellent": "výborný", "good": "dobrý",
     "book": "teorie", "inaccuracy": "nepřesnost", "mistake": "chyba", "blunder": "hrubá chyba",
-    "miss": "promarněná šance",
+    "miss": "promarněná šance", "more": "šlo víc",
 }
 REASON_CZ = {
     "forced": "jediný možný tah",
@@ -63,20 +63,10 @@ Pravidla:
 ASK_TASK = ("Odpověz přímo na každou část otázky. Začni všemi citacemi z povinnéCitace, bez přeformulování. "
             "Je-li uveden seznam možnéDůvody, přidej z něj aspoň jednu citaci jako konkrétní důvod. "
             "Neodbočuj k jiným tahům ani k procentům.")
-COMMENT_TASK = ("Vyber pouze odkazy ve tvaru [T4]. [T7]. Žádná slova. Nejprve známku, pak případný užitečný "
-                "důsledek, u chyby i lepší možnost.")
-STUDY_CS = ("Jsi šachový trenér začátečníka. Pro každý klíč vyber z jeho ověřených výkladů jediný, který nejlépe "
-            "učí proč tah funguje, jeho důsledky a jak poznat stejný vzor příště. Upřednostni konkrétní radu před "
-            "notací. V souhrnu propoj začátek, hru obou stran, konec a poučení. Neopakuj stejné rady. "
-            'Vrať jen JSON se všemi původními klíči a jediným odkazem z dané skupiny, např. {"0":"[T1]"}.')
-STUDY_EN = ("You coach a chess beginner. For each key select one of its verified readings that best explains why "
-            "the decision matters, what it allows and how to recognise that pattern again. Prefer a concrete habit "
-            "over notation. Connect the opening, both players, the ending and the lesson in the summary. Avoid "
-            'repeating advice. Return only JSON mapping every input key to one ID from that key, e.g. {"0":"[T1]"}.')
 # Only facts with percentages need the rule about them.
 OUTLOOK = "\n- Vyhlídky jsou očekávané skóre podle enginu, ne šance na výhru. Použij pouze příslušnou citaci."
 OUTLOOK_EN = "\n- Outlook is the engine's expected score, not a win probability. Use only its corresponding citation."
-TASKS_CS = {"ask": ASK_TASK, "comment": COMMENT_TASK}
+TASKS_CS = {"ask": ASK_TASK}
 
 # ------------------------------------------------------------------ English
 
@@ -95,8 +85,6 @@ TASKS_EN = {
     "ask": ("Answer each part of the question directly. Start with all requiredCitations, without paraphrasing. "
             "If possibleReasons is present, include at least one of those citations as a concrete reason. "
             "Do not stray to other moves or percentages."),
-    "comment": ("Return IDs only, e.g. [T4]. [T7]. No words. Select the grade first, then a useful consequence "
-                "if available. For a mistake, also select a better move."),
 }
 
 # The facts are built once in Czech; an English account gets the same facts with English keys, labels and notation.
@@ -119,6 +107,7 @@ KEY_EN = {
 CLASS_EN = {
     "brilliant": "brilliant", "great": "great", "best": "best", "excellent": "excellent", "good": "good",
     "book": "book", "inaccuracy": "inaccuracy", "mistake": "mistake", "blunder": "blunder", "miss": "miss",
+    "more": "faster win",
 }
 REASON_EN = {
     "forced": "the only legal move",
@@ -549,17 +538,13 @@ class Coach:
         if not self.enabled:
             raise CoachError(503, "coach_unavailable")
         english = lang == "en"
-        if task == "review":
-            system = STUDY_EN if english else STUDY_CS
-            prompt = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
-        else:
-            prompt = ((TASKS_EN if english else TASKS_CS)[task] + ("\n\nFacts (JSON):\n" if english else "\n\nFakta (JSON):\n")
-                      + json.dumps(facts_for(data, lang), ensure_ascii=False))
-            if retry is not None:
-                prompt += _retry_note(retry, lang)
-            system = SYSTEM_EN if english else SYSTEM
-            if '%"' in prompt:
-                system += OUTLOOK_EN if english else OUTLOOK
+        prompt = ((TASKS_EN if english else TASKS_CS)[task] + ("\n\nFacts (JSON):\n" if english else "\n\nFakta (JSON):\n")
+                  + json.dumps(facts_for(data, lang), ensure_ascii=False))
+        if retry is not None:
+            prompt += _retry_note(retry, lang)
+        system = SYSTEM_EN if english else SYSTEM
+        if '%"' in prompt:
+            system += OUTLOOK_EN if english else OUTLOOK
         try:
             return await self.llm.complete(system, prompt, tier=tier,
                                            max_output_tokens=max_tokens, purpose=task + ("-retry" if retry else ""))
@@ -593,7 +578,7 @@ class Coach:
             data["povinnéCitace"] = [f"[{cid}]" for cid in required]
         if plan and plan.reasons:
             data["možnéDůvody"] = [f"[{cid}]" for cid in plan.reasons]
-        data["ověřenáTvrzení"] = facts.claim_list(lang, brief=task == "comment", required=required)
+        data["ověřenáTvrzení"] = facts.claim_list(lang, required=required)
         previous = None
         for attempt in range(retries + 1):
             try:
@@ -794,104 +779,167 @@ class Coach:
 
     # ----------------------------------------------------------- live comments
 
-    async def comment(self, user_id: str, game: dict, ply: int, lang: str = "cs") -> dict:
-        """Short comment on the human move ``ply`` of an active training game (LLM-8, fast tier).
+    async def comment(self, user_id: str, game: dict, ply: int, lang: str = "cs", confirm: bool = False) -> dict:
+        """Grade of the human move ``ply`` of an active training game, by the review's rules, with a short
+        verified comment or a question only at moments that matter (:mod:`live`). No language model is involved.
 
         The move never waits for it: the client asks after the move was accepted and drops stale answers.
+        With comments switched off the grade still comes, without words. A quick grade is an estimate
+        (``final: false``): ``preliminary`` when its sign is clear (its word is shown, marked as an estimate),
+        ``pending`` otherwise (no grade and no words yet). The client then asks again with ``confirm``: the review's
+        own search of the positions around the move. Its values are saved with the game's comments and the review
+        reuses them, so the confirmed grade is the review's grade. A confirmation that fails or cannot be saved
+        stays an estimate (``unconfirmed``), never final.
         """
-        if not self.enabled:
-            raise CoachError(503, "coach_unavailable")
         if game.get("mode") != "training":
             raise CoachError(409, "not_training")
         if game.get("status") != "active":
             raise CoachError(409, "game_not_active")
-        if not game.get("coachComments"):
-            raise CoachError(409, "coach_comments_off")
         moves = game["moves"]
         if not 0 <= ply < len(moves) or moves[ply]["by"] != "human":
             raise CoachError(422, "invalid_ply")
         played = moves[ply]
-        item_id = f"comments:{game['gameId']}"
+        comments = bool(game.get("coachComments"))
+        item_id = live.comments_item_id(game["gameId"])
         found = await self.repo.get(user_id, item_id)
         cache, etag = found if found else ({"id": item_id, "type": "comments", "userId": user_id,
                                             "gameId": game["gameId"], "items": {}, "ttl": 14 * 24 * 3600}, None)
-        board = build_board(game.get("initialFen"),
-                            list(game.get("setupMoves") or []) + [m["uci"] for m in moves[:ply]])
+        items = cache.setdefault("items", {})
+        positions = live.replay(game, ply)
         # After a takeback the same move at the same index can stand in another position: key by both.
-        position = board.fen()
-        hit = cache["items"].get(str(ply))
-        if hit and hit.get("uci") == played["uci"] and hit.get("fen") == position and hit.get("lang", "cs") == lang:
-            return hit["result"]
-        move = chess.Move.from_uci(played["uci"])
-        mover = "white" if board.turn == chess.WHITE else "black"
-        lines = [line_dict(board, ln) for ln in await self.engines.quick_eval(board, multipv=2, time_s=0.3) if ln.pv]
-        best = lines[0] if lines else None
-        same = next((ln for ln in lines if ln["uci"] == played["uci"]), None)
-        if same is None:
-            own = await self.engines.quick_eval(board, multipv=1, time_s=0.2, root_moves=[move])
-            same = line_dict(board, own[0]) if own and own[0].pv else None
-        cls = None
-        facts = Facts(you=board.turn, topic=(board.fen(), move.uci()))
-        facts.root(board, _before(board, move), full=False)
-        played_cz = notation.to_czech(played["san"])
-        label = _move_label(board, played_cz)
-        facts.add_line([played_cz], board, detail=True)
-        data: dict = {"zahranýTah": {"tah": label, "hráčHraje": "bílými" if mover == "white" else "černými"}}
-        if best is not None and same is not None:
-            loss = max(0.0, ep(best, mover) - ep(same, mover))
-            cls = line_verdict(loss, same, best, mover)
-            data["zahranýTah"]["známka"] = CLASS_CZ[cls]
-            facts.grade(played_cz, cls, board)
-            _grade_claim(facts, board, move, CLASS_CZ[cls])
-            reply = notation.czech_line(board, same["pv"][:3])
-            facts.add_line(reply, board, endorse_from=1)
-            if len(reply) > 1:
-                data["zahranýTah"]["pravděpodobnéPokračování"] = _numbered(board, reply)
-            if cls in BAD and best["uci"] != same["uci"]:
-                better = notation.czech_line(board, best["pv"][:3])
-                facts.add_line(better, board, endorse_from=0)
-                data["lepšíTah"] = _numbered(board, better[:1])
-                facts.add_claim(f"lepší bylo {data['lepšíTah']}", f"{notation.english_text(data['lepšíTah'])} was better")
-                data["lepšíPokračování"] = _numbered(board, better)
-                # Another move about as good as the best: the advice is "for example", not the one right move.
-                peer = next((ln for ln in lines[1:] if ln["uci"] not in (best["uci"], same["uci"])
-                             and ep(best, mover) - ep(ln, mover) < EXCELLENT), None)
-                if peer is not None:
-                    alt = notation.czech_line(board, peer["pv"][:1])
-                    facts.add_line(alt, board, endorse_from=0)
-                    data["stejněDobrýJeTaké"] = _numbered(board, alt)
-                    a, b = (chess.Move.from_uci(ln["uci"]) for ln in (best, peer))
-                    options = (C.label(board, a), C.label(board, b))
-                    target = C.capture_square(board, a)
-                    if board.is_capture(a) and board.is_capture(b) and target == C.capture_square(board, b):
-                        piece = board.piece_type_at(target)
-                        cs = f"šlo brát {C.CS[piece][1]}"
-                        en = f"you could take the {C.EN[piece]}"
-                    else:
-                        cs, en = "lepší byly jiné tahy", "other moves were better"
-                    facts.add_claim(f"{cs}, například {options[0]} nebo {options[1]}",
-                                    f"{en}, for example {notation.english_text(options[0])} or "
-                                    f"{notation.english_text(options[1])}")
-            _mates(facts, board, [best, same])
-            _forced(facts, board, lines)
-        await self._spend(user_id)
-        tier = "fast"
-        text = await self._answer("comment", data, facts, tier, 300, lang, retries=1)
-        if not text:
-            grade = data["zahranýTah"].get("známka")
-            if lang == "en":
-                text = f"{notation.english_text(label)}: {VALUE_EN.get(grade or '', 'played')}."
-                if data.get("lepšíTah"):
-                    text += f" {notation.english_text(data['lepšíTah'])} was better."
+        hit = live.known(items, positions, ply)
+        if hit and hit.get("lang", "cs") == lang and hit.get("comments") == comments and "result" in hit:
+            if not confirm or hit["result"].get("final", True):
+                return hit["result"]
+        # A confirmed grade asked for in another language is graded again on its saved values, without a search.
+        deep = confirm or bool(hit and hit.get("deep") and (hit.get("result") or {}).get("final"))
+        fresh = confirm and not (hit and hit.get("deep"))
+        params = live.review_params(self.settings)
+        reply = moves[ply + 1]["uci"] if ply + 1 < len(moves) else None
+        base = {"ply": ply, "uci": played["uci"], "san": played["san"], "cls": None, "final": True,
+                "preliminary": False, "pending": False, "tentative": False, "text": "", "tier": "engine"}
+        values: dict[str, dict] = {}
+        searched: set[str] = set()
+        quick: tuple[dict, dict] | None = None
+        try:
+            if deep:
+                values, searched = await live.confirm_values(self.engines, positions, ply, live.shared(items), params)
             else:
-                text = f"Tah {label}: {grade or 'zahráno'}."
-                if data.get("lepšíTah"):
-                    text += f" Lepší bylo {data['lepšíTah']}."
-        result = {"ply": ply, "uci": played["uci"], "san": played["san"], "cls": cls, "text": text,
-                  "tier": "fast" if self.settings.azure_openai_fast_deployment else "main"}
-        cache["items"][str(ply)] = {"uci": played["uci"], "fen": position, "lang": lang, "result": result}
-        await self._store(cache, etag)
+                if self.engines is None:
+                    raise RuntimeError("no engines")
+                quick = await live.evaluate(self.engines, chess.Board(positions[ply]["fen"]),
+                                            chess.Move.from_uci(played["uci"]))
+        except Exception as exc:  # noqa: BLE001 - without the engine the move simply has no grade (yet)
+            log.warning("live grade failed: %s", type(exc).__name__)
+            if confirm:
+                # The estimate stays an estimate; the client may ask for the confirmation once more.
+                return self._unconfirmed(hit["result"] if hit and "result" in hit else {**base, "pending": True})
+            return base
+
+        def build(current: dict) -> tuple[dict, dict]:
+            pos = live.replay(game, ply)
+            live.fill_earlier(pos, ply, live.shared(current), params, current)
+            if deep:
+                live.fill(pos, values)
+            else:
+                pos[ply].update(quick[0])
+                pos[ply + 1].update(quick[1])
+            record, earlier = live.grade(pos, ply, current)
+            state = "final" if deep else live.estimate(record, pos[ply], pos[ply + 1])
+            # A pending grade keeps its guess in ``cls`` (``tentative`` is its older name); the client shows no word.
+            result = {**base, "cls": record["cls"], "final": state == "final", "preliminary": state == "preliminary",
+                      "pending": state == "pending", "tentative": state == "pending"}
+            moment = live.Moment()
+            if comments and state != "pending":
+                moment = live.moment(record, pos, earlier, lang, reply)
+                if not live.speaks(moment, live.own_index(pos, ply), live.history(pos, ply, current)):
+                    moment = live.Moment()
+            spoken = bool(moment.text or moment.prompt)
+            if spoken:
+                result["text"] = moment.text
+                if moment.prompt:
+                    result["prompt"] = moment.prompt
+            after = pos[ply + 1]
+            item = {
+                "uci": played["uci"], "fen": pos[ply]["fen"], "lang": lang, "comments": comments, "result": result,
+                "cls": record["cls"], "loss": record["loss"], "kind": moment.kind if spoken else "",
+                "theme": moment.theme if spoken else "", "afterFen": after["fen"], "afterEval": after["eval"],
+                "afterLines": live.trimmed_lines(after["lines"]),
+            }
+            if deep:
+                # The review's own values of the positions around the move: the worker grades on these very values.
+                item["deep"] = {**params, "positions": copy.deepcopy(values)}
+            return result, item
+
+        def rebuild(current: dict) -> dict:
+            # Another write came first. A position it saved keeps that value (the first saved one wins), so the
+            # grade is made again on it: each position has one value in every grade and in the review.
+            latest = live.shared(current)
+            for pos in positions:
+                key = position_key(pos["ply"], pos["fen"])
+                other = live.saved(latest, pos, params) if key in searched else None
+                if other:
+                    values[key] = {"eval": copy.deepcopy(other["eval"]), "lines": copy.deepcopy(other["lines"])}
+            return build(current)[1]
+
+        result, item = build(items)
+        items[str(ply)] = item
+        item, stored = await self._store_item(cache, etag, str(ply), item, rebuild if searched else None)
+        result = item["result"]
+        if fresh:
+            self._count_confirmation(hit, result)
+        if searched and not stored:
+            # The review would not find these values: the grade is not yet the review's.
+            return self._unconfirmed(result)
         return result
+
+    @staticmethod
+    def _unconfirmed(result: dict) -> dict:
+        return {**result, "final": False, "preliminary": not result.get("pending"), "unconfirmed": True}
+
+    def _count_confirmation(self, hit: dict | None, result: dict) -> None:
+        """How often a confirmation changes the quick grade, and how often it turns good into bad or back."""
+        stats = getattr(self, "_live_stats", None)
+        if stats is None:
+            stats = self._live_stats = live.Confirmations()
+        guess = hit.get("cls") if hit else None
+        shown = bool(hit and hit.get("result") and not hit["result"].get("pending"))
+        changed, flipped = stats.add(guess, shown, result["cls"])
+        log.log(logging.WARNING if flipped else logging.INFO,
+                "live grade confirmed: %s -> %s; %d confirmations, %d changed the grade, %d flipped its sign "
+                "(%d of them shown)", guess, result["cls"], stats.confirmed, stats.changed, stats.flipped,
+                stats.shown_flips)
+
+    async def _store_item(self, cache: dict, etag: str | None, key: str, item: dict, rebuild=None
+                          ) -> tuple[dict, bool]:
+        """A confirmation and the next move's grade can be written at the same time: on a lost race the item is
+        written into the newer document once more instead of being dropped. ``rebuild`` makes the item again on
+        the newer document's items. Returns the item written and whether it was written."""
+        try:
+            doc = dict(cache)
+            doc.pop("_etag", None)
+            if etag is None:
+                await self.repo.create(doc)
+            else:
+                await self.repo.replace(doc, etag)
+            return item, True
+        except Exception:  # noqa: BLE001 - retried once below
+            pass
+        found = await self.repo.get(cache["userId"], cache["id"])
+        if not found:
+            return item, False
+        newer, newer_etag = found
+        items = newer.setdefault("items", {})
+        if rebuild is not None:
+            item = rebuild(items)
+        items[key] = item
+        newer.pop("_etag", None)
+        try:
+            await self.repo.replace(newer, newer_etag)
+            return item, True
+        except Exception:  # noqa: BLE001 - cache only; the next call grades the move again
+            log.info("coach cache write skipped")
+            return item, False
 
 
 def _misread(parsed: notation.Question, board: chess.Board, lang: str) -> str:

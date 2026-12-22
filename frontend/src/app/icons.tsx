@@ -111,6 +111,13 @@ export const IconEye = (p: IconProps) => (
   </svg>
 );
 
+export const IconBoard = (p: IconProps) => (
+  <svg {...base(p)}>
+    <path d="M4 4h16v16H4z" />
+    <path d="M4 4h8v8H4zM12 12h8v8h-8z" fill="currentColor" />
+  </svg>
+);
+
 export const IconSend = (p: IconProps) => (
   <svg {...base(p)}>
     <path d="M4 12l16-8-6 16-2.5-6.5zM11.5 13.5L20 4" />
