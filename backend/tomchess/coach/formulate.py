@@ -57,6 +57,9 @@ FAMILIES = {
     "centre": r"střed|\bcent(re|er)",
     "structure": r"izolovan|zdvojen|isolated|doubled|volný pěš|passed pawn",
     "file": r"sloupc|sloupec|\bfiles?\b",
+    # A half-open file is not an open one: each claim needs a fact that makes the same one.
+    "open_line": r"(?<!polo)otevř|(?<!polo)otevír|(?<!half-)(?<!half )(?<!semi-)\bopen(s|ed)?\b",
+    "semi_open": r"polootevř|half-open|half open|semi-open",
     "diagonal": r"diagonál|diagonal",
     "initiative": r"\btemp[oa]\b|iniciativ|initiative",
     "bishop_pair": r"dvojic[ie] střelců|bishop pair",

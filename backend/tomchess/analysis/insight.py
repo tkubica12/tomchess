@@ -7,7 +7,7 @@ checked on the board first. Engine lines decide which of these facts matter.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import chess
 
@@ -49,10 +49,27 @@ def developed(board: chess.Board, color: chess.Color) -> int:
 
 
 def castled(board: chess.Board, color: chess.Color) -> bool:
+    """A guess from one position: the king stands on a castled square and the rights are gone.
+
+    It cannot tell castling from a king that walked there; use ``castling_history`` when the moves are known.
+    """
     king = board.king(color)
     rank = 0 if color == chess.WHITE else 7
     return (king is not None and chess.square_rank(king) == rank and chess.square_file(king) in (1, 2, 6, 7)
             and not board.has_castling_rights(color))
+
+
+def castling_history(start: chess.Board, moves: list[chess.Move]) -> dict[chess.Color, int]:
+    """Index in ``moves`` of the castling move of each side that really castled (from the move history)."""
+    board = start.copy(stack=False)
+    out: dict[chess.Color, int] = {}
+    for i, move in enumerate(moves):
+        if move not in board.legal_moves:
+            break
+        if board.is_castling(move):
+            out.setdefault(board.turn, i)
+        board.push(move)
+    return out
 
 
 def bishop_pair(board: chess.Board, color: chess.Color) -> bool:
@@ -81,6 +98,20 @@ def rooks_on_files(board: chess.Board, color: chess.Color) -> dict[int, str]:
     """Rooks of ``color`` on open or half-open files, by square."""
     return {sq: state for sq in board.pieces(chess.ROOK, color)
             if (state := file_state(board, chess.square_file(sq), color))}
+
+
+def file_target(board: chess.Board, square: int) -> int | None:
+    """The first piece the rook on ``square`` meets looking down its file towards the enemy, if it is an enemy's."""
+    color = board.color_at(square)
+    if color is None:
+        return None
+    step = 8 if color == chess.WHITE else -8
+    sq = square + step
+    while 0 <= sq < 64:
+        if board.piece_at(sq):
+            return sq if board.color_at(sq) != color else None
+        sq += step
+    return None
 
 
 def shelter(board: chess.Board, color: chess.Color) -> int:
@@ -241,7 +272,13 @@ def _pin_keys(board: chess.Board, color: chess.Color) -> set[tuple[int, int]]:
 
 
 def discovered(board: chess.Board, move: chess.Move) -> list[Technique]:
-    """A friendly slider behind the moved piece now reaches the king or a valuable or unguarded piece."""
+    """A friendly slider behind the moved piece now reaches the king or a valuable or unguarded piece.
+
+    The uncovered slider must stand safely, so the attacked piece cannot simply take it with profit. A king
+    stepping out of check is escaping, not attacking, and does not count.
+    """
+    if board.is_check() and board.piece_type_at(move.from_square) == chess.KING:
+        return []
     after = board.copy(stack=False)
     after.push(move)
     color = board.turn
@@ -258,9 +295,12 @@ def discovered(board: chess.Board, move: chess.Move) -> list[Technique]:
                 if (victim.piece_type == chess.KING or value(victim.piece_type) > value(kind)
                         or not after.attackers(victim.color, t)):
                     targets.append(t)
-            if targets:
-                check = any(after.piece_type_at(t) == chess.KING for t in targets)
-                out.append(Technique("discovered_check" if check else "discovered", sq, tuple(targets), (move.to_square,)))
+            if not targets:
+                continue
+            check = any(after.piece_type_at(t) == chess.KING for t in targets)
+            if not check and not safe_square(after, sq, color, kind):
+                continue
+            out.append(Technique("discovered_check" if check else "discovered", sq, tuple(targets), (move.to_square,)))
     return out
 
 
@@ -280,19 +320,20 @@ def threats(board: chess.Board, square: int) -> list[int]:
     return sorted(out, key=lambda s: (board.piece_type_at(s) == chess.KING, value(board.piece_type_at(s))), reverse=True)
 
 
-def castling_blocked(board: chess.Board, move: chess.Move) -> list[str]:
-    """Castling the opponent loses through this move: a check met only by king moves, or newly attacked
-    transit squares on a side whose path is already clear."""
+def castling_guard(board: chess.Board, move: chess.Move) -> dict[str, list[int]]:
+    """Transit squares the move newly attacks on a side whose castling path is already clear.
+
+    This only stops castling for now: the right itself stays, and castling is possible again once the
+    square is no longer attacked.
+    """
     after = board.copy(stack=False)
     after.push(move)
     them = after.turn
     if not after.has_castling_rights(them):
-        return []
-    if after.is_check() and forced_king_move(after):
-        return ["all"]
+        return {}
     rank = 0 if them == chess.WHITE else 7
     king = after.king(them)
-    lost = []
+    out: dict[str, list[int]] = {}
     for side, rook_file, transit_files in (("king", 7, (5, 6)), ("queen", 0, (3, 2))):
         rook = chess.square(rook_file, rank)
         if not after.castling_rights & chess.BB_SQUARES[rook]:
@@ -300,10 +341,27 @@ def castling_blocked(board: chess.Board, move: chess.Move) -> list[str]:
         if chess.SquareSet(chess.between(king, rook)) & chess.SquareSet(after.occupied):
             continue
         transit = [chess.square(f, rank) for f in transit_files]
-        if (any(after.is_attacked_by(not them, s) for s in transit)
-                and not any(board.is_attacked_by(not them, s) for s in transit)):
-            lost.append(side)
-    return lost
+        if any(board.is_attacked_by(not them, s) for s in transit):
+            continue
+        attacked = [s for s in transit if after.is_attacked_by(not them, s)]
+        if attacked:
+            out[side] = attacked
+    return out
+
+
+def castling_blocked(board: chess.Board, move: chess.Move) -> list[str]:
+    """Castling the opponent cannot play after this move.
+
+    ``["all"]`` is lasting: a check that only a king move answers costs the castling rights. ``"king"`` or
+    ``"queen"`` is temporary: a transit square is attacked right now (see ``castling_guard``).
+    """
+    after = board.copy(stack=False)
+    after.push(move)
+    if not after.has_castling_rights(after.turn):
+        return []
+    if after.is_check() and forced_king_move(after):
+        return ["all"]
+    return list(castling_guard(board, move))
 
 
 def forced_king_move(board: chess.Board) -> bool:
@@ -376,6 +434,70 @@ def removes_defender(board: chess.Board, move: chess.Move) -> list[int]:
     return out
 
 
+def abandoned(board: chess.Board, move: chess.Move) -> list[int]:
+    """Own pieces the moved piece was guarding and that the move leaves hanging.
+
+    Only pieces that were safe before and are hanging afterwards count; whether the opponent really takes one
+    is for an engine line to confirm.
+    """
+    color = board.turn
+    piece = board.piece_at(move.from_square)
+    if piece is None or board.is_castling(move):
+        return []
+    after = board.copy(stack=False)
+    after.push(move)
+    before = set(hanging(board, color))
+    guarded = board.attacks(move.from_square)
+    still = after.attacks(move.to_square)
+    return sorted(sq for sq in hanging(after, color)
+                  if sq in guarded and sq not in still and sq not in before and sq != move.to_square
+                  and after.piece_at(sq) == board.piece_at(sq))
+
+
+def diagonal_rays(board: chess.Board, square: int) -> list[tuple[int, ...]]:
+    """Diagonal rays of the bishop or queen on ``square``, each up to and including the first occupied square."""
+    if board.piece_type_at(square) not in (chess.BISHOP, chess.QUEEN):
+        return []
+    out = []
+    for df, dr in ((1, 1), (1, -1), (-1, 1), (-1, -1)):
+        f, r = chess.square_file(square) + df, chess.square_rank(square) + dr
+        ray: list[int] = []
+        while 0 <= f <= 7 and 0 <= r <= 7:
+            sq = chess.square(f, r)
+            ray.append(sq)
+            if board.piece_at(sq):
+                break
+            f, r = f + df, r + dr
+        if ray and board.piece_at(ray[-1]):
+            out.append(tuple(ray))
+    return out
+
+
+def king_diagonals(board: chess.Board, move: chess.Move, length: int = 3) -> list[Technique]:
+    """Long diagonals this move opens or occupies that run, unblocked, to a piece next to the enemy king.
+
+    ``targets`` holds that first piece and the king, ``via`` the squares of the ray. Checks are left out: a check
+    is reported as a check.
+    """
+    color = board.turn
+    after = board.copy(stack=False)
+    after.push(move)
+    king = after.king(not color)
+    if king is None or after.is_check():
+        return []
+    zone = chess.SquareSet(chess.BB_KING_ATTACKS[king])
+    out = []
+    for kind in (chess.BISHOP, chess.QUEEN):
+        for sq in after.pieces(kind, color):
+            old = set(diagonal_rays(board, sq)) if board.piece_at(sq) == after.piece_at(sq) else set()
+            for ray in diagonal_rays(after, sq):
+                target = ray[-1]
+                if len(ray) < length or after.color_at(target) == color or target not in zone or ray in old:
+                    continue
+                out.append(Technique("diagonal", sq, (target, king), ray))
+    return out
+
+
 # ------------------------------------------------------------------ moves and lines
 
 
@@ -385,6 +507,8 @@ class MoveFacts:
     benefits: list[str]
     castling: list[str]
     trapped: list[int]
+    # Transit squares the move attacks right now, by side ("king"/"queen"); castling is only paused there.
+    guard: dict[str, list[int]] = field(default_factory=dict)
 
 
 def pawn_fork(board: chess.Board, square: int) -> list[int]:
@@ -429,6 +553,8 @@ def move_facts(board: chess.Board, move: chess.Move) -> MoveFacts:
     techniques += [Technique("remove_defender", sq, (s,), (capture_square(board, move),))
                    for s in removes_defender(board, move)]
     blocked = castling_blocked(board, move)
+    lasting = [s for s in blocked if s == "all"]
+    guard = castling_guard(board, move) if blocked and not lasting else {}
     caught = [s for s, p in after.piece_map().items()
               if p.color != color and trapped(after, s) and not trapped(board, s)]
     benefits = []
@@ -440,7 +566,7 @@ def move_facts(board: chess.Board, move: chess.Move) -> MoveFacts:
         benefits.append("threat")
     if board.piece_type_at(move.from_square) in MINORS and move.from_square in HOME[color]:
         benefits.append("develops")
-    if blocked:
+    if lasting:
         benefits.append("castling")
     if board.is_castling(move):
         benefits.append("castles")
@@ -449,7 +575,7 @@ def move_facts(board: chess.Board, move: chess.Move) -> MoveFacts:
         benefits.append("defends")
     if caught:
         benefits.append("traps")
-    return MoveFacts(techniques, benefits, blocked, caught)
+    return MoveFacts(techniques, benefits, lasting, caught, guard)
 
 
 def settle(board: chess.Board, pv: list[str], plies: int = 4, extend: int = 6) -> tuple[chess.Board, list[chess.Move]]:
@@ -492,6 +618,10 @@ class Effect:
     side: chess.Color
     squares: tuple[int, ...] = ()
     files: tuple[int, ...] = ()
+    # For ``file``: "open" (no pawns at all) or "semi" (only enemy pawns); ``squares`` then holds the rook and,
+    # when there is one, the first enemy piece it meets down the file, whose type is ``piece``.
+    state: str = ""
+    piece: int | None = None
 
 
 def effects(start: chess.Board, end: chess.Board) -> list[Effect]:
@@ -517,7 +647,10 @@ def effects(start: chess.Board, end: chess.Board) -> list[Effect]:
             out.append(Effect("castling_lost", not color, squares=(end.king(color),)))
         for sq, state in rooks_on_files(end, color).items():
             if file_state(start, chess.square_file(sq), color) is None:
-                out.append(Effect("file", color, squares=(sq,), files=(chess.square_file(sq),)))
+                target = file_target(end, sq)
+                out.append(Effect("file", color, squares=(sq,) if target is None else (sq, target),
+                                  files=(chess.square_file(sq),), state=state,
+                                  piece=None if target is None else end.piece_type_at(target)))
         if centre_pawns(end, color) > centre_pawns(start, color) and centre_pawns(end, not color) <= centre_pawns(start, not color):
             out.append(Effect("centre", color, squares=tuple(s for s in CENTRE if end.piece_at(s) == chess.Piece(chess.PAWN, color))))
     if undeveloped(end, chess.WHITE) or undeveloped(end, chess.BLACK):
@@ -525,8 +658,8 @@ def effects(start: chess.Board, end: chess.Board) -> list[Effect]:
         lead_after = developed(end, chess.WHITE) - developed(end, chess.BLACK)
         if lead_after != lead_before:
             out.append(Effect("development", chess.WHITE if lead_after > lead_before else chess.BLACK))
+    # A check has to be answered first. An attacked piece is not enough: the side to move may have a check or
+    # a stronger answer of its own, which these two boards cannot show.
     if end.is_check():
         out.append(Effect("tempo", not end.turn))
-    elif hanging(end, end.turn):
-        out.append(Effect("tempo", not end.turn, squares=tuple(hanging(end, end.turn))))
     return out

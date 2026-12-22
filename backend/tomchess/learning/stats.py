@@ -23,6 +23,7 @@ MIN_MOVES = 30
 MIN_CHANCES = 5
 MIN_TROUBLE_MOVES = 15
 BACKFILL_LIMIT = 30
+RECENT_TIP_GAMES = 3
 
 
 def gamestat_id(game_id: str) -> str:
@@ -43,7 +44,8 @@ def _clock_before(game: dict, colors: list[str]) -> list[int | None]:
     return out
 
 
-def game_stat(game: dict, analysis: dict) -> dict:
+def game_stat(game: dict, analysis: dict, tips: list[str] | None = None) -> dict:
+    """``tips`` are the "next time" themes the review showed, so later reviews can avoid repeating them."""
     human = game["humanColor"]
     tc = game.get("timeControl")
     threshold = max(20_000, tc["initialMs"] // 10) if tc else None
@@ -63,7 +65,7 @@ def game_stat(game: dict, analysis: dict) -> dict:
             "trouble": None if clock is None or threshold is None else clock < threshold,
         })
     imported = game.get("mode") == "imported"
-    return {
+    stat = {
         "id": gamestat_id(game["gameId"]),
         "type": "gamestat",
         "userId": game["userId"],
@@ -79,6 +81,20 @@ def game_stat(game: dict, analysis: dict) -> dict:
         "opening": analysis.get("opening"),
         "moves": records,
     }
+    if tips is not None:
+        stat["tips"] = list(tips)
+    return stat
+
+
+def recent_tips(stats: list[dict], game_id: str, before: int | None, limit: int = RECENT_TIP_GAMES) -> list[list[str]]:
+    """Tip themes shown in the player's previous analysed games, newest first (one list per game).
+
+    Games analysed before tips were recorded count as games without tips, so the window stays "the last
+    ``limit`` games" rather than reaching further back.
+    """
+    earlier = [s for s in stats if s.get("gameId") != game_id and (before is None or (s.get("at") or 0) < before)]
+    earlier.sort(key=lambda s: -(s.get("at") or 0))
+    return [list(s.get("tips") or []) for s in earlier[:limit]]
 
 
 async def ensure_stats(repo, user_id: str) -> tuple[list[dict], list[dict]]:

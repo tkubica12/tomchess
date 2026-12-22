@@ -106,6 +106,17 @@ def test_analysed_games_feed_the_profile(coached):
     import asyncio
     found = asyncio.run(coached.repo.get("sub-player", f"gamestat:{gid}"))
     assert found is not None and (found[0]["moves"][0]["ply"], found[0]["moves"][0]["san"]) == (0, "e4")
+    assert isinstance(found[0]["tips"], list), "the review's tip themes are remembered for the next games"
+    analysis = asyncio.run(coached.repo.get("sub-player", f"analysis:{gid}"))
+    assert analysis is not None and analysis[0]["recentTips"] == []
+
+
+def test_recent_tips_are_the_previous_games_newest_first():
+    rows = [{"gameId": "g1", "at": 1, "tips": ["fork"]}, {"gameId": "g2", "at": 2},
+            {"gameId": "g3", "at": 3, "tips": ["hanging", "last_move"]}, {"gameId": "g4", "at": 4, "tips": ["mate"]},
+            {"gameId": "g5", "at": 5, "tips": ["later"]}]
+    assert stats.recent_tips(rows, "g4", 4) == [["hanging", "last_move"], [], ["fork"]]
+    assert stats.recent_tips(rows, "g5", None, limit=1) == [["mate"]]
 
 
 # -------------------------------------------------------------- chess.com

@@ -14,6 +14,7 @@ import time
 
 from .analysis.classify import summarise
 from .analysis.evaluate import ANALYSIS_VERSION, analysis_item_id, evaluate_positions
+from .coach import teaching
 from .coach.llm import LLM
 from .coach.service import Coach
 from .config import Settings
@@ -21,7 +22,7 @@ from .engines.core import EngineManager
 from .games.service import game_item_id
 from .games.settle import SETTLE_WINDOW_MS, settle_game
 from .i18n import account_lang
-from .learning.stats import game_stat
+from .learning.stats import game_stat, recent_tips
 from .storage import Conflict, NotFound
 from .training import drills
 from .training.progress import ProgressStore
@@ -106,6 +107,9 @@ class AnalysisWorker:
             human_elo=human_elo)
         completed = self.now()
         details = self.engines.status.details
+        # Tip themes of the player's last games, so the review does not repeat the same "next time" advice.
+        recent = recent_tips(await self.repo.query(user_id, "gamestat"), game_id,
+                             game.get("endedAt") or game.get("createdAt"))
         analysis = {
             "id": analysis_item_id(game_id),
             "type": "analysis",
@@ -118,6 +122,7 @@ class AnalysisWorker:
                        "maia": details.get("maia", ""), "humanElo": human_elo},
             "positions": positions,
             **summarise(positions, game["humanColor"]),
+            "recentTips": recent,
             "createdAt": started,
             "completedAt": completed,
         }
@@ -128,7 +133,12 @@ class AnalysisWorker:
     async def _complete(self, user_id: str, game: dict, analysis: dict) -> None:
         """Every step is idempotent, so a redelivery repeats them all instead of guessing which one failed."""
         game_id = game["gameId"]
-        await self.repo.upsert(game_stat(game, analysis))
+        try:
+            tips = [theme for theme, _ in teaching.game_lessons(analysis, await account_lang(self.repo, user_id))]
+        except Exception:  # noqa: BLE001 - the tip memory is a nicety; never fail the statistics for it
+            log.exception("tip themes failed")
+            tips = None
+        await self.repo.upsert(game_stat(game, analysis, tips))
         progress = ProgressStore(self.repo, self.now)
         try:
             await drills.create_for_game(self.repo, game, analysis, analysis.get("completedAt") or self.now())

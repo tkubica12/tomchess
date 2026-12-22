@@ -76,7 +76,7 @@ def test_a_running_mate_and_a_running_passed_pawn_are_not_repeated_word_for_word
         for line in p["lines"]:
             line.update(cp=1000, mate=n, wdl=[1000, 0, 0])
     a.update(classify.summarise(a["positions"], "white"))
-    assert [lesson(a, i, "cs").point for i in (2, 4)] == ["Mat je dál vynucený, podle Stockfishe nejpozději za 4 tahy.",
+    assert [lesson(a, i, "cs").point for i in (2, 4)] == ["Mat je dál vynucený.",
                                                           "Mat je dál vynucený, podle Stockfishe nejpozději za 3 tahy."]
     assert lesson(a, 4, "en").point == "The mate is still forced: Stockfish mates in at most 3 more moves."
 

@@ -12,7 +12,7 @@ from tomchess.analysis.motifs import forks
 from tomchess.coach import teaching
 from tomchess.coach.service import Coach
 from tomchess.coach.story import story as story_paragraphs
-from tomchess.coach.study import MAX_FORMULATED
+from tomchess.coach.study import _BETTER, MAX_FORMULATED, story_groups, summary_text
 from tomchess.storage import MemoryRepository
 
 from .conftest import make_settings
@@ -226,7 +226,8 @@ def test_trap_bait_first_swing_and_avoidable_mate_are_distinct(lang):
     assert "Blackburne-Kostić" in story["start"][0] and "e5" in story["start"][0]
     assert "5." in story["moment0"][0] and "f7" in story["moment0"][0] and "plans" not in story
     paragraphs = story_paragraphs(game, a, lang)
-    assert [(p.key, p.ply) for p in paragraphs if p.ply is not None] == [("moment0", 8), ("lesson0", 6)]
+    assert [(p.key, p.ply) for p in paragraphs if p.ply is not None] == [("moment0", 8)]
+    assert [p.attach for p in paragraphs if p.key == "lesson0"] == ["moment0"], "the bait lesson belongs to its moment"
     assert ("vazb" if lang == "cs" else "pin") in story["end"][0]
 
 
@@ -294,7 +295,8 @@ def test_missed_fork_and_equal_resignation_explain_different_moments():
     assert all(s in story["end"][0] for s in ("resigned", "equal", "rook on h1"))
     assert "ještě mohl vzít věž na h1" in teaching.overview(game, a, "cs")["end"][0]
     assert "bishop on b4" in story["moment0"][0] and "h6" in story["moment0"][0]
-    assert "fork on c2" in story["moment1"][0] and "Your biggest chance" in story["moment1"][0]
+    assert "fork on c2" in story["moment1"][0] and "let the advantage slip" in story["moment1"][0]
+    assert "biggest chance" not in str(story), "an own blunder from a better position is no missed chance"
     assert [p.ply for p in story_paragraphs(game, a, "en") if p.key.startswith("moment")] == [9, 19]
     assert "decisive" not in str(story)
     llm = FakeLLM()
@@ -405,7 +407,9 @@ def test_pawns_already_traded_and_another_knight_capture_would_be_unsafe(lang):
     assert all(s in card.point for s in ("d3", "e4", "f6", "c3"))
     assert ("stálo materiál" if lang == "cs" else "lose material") in card.point
     assert ("může dobrat" if lang == "cs" else "could take the pawn back") not in card.point
-    assert card.point.index("Materiál zůstal vyrovnaný" if lang == "cs" else "Material stays level") < card.point.index("f6")
+    unchanged = "Výměna na celkovém poměru materiálu nic nezměnila" if lang == "cs" else "The exchange left the material balance unchanged"
+    assert card.point.index(unchanged) < card.point.index("f6")
+    assert ("o 3 body víc" if lang == "cs" else "3 points up") in card.point, "White is a bishop up after axb4"
     assert teaching._lesson(a, 14, lang).habit != teaching._lesson(a, 13, lang).habit
 
 
@@ -480,3 +484,160 @@ def test_old_review_cannot_keep_a_fork_badge_for_a_pawn_that_can_be_taken():
     a["moves"][10]["reasons"] = ["allowed_fork"]
     refresh_review_grades(a, "white")
     assert "allowed_fork" not in a["moves"][10]["reasons"]
+
+
+def rescore(a, cps, color="white"):
+    """Every position gets the given eval and a different best move, so each played move has a real loss."""
+    for p, cp in zip(a["positions"], cps):
+        p["eval"].update(cp=cp, mate=None)
+        if p.get("played"):
+            board = chess.Board(p["fen"])
+            alt = next(m for m in board.legal_moves if m.uci() != p["played"]["uci"])
+            p["lines"] = pos(p["fen"], DRAW, [([alt.uci()], DRAW)])["lines"]
+            p["lines"][0].update(cp=cp, mate=None)
+    a.update(summarise(a["positions"], color))
+
+
+def plain(paragraphs):
+    return " ".join(p.text for p in paragraphs).replace("\xa0", " ")
+
+
+def anchored(paragraphs):
+    """The plies the summary can show: unique, in game order, never on a general lesson."""
+    _, anchors = summary_text(paragraphs, {})
+    plies = [x["ply"] for x in anchors]
+    assert len(plies) == len(set(plies)) and plies == sorted(plies)
+    assert all(p.ply is None for p in paragraphs if p.key.startswith("lesson"))
+    return plies
+
+
+def qa_game():
+    """1.e4 e5 2.Bc4 c6 3.Qh5 Nf6?? 4.Qh3?? (Qxf7# was mate) h6 5.Qe6+??"""
+    g, a = study_data("e4 e5 Bc4 c6 Qh5 Nf6 Qh3 h6 Qe6+", winner="black", reason="resign")
+    p = a["positions"]
+    p[5]["lines"] = pos(p[5]["fen"], DRAW, [(["d8e7"], DRAW)])["lines"]
+    p[6]["eval"].update(cp=None, mate=1)
+    p[6]["lines"] = pos(p[6]["fen"], DRAW, [(["h5f7"], DRAW)])["lines"]
+    p[6]["lines"][0].update(cp=None, mate=1)
+    for i, cp, best in ((7, -745, "d7d5"), (8, -60, "d2d3")):
+        p[i]["eval"]["cp"] = cp
+        p[i]["lines"] = pos(p[i]["fen"], DRAW, [([best], DRAW)])["lines"]
+        p[i]["lines"][0]["cp"] = cp
+    p[9]["eval"]["cp"] = -900
+    a.update(summarise(p, "white"))
+    return g, a
+
+
+@pytest.mark.parametrize("lang", ["cs", "en"])
+def test_story_tells_the_earlier_missed_mate_and_keeps_it_in_the_rewrite(lang):
+    g, a = qa_game()
+    paragraphs = story_paragraphs(g, a, lang)
+    text = plain(paragraphs)
+    cs = lang == "cs"
+    assert ("Dxf7#" if cs else "Qxf7#") in text
+    assert ("Do té chvíle byla pozice vyrovnaná" if cs else "Until then the position was level") not in text
+    assert ("chyboval tahem 3… Jf6 a měl jsi vyhráno" if cs else "went wrong with 3… Nf6 and you were winning") in text
+    assert ("Největší šanci" if cs else "biggest chance") not in text
+    assert anchored(paragraphs) == [6, 8]
+    mate = next(p for p in paragraphs if p.ply == 6)
+    group = next(x for x in story_groups(paragraphs) if x.key == mate.key)
+    kept = " ".join(group.facts[f].text for f in group.must).replace("\xa0", " ")
+    assert all(word in kept for word in (("Dxf7#", "Potom už jsi stál na prohru.") if cs else
+                                         ("Qxf7#", "After that you were losing.")))
+
+
+@pytest.mark.parametrize("lang", ["cs", "en"])
+def test_repeated_missed_mate_in_one_is_told_once_with_its_count(lang):
+    g, a = study_data("h3 Nc4 g3 Na5 Kg2 Nc4 Re8#", fen="6k1/5ppp/8/n7/8/8/5PPP/4R1K1 w - - 0 29",
+                      winner="white", reason="checkmate")
+    p = a["positions"]
+    for i, q in enumerate(p[:-1]):
+        q["eval"].update(cp=None, mate=1)
+        if i % 2 == 0:
+            q["lines"] = pos(q["fen"], DRAW, [(["e1e8"], DRAW)])["lines"]
+            q["lines"][0].update(cp=None, mate=1)
+    p[-1]["eval"].update(cp=None, mate=0, wdl=[1000, 0, 0])
+    a.update(summarise(p, "white"))
+    paragraphs = story_paragraphs(g, a, lang)
+    text = plain(paragraphs)
+    count = ("Mat jedním tahem jsi minul třikrát, poprvé ve 29. tahu." if lang == "cs" else
+             "You missed mate in one three times, first on move 29.")
+    assert text.count(count) == 1 and ("29. Ve8#" if lang == "cs" else "29. Re8#") in text
+    assert ("koncovce" if lang == "cs" else "endgame") in text, "no queens, a rook and a knight, move 29"
+    assert anchored(paragraphs) == [0]
+
+
+@pytest.mark.parametrize("lang", ["cs", "en"])
+def test_intro_and_turning_points_follow_every_change_of_lead(lang):
+    cs = lang == "cs"
+    line = ("Nf3 Nf6 Ng1 Ng8 " * 4).strip()
+    g, a = study_data(line, winner="black", reason="resign")
+    rescore(a, [0, 0, 300, 300, 300, -300, -300, -300, 300, 300, 300, -300, -300, -600, -600, -700, -800])
+    paragraphs = story_paragraphs(g, a, lang)
+    text = plain(paragraphs)
+    assert paragraphs[0].text.startswith("Vedení se několikrát změnilo" if cs else "The lead changed hands three times")
+    assert ("Tady ses o výhodu připravil." if cs else "This is where you let the advantage slip.") in text
+    assert ("Pak soupeř chyboval tahem 4… Jg8 a hra se obrátila." if cs else
+            "Then your opponent went wrong with 4… Ng8 and the game turned.") in text
+    assert ("Největší šanci" if cs else "biggest chance") not in text
+    assert anchored(paragraphs) == [4, 10]
+
+    g, a = study_data(line, winner="black", reason="resign")
+    rescore(a, [0, 0, -300, -300, -300, 0, 0, 0, 0, 0, -300, -300, -600, -600, -600, -700, -800])
+    intro = story_paragraphs(g, a, lang)[0].text
+    assert ("pozice se pak ještě vyrovnala" if cs else "the position levelled out again") in intro
+    assert ("nepustil" if cs else "never let") not in intro
+
+
+@pytest.mark.parametrize("lang", ["cs", "en"])
+def test_a_change_before_the_plans_is_told_there_in_game_order(lang):
+    g, a = study_data(("Nf3 Nf6 Ng1 Ng8 " * 6).strip(), winner="black", reason="resign")
+    rescore(a, [0, 0, 0] + [-300] * 7 + [300] * 13 + [-500, -600])
+    paragraphs = story_paragraphs(g, a, lang)
+    plans = next(p for p in paragraphs if p.key == "plans")
+    assert plain([plans]).startswith("Pak soupeř chyboval tahem 5… Jf6 a hra se obrátila." if lang == "cs" else
+                                 "Then your opponent went wrong with 5… Nf6 and the game turned.")
+    assert not any("5… " in plain([p]) for p in paragraphs if p.key.startswith("moment"))
+    assert anchored(paragraphs) == [2, plans.ply, 22]
+
+
+@pytest.mark.parametrize("lang", ["cs", "en"])
+def test_plans_read_castling_from_the_moves_not_the_king_square(lang):
+    g, a = study_data("e4 e5 Nf3 Nc6 Bc4 Bc5 d3 Nf6 Nc3 O-O Bxf7+ Kxf7 Be3 d6 h3 h6 a3 a6 Qd2 Be6 Rb1 Rb8 Rc1 Rc8",
+                      winner=None, reason="draw_agreed")
+    plans = next(p for p in story_paragraphs(g, a, lang) if p.key == "plans").text
+    assert ("soupeř už měl krále po rošádě schovaného, ale braním na f7 s ním vyšel ven" if lang == "cs" else
+            "your opponent had already castled, but taking on f7 brought the king back out") in plans
+    assert ("Ani jeden král" if lang == "cs" else "Neither king") not in plans
+
+
+def test_endgame_needs_no_queens_little_material_and_move_twenty():
+    from tomchess.coach.story import _phase
+
+    def phase(fen, en):
+        _, a = study_data("a3", fen=fen)
+        return _phase(a, a["moves"][0], en)
+
+    rooks = "4k3/ppp2ppp/2n5/3r4/8/2N5/PPP2PPP/3R2K1 w - - 0 {}"
+    assert [phase(rooks.format(30), en) for en in (False, True)] == ["v koncovce", "in the endgame"]
+    assert [phase(rooks.format(15), en) for en in (False, True)] == ["po výměně dam", "after the queen trade"]
+    minors = "r3k2r/ppp2ppp/2n2n2/8/8/2N2N2/PPP2PPP/R3K2R w KQkq - 0 25"
+    assert phase(minors, False) == "po výměně dam", "two rooks and two knights are too much for an endgame"
+    assert phase("3qk3/ppp2ppp/8/3r4/8/8/PPP2PPP/3R2KQ w - - 0 35", True) == "", "queens on: not an endgame"
+
+
+@pytest.mark.parametrize("lang", ["cs", "en"])
+def test_losing_part_of_a_winning_advantage_reads_only_better(lang):
+    g, a = study_data("a3 Kd7 b3 Ke7 c3 Kd7 d3 Ke7", fen="4k3/8/8/8/8/8/PPPP4/4K3 w - - 0 1",
+                      winner="white", reason="resign")
+    rescore(a, [700, 250, 250, 260, 260, 270, 270, 280, 280])
+    text = plain(story_paragraphs(g, a, lang))
+    assert ("Tady jsi o část výhody přišel." if lang == "cs" else "This is where you gave away part of your advantage.") in text
+    assert ("Potom už jsi stál jen lépe." if lang == "cs" else "After that you were only better.") in text
+
+
+@pytest.mark.parametrize("sentence", ["Podle enginu bylo lepší Jc3.", "The engine preferred Nc3.",
+                                      "Pro soupeře bylo lepší Jc3.", "Soupeř měl raději zahrát Jc3.",
+                                      "Your opponent should have played Nc3.", "Místo tahu Dh3 jsi mohl dát mat."])
+def test_better_move_openers_are_kept_by_the_rewrite(sentence):
+    assert _BETTER.match(sentence)

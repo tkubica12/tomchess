@@ -21,14 +21,17 @@ from .notation import to_czech
 
 log = logging.getLogger(__name__)
 
-VERSION = 4
+VERSION = 5
 BATCH_SIZE = 8
 MAX_BATCH_CALLS = 3
 MAX_FORMULATED = 12
 LEASE_MS = 120_000
 STORY_SENTENCES = {"intro": 2, "start": 3, "plans": 3, "end": 3}
 _BETTER = re.compile(r"^(Lepší|Better|Mohl jsi|You could|Vyhráváš dál|You are still winning|Šlo víc|Soupeř mohl|"
-                     r"Your opponent could)")
+                     r"Your opponent could|Podle enginu bylo lepší|The engine prefer|The stronger|"
+                     r"Taking on \S+ with .* was better|Pro soupeře bylo lepší|For your opponent|Soupeř měl|"
+                     r"Your opponent should|Your opponent had|Tvůj tah|Soupeřův tah|Your move|"
+                     r"Your opponent[’']s move|Místo tahu|Instead of)")
 
 
 class CoachError(Exception):
@@ -91,24 +94,38 @@ def move_group(analysis: dict, ply: int, human: str, lesson: teaching.Lesson, la
 
 
 def story_groups(paragraphs: list[story.Paragraph]) -> list[formulate.Group]:
+    """The rewritable story paragraphs; a rewrite must keep the lead, the better move, the reason and the verdict."""
     groups = []
     for p in paragraphs:
         if p.key.startswith("lesson"):
             continue  # the lessons are chosen by code and shown word for word
-        limit = STORY_SENTENCES.get(p.key, 4)
-        groups.append(formulate.group(p.key, "story", p.text, None, limit))
+        parts = formulate.sentences(p.text)
+        keep = [" ".join(m.split()) for m in p.must]
+        must = [i for i, s in enumerate(parts)
+                if i == 0 or _BETTER.match(s) or any(m in s or (s in m and len(s) > 20) for m in keep)]
+        limit = max(STORY_SENTENCES.get(p.key, 4), len(must))
+        groups.append(formulate.group(p.key, "story", p.text, None, limit, must))
     return groups
 
 
 def summary_text(paragraphs: list[story.Paragraph], texts: dict[str, str]) -> tuple[str, list[dict]]:
-    """The summary and the move each paragraph can be shown at (paragraph index among non-empty ones)."""
-    body, anchors = [], []
+    """The summary and the move each paragraph can be shown at (paragraph index among non-empty ones).
+
+    A paragraph attached to another (a lesson tied to a moment) is appended to it and has no anchor of its own;
+    no two anchors point at the same move.
+    """
+    body, anchors, index, shown = [], [], {}, set()
     for p in paragraphs:
         text = " ".join(texts.get(p.key, p.text).split())
         if not text:
             continue
-        if p.ply is not None:
+        if p.attach is not None and p.attach in index:
+            body[index[p.attach]] += " " + text
+            continue
+        if p.ply is not None and p.attach is None and p.ply not in shown:
             anchors.append({"paragraph": len(body), "ply": p.ply})
+            shown.add(p.ply)
+        index[p.key] = len(body)
         body.append(text)
     return "\n\n".join(body), anchors
 
