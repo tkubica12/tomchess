@@ -1,0 +1,22 @@
+{
+  "torch-2.15.0+cpu-cp313-cp313-manylinux_2_28_x86_64.whl": {
+    "download_mb": 199.8,
+    "installed_mb": 717.8,
+    "files": 13337,
+    "largest_file": [
+      "torch/lib/libtorch_cpu.so",
+      419.9
+    ],
+    "metadata_fetched_mb": 1.19
+  },
+  "torch-2.15.0+cpu-cp313-cp313-win_amd64.whl": {
+    "download_mb": 120.8,
+    "installed_mb": 461.7,
+    "files": 12354,
+    "largest_file": [
+      "torch/lib/torch_cpu.dll",
+      295.2
+    ],
+    "metadata_fetched_mb": 1.12
+  }
+}

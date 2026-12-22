@@ -1,0 +1,8 @@
+# Downloaded player games, per-position analyses and engine logs can identify
+# real players. Only aggregated outputs in results/ are committed.
+data/
+tools/
+models/
+.venv/
+__pycache__/
+*.pyc

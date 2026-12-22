@@ -33,6 +33,25 @@ def get_level(level_id: str | None) -> dict | None:
     return None
 
 
+def sampling(level: dict, ply: int) -> tuple[float, float]:
+    """Temperature and topP for a Maia move. Before ``openingPlies`` the plain model (1, 1) keeps openings varied,
+    as in the calibration tournament, whose games began with four plies sampled at temperature 1."""
+    if ply < int(level.get("openingPlies", 0)):
+        return 1.0, 1.0
+    return float(level.get("temperature", 1.0)), float(level.get("topP", 1.0))
+
+
+def replaced_levels() -> dict[str, str]:
+    """Retired id -> the enabled level it resolves to, so a client can map an older saved setup."""
+    out = {}
+    for level in ladder()["levels"]:
+        if not level.get("enabled", True):
+            target = get_level(level["id"])
+            if target is not None:
+                out[level["id"]] = target["id"]
+    return out
+
+
 def public_level(level: dict) -> dict:
     return {
         "id": level["id"],

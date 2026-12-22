@@ -1,0 +1,453 @@
+{
+  "anchor": "maia_e1000",
+  "base": "maia_e800",
+  "base_rating": 600,
+  "games": {
+    "v1": 1820,
+    "v2": 2400
+  },
+  "players": {
+    "random": {
+      "label": "Náhodný legální tah",
+      "elo_vs_anchor": -589,
+      "provisionalRating": 75,
+      "ci90": [
+        29,
+        115
+      ],
+      "games": {
+        "v1": 260
+      }
+    },
+    "maia_e0": {
+      "label": "Maia-3 5M Elo 0",
+      "elo_vs_anchor": -485,
+      "provisionalRating": 179,
+      "ci90": [
+        131,
+        223
+      ],
+      "games": {
+        "v1": 260
+      }
+    },
+    "maia_e200": {
+      "label": "Maia-3 5M Elo 200",
+      "elo_vs_anchor": -448,
+      "provisionalRating": 217,
+      "ci90": [
+        177,
+        251
+      ],
+      "games": {
+        "v1": 260
+      }
+    },
+    "maia_e400": {
+      "label": "Maia-3 5M Elo 400",
+      "elo_vs_anchor": -400,
+      "provisionalRating": 265,
+      "ci90": [
+        229,
+        295
+      ],
+      "games": {
+        "v1": 260,
+        "v2": 300
+      }
+    },
+    "maia_e600": {
+      "label": "Maia-3 5M Elo 600",
+      "elo_vs_anchor": -211,
+      "provisionalRating": 454,
+      "ci90": [
+        414,
+        498
+      ],
+      "games": {
+        "v1": 260
+      }
+    },
+    "maia_e800": {
+      "label": "Maia-3 5M Elo 800",
+      "elo_vs_anchor": -65,
+      "provisionalRating": 600,
+      "ci90": [
+        600,
+        600
+      ],
+      "games": {
+        "v1": 260,
+        "v2": 300
+      }
+    },
+    "maia_e1000": {
+      "label": "Maia-3 5M Elo 1000",
+      "elo_vs_anchor": 0,
+      "provisionalRating": 665,
+      "ci90": [
+        629,
+        700
+      ],
+      "games": {
+        "v1": 260,
+        "v2": 300
+      }
+    },
+    "maia_e1200": {
+      "label": "Maia-3 5M Elo 1200",
+      "elo_vs_anchor": 23,
+      "provisionalRating": 688,
+      "ci90": [
+        645,
+        732
+      ],
+      "games": {
+        "v1": 260
+      }
+    },
+    "maia_e1500": {
+      "label": "Maia-3 5M Elo 1500",
+      "elo_vs_anchor": 103,
+      "provisionalRating": 768,
+      "ci90": [
+        732,
+        803
+      ],
+      "games": {
+        "v1": 260,
+        "v2": 300
+      }
+    },
+    "sf_elo1320": {
+      "label": "SF UCI_Elo 1320 (= Skill 0)",
+      "elo_vs_anchor": 135,
+      "provisionalRating": 800,
+      "ci90": [
+        765,
+        832
+      ],
+      "games": {
+        "v1": 260,
+        "v2": 300
+      }
+    },
+    "maia_e1000_t07": {
+      "label": "Maia-3 5M Elo 1000, T 0,7",
+      "elo_vs_anchor": 157,
+      "provisionalRating": 822,
+      "ci90": [
+        783,
+        865
+      ],
+      "games": {
+        "v2": 300
+      }
+    },
+    "maia_e800_t0": {
+      "label": "Maia-3 5M Elo 800, T=0",
+      "elo_vs_anchor": 160,
+      "provisionalRating": 825,
+      "ci90": [
+        778,
+        876
+      ],
+      "games": {
+        "v1": 260
+      }
+    },
+    "maia_e1800": {
+      "label": "Maia-3 5M Elo 1800",
+      "elo_vs_anchor": 215,
+      "provisionalRating": 879,
+      "ci90": [
+        849,
+        912
+      ],
+      "games": {
+        "v1": 260,
+        "v2": 300
+      }
+    },
+    "maia_e1300_t07_p09": {
+      "label": "Maia-3 5M Elo 1300, T 0,7, TopP 0,9",
+      "elo_vs_anchor": 247,
+      "provisionalRating": 911,
+      "ci90": [
+        868,
+        951
+      ],
+      "games": {
+        "v2": 300
+      }
+    },
+    "sf_full_n1": {
+      "label": "SF plná síla, 1 uzel",
+      "elo_vs_anchor": 305,
+      "provisionalRating": 969,
+      "ci90": [
+        917,
+        1020
+      ],
+      "games": {
+        "v1": 260
+      }
+    },
+    "sf_full_d1": {
+      "label": "SF plná síla, hloubka 1",
+      "elo_vs_anchor": 329,
+      "provisionalRating": 993,
+      "ci90": [
+        950,
+        1036
+      ],
+      "games": {
+        "v1": 260
+      }
+    },
+    "sf_skill2_n5000": {
+      "label": "SF Skill 2, 5 000 uzlů",
+      "elo_vs_anchor": 365,
+      "provisionalRating": 1029,
+      "ci90": [
+        983,
+        1069
+      ],
+      "games": {
+        "v2": 300
+      }
+    },
+    "maia_e1500_t05_p09": {
+      "label": "Maia-3 5M Elo 1500, T 0,5, TopP 0,9",
+      "elo_vs_anchor": 372,
+      "provisionalRating": 1037,
+      "ci90": [
+        996,
+        1076
+      ],
+      "games": {
+        "v2": 300
+      }
+    },
+    "maia_e1800_t05_p09": {
+      "label": "Maia-3 5M Elo 1800, T 0,5, TopP 0,9",
+      "elo_vs_anchor": 458,
+      "provisionalRating": 1123,
+      "ci90": [
+        1084,
+        1168
+      ],
+      "games": {
+        "v2": 300
+      }
+    },
+    "maia_e2000_t05_p09": {
+      "label": "Maia-3 5M Elo 2000, T 0,5, TopP 0,9",
+      "elo_vs_anchor": 497,
+      "provisionalRating": 1162,
+      "ci90": [
+        1121,
+        1201
+      ],
+      "games": {
+        "v2": 300
+      }
+    },
+    "sf_skill4_n10000": {
+      "label": "SF Skill 4, 10 000 uzlů",
+      "elo_vs_anchor": 539,
+      "provisionalRating": 1204,
+      "ci90": [
+        1157,
+        1253
+      ],
+      "games": {
+        "v2": 300
+      }
+    },
+    "maia_e2200_t05_p09": {
+      "label": "Maia-3 5M Elo 2200, T 0,5, TopP 0,9",
+      "elo_vs_anchor": 566,
+      "provisionalRating": 1230,
+      "ci90": [
+        1182,
+        1276
+      ],
+      "games": {
+        "v2": 300
+      }
+    },
+    "maia_e2500_t03_p09": {
+      "label": "Maia-3 5M Elo 2500, T 0,3, TopP 0,9",
+      "elo_vs_anchor": 611,
+      "provisionalRating": 1275,
+      "ci90": [
+        1228,
+        1328
+      ],
+      "games": {
+        "v2": 300
+      }
+    },
+    "sf_skill6_n20000": {
+      "label": "SF Skill 6, 20 000 uzlů",
+      "elo_vs_anchor": 701,
+      "provisionalRating": 1366,
+      "ci90": [
+        1316,
+        1416
+      ],
+      "games": {
+        "v2": 300
+      }
+    }
+  },
+  "ladder_old": [
+    {
+      "level": 1,
+      "id": "maia-400",
+      "provisionalRating": 277,
+      "refit": 265
+    },
+    {
+      "level": 2,
+      "id": "maia-500",
+      "provisionalRating": 361,
+      "refit": null
+    },
+    {
+      "level": 3,
+      "id": "maia-600",
+      "provisionalRating": 445,
+      "refit": 454
+    },
+    {
+      "level": 4,
+      "id": "maia-700",
+      "provisionalRating": 522,
+      "refit": null
+    },
+    {
+      "level": 5,
+      "id": "maia-800",
+      "provisionalRating": 600,
+      "refit": 600
+    },
+    {
+      "level": 6,
+      "id": "maia-1000",
+      "provisionalRating": 664,
+      "refit": 665
+    },
+    {
+      "level": 7,
+      "id": "maia-1500",
+      "provisionalRating": 752,
+      "refit": 768
+    },
+    {
+      "level": 8,
+      "id": "maia-1800",
+      "provisionalRating": 832,
+      "refit": 879
+    }
+  ],
+  "ladder_new": [
+    {
+      "level": 1,
+      "id": "maia-400",
+      "bot": "maia_e400",
+      "label": "Maia-3 5M Elo 400",
+      "provisionalRating": 265,
+      "ci90": [
+        229,
+        295
+      ],
+      "step": null
+    },
+    {
+      "level": 2,
+      "id": "maia-800",
+      "bot": "maia_e800",
+      "label": "Maia-3 5M Elo 800",
+      "provisionalRating": 600,
+      "ci90": [
+        600,
+        600
+      ],
+      "step": 335
+    },
+    {
+      "level": 3,
+      "id": "maia-1500",
+      "bot": "maia_e1500",
+      "label": "Maia-3 5M Elo 1500",
+      "provisionalRating": 768,
+      "ci90": [
+        732,
+        803
+      ],
+      "step": 168
+    },
+    {
+      "level": 4,
+      "id": "maia-1300-t07",
+      "bot": "maia_e1300_t07_p09",
+      "label": "Maia-3 5M Elo 1300, T 0,7, TopP 0,9",
+      "provisionalRating": 911,
+      "ci90": [
+        868,
+        951
+      ],
+      "step": 143
+    },
+    {
+      "level": 5,
+      "id": "maia-1500-t05",
+      "bot": "maia_e1500_t05_p09",
+      "label": "Maia-3 5M Elo 1500, T 0,5, TopP 0,9",
+      "provisionalRating": 1037,
+      "ci90": [
+        996,
+        1076
+      ],
+      "step": 126
+    },
+    {
+      "level": 6,
+      "id": "maia-2000-t05",
+      "bot": "maia_e2000_t05_p09",
+      "label": "Maia-3 5M Elo 2000, T 0,5, TopP 0,9",
+      "provisionalRating": 1162,
+      "ci90": [
+        1121,
+        1201
+      ],
+      "step": 125
+    },
+    {
+      "level": 7,
+      "id": "maia-2500-t03",
+      "bot": "maia_e2500_t03_p09",
+      "label": "Maia-3 5M Elo 2500, T 0,3, TopP 0,9",
+      "provisionalRating": 1275,
+      "ci90": [
+        1228,
+        1328
+      ],
+      "step": 113
+    },
+    {
+      "level": 8,
+      "id": "stockfish-skill6",
+      "bot": "sf_skill6_n20000",
+      "label": "SF Skill 6, 20 000 uzlů",
+      "provisionalRating": 1366,
+      "ci90": [
+        1316,
+        1416
+      ],
+      "step": 91
+    }
+  ]
+}

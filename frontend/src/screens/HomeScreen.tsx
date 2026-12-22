@@ -6,16 +6,13 @@ import { Tempo, tempoText } from "../app/Tempo";
 import { Board } from "../game/Board";
 import { lastMoveKeys } from "../lib/chess";
 import { linkProps, navigate, paths } from "../lib/router";
+import { quickStart } from "../lib/levels";
 import { t } from "../i18n";
 import { GameRow } from "./GameRow";
 import { RatingTeaser } from "./RatingTeaser";
 import { TrainingTeaser } from "../training/TrainingTeaser";
 import { LessonsTeaser } from "../lessons/LessonsCard";
 import { opponentName } from "../i18n/labels";
-
-export function defaultSetup(levelId: string | undefined): SetupChoice {
-  return { mode: "rated", color: "white", levelId: levelId ?? "maia-800", timeControl: "10+5" };
-}
 
 /** Start a game once the engines answer; on a conflict open the game that already runs. */
 export async function startGame(choice: SetupChoice, ensureReady: () => Promise<boolean>): Promise<string | null> {
@@ -31,7 +28,7 @@ export async function startGame(choice: SetupChoice, ensureReady: () => Promise<
   }
 }
 
-/** Only a rated start becomes the quick start: a game without a clock must not replace its tempo, level and colour. */
+/** Only a full rated setup is remembered: an untimed game or the fixed quick start must not replace its tempo, level and colour. */
 export function rememberSetup(choice: SetupChoice): boolean {
   return choice.mode === "rated";
 }
@@ -56,20 +53,15 @@ export function HomeScreen() {
   }, []);
 
   const levels = app.config?.levels ?? [];
-  const last = app.settings.lastSetup;
-  const rated: SetupChoice =
-    last && last.mode === "rated" && levels.some((l) => l.id === last.levelId) ? last : defaultSetup(app.config?.defaultLevel);
+  const rated = quickStart(app.config, app.settings.lastSetup);
   const level = levels.find((l) => l.id === rated.levelId);
-  const colorText = rated.color === "white" ? t("color.white") : rated.color === "black" ? t("color.black") : t("color.random");
 
+  // The quick start leaves the remembered full setup alone, so /nova still opens with the player's last choice.
   const start = async (choice: SetupChoice) => {
     setStarting(choice.mode);
     try {
       const id = await startGame(choice, app.ensureReady);
-      if (id) {
-        if (rememberSetup(choice)) void app.updateSettings({ lastSetup: choice });
-        navigate(paths.game(id));
-      }
+      if (id) navigate(paths.game(id));
     } catch {
       app.toast(t("error.generic"));
     } finally {
@@ -120,23 +112,22 @@ export function HomeScreen() {
                 <h2 className="card__title">{t("home.newCard")}</h2>
               </div>
               <div className="pull__start">
-                <button type="button" className="pull__go" disabled={starting !== null || active === undefined} onClick={() => start(rated)}>
+                <button type="button" className="pull__go" disabled={starting !== null || active === undefined || !app.config} onClick={() => start(rated)}>
                   <span className="pull__tc">
-                    {rated.timeControl === "untimed" ? t("game.untimed") : <Tempo label={rated.timeControl} />}
+                    <Tempo label={rated.timeControl} />
                   </span>
                   <span className="pull__cta">{starting === "rated" ? t("setup.starting") : t("nav.play")}</span>
                 </button>
                 <p className="pull__hint ink-2">{t("home.quickHint", {
-                    tempo: rated.timeControl === "untimed" ? t("game.untimed") : tempoText(rated.timeControl),
+                    tempo: tempoText(rated.timeControl),
                     level: level ? opponentName(level) : "",
-                    color: colorText,
                   })}</p>
               </div>
               <div className="pull__more">
                 <button
                   type="button"
                   className="btn btn--quiet"
-                  disabled={starting !== null || active === undefined}
+                  disabled={starting !== null || active === undefined || !app.config}
                   onClick={() => start({ mode: "training", color: rated.color, levelId: rated.levelId, timeControl: "untimed" })}
                 >
                   {starting === "training" ? t("setup.starting") : t("home.training")}

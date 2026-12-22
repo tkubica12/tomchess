@@ -26,7 +26,7 @@ On Android, open the site in Chrome and choose **Add to Home screen** or **Insta
 
 ## From a game to a lesson
 
-Choose a colour and one of eight Maia-3 difficulty levels. The levels describe how the model plays, not an equivalent rating on another site.
+Choose a colour and one of eight difficulty levels. Levels 1–7 are Maia-3, which plays like a person; level 8 is a limited Stockfish. The levels describe how the bot plays, not an equivalent rating on another site.
 
 - **Rated:** The default is **10+5**: ten minutes each, plus five seconds per move. No hints or evaluations appear during play.
 - **Training:** There's no clock, you can take moves back, and you can switch brief coach comments on or off. These live assessments are quick estimates; the post-game review looks deeper.
@@ -65,7 +65,7 @@ Suppose you played Black and the game began **1. e4 c5 2. d4 Nc6 3. d5**. The wh
 | Component | Role |
 | --- | --- |
 | [Maia-3](https://github.com/CSSLab/maia3) | Predicts moves people might play at a given skill level. It chooses your opponent's moves and provides a human comparison in reviews. |
-| [Stockfish 19](https://github.com/official-stockfish/Stockfish) | Evaluates positions, compares candidate moves and calculates continuations, including moves you ask about. |
+| [Stockfish 19](https://github.com/official-stockfish/Stockfish) | Evaluates positions, compares candidate moves and calculates continuations, including moves you ask about. A limited Stockfish is also the strongest opponent. |
 | [Coach](backend/tomchess/coach) | Code verifies board facts and engine lines. Azure AI Foundry selects complete explanations and practice tips from those facts. Invalid selections fall back to a verified lesson. Free-form questions and training comments are checked separately. |
 
 The React and TypeScript client runs in the browser. The FastAPI server owns the position, clocks and result, and runs both chess engines. In Azure, Static Web Apps serves the client and Container Apps runs the API. A queue-triggered job uses the same server image to review games in the background. Cosmos DB stores games and progress.

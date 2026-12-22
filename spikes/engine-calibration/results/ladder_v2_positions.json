@@ -1,0 +1,1161 @@
+{
+  "oppo_elo": 800,
+  "humanness_reference": "Maia-3 5M SelfElo=OppoElo=1000",
+  "settings": {
+    "human": {
+      "all": {
+        "blunder_per_100": 10.32,
+        "mistake_per_100": 6.61,
+        "acpl": 95.6,
+        "mean_maia_prob_of_move": 0.356,
+        "positions": 756
+      },
+      "A·chesscom": {
+        "blunder_per_100": 10.9,
+        "mistake_per_100": 7.89,
+        "acpl": 100.7,
+        "mean_maia_prob_of_move": 0.411,
+        "positions": 266
+      }
+    },
+    "maia_e1000_t1.0_p1.0": {
+      "all": {
+        "blunder_per_100": 10.29,
+        "mistake_per_100": 5.42,
+        "acpl": 92.4,
+        "mean_maia_prob_of_move": 0.363,
+        "positions": 756,
+        "top_move_share": 0.497
+      },
+      "A·chesscom": {
+        "blunder_per_100": 13.59,
+        "mistake_per_100": 7.63,
+        "acpl": 126.5,
+        "mean_maia_prob_of_move": 0.377,
+        "positions": 266
+      }
+    },
+    "maia_e1000_t1.0_p0.9": {
+      "all": {
+        "blunder_per_100": 8.53,
+        "mistake_per_100": 5.07,
+        "acpl": 76.8,
+        "mean_maia_prob_of_move": 0.41,
+        "positions": 756,
+        "top_move_share": 0.586
+      },
+      "A·chesscom": {
+        "blunder_per_100": 11.27,
+        "mistake_per_100": 7.34,
+        "acpl": 105.4,
+        "mean_maia_prob_of_move": 0.429,
+        "positions": 266
+      }
+    },
+    "maia_e1000_t0.7_p1.0": {
+      "all": {
+        "blunder_per_100": 8.39,
+        "mistake_per_100": 4.98,
+        "acpl": 76.0,
+        "mean_maia_prob_of_move": 0.42,
+        "positions": 756,
+        "top_move_share": 0.618
+      },
+      "A·chesscom": {
+        "blunder_per_100": 11.13,
+        "mistake_per_100": 7.03,
+        "acpl": 105.3,
+        "mean_maia_prob_of_move": 0.436,
+        "positions": 266
+      }
+    },
+    "maia_e1000_t0.7_p0.9": {
+      "all": {
+        "blunder_per_100": 7.43,
+        "mistake_per_100": 4.84,
+        "acpl": 67.3,
+        "mean_maia_prob_of_move": 0.465,
+        "positions": 756,
+        "top_move_share": 0.733
+      },
+      "A·chesscom": {
+        "blunder_per_100": 9.65,
+        "mistake_per_100": 7.03,
+        "acpl": 92.2,
+        "mean_maia_prob_of_move": 0.483,
+        "positions": 266
+      }
+    },
+    "maia_e1000_t0.5_p1.0": {
+      "all": {
+        "blunder_per_100": 7.46,
+        "mistake_per_100": 4.76,
+        "acpl": 68.0,
+        "mean_maia_prob_of_move": 0.457,
+        "positions": 756,
+        "top_move_share": 0.715
+      },
+      "A·chesscom": {
+        "blunder_per_100": 9.82,
+        "mistake_per_100": 6.72,
+        "acpl": 94.4,
+        "mean_maia_prob_of_move": 0.473,
+        "positions": 266
+      }
+    },
+    "maia_e1000_t0.5_p0.9": {
+      "all": {
+        "blunder_per_100": 7.01,
+        "mistake_per_100": 4.6,
+        "acpl": 63.9,
+        "mean_maia_prob_of_move": 0.49,
+        "positions": 756,
+        "top_move_share": 0.836
+      },
+      "A·chesscom": {
+        "blunder_per_100": 9.11,
+        "mistake_per_100": 6.27,
+        "acpl": 86.9,
+        "mean_maia_prob_of_move": 0.508,
+        "positions": 266
+      }
+    },
+    "maia_e1000_t0.3_p1.0": {
+      "all": {
+        "blunder_per_100": 6.91,
+        "mistake_per_100": 4.65,
+        "acpl": 63.1,
+        "mean_maia_prob_of_move": 0.487,
+        "positions": 756,
+        "top_move_share": 0.824
+      },
+      "A·chesscom": {
+        "blunder_per_100": 8.88,
+        "mistake_per_100": 6.62,
+        "acpl": 87.2,
+        "mean_maia_prob_of_move": 0.504,
+        "positions": 266
+      }
+    },
+    "maia_e1000_t0.3_p0.9": {
+      "all": {
+        "blunder_per_100": 6.88,
+        "mistake_per_100": 4.78,
+        "acpl": 61.8,
+        "mean_maia_prob_of_move": 0.502,
+        "positions": 756,
+        "top_move_share": 0.936
+      },
+      "A·chesscom": {
+        "blunder_per_100": 8.59,
+        "mistake_per_100": 6.74,
+        "acpl": 83.4,
+        "mean_maia_prob_of_move": 0.519,
+        "positions": 266
+      }
+    },
+    "maia_e1000_t0.0_p1.0": {
+      "all": {
+        "blunder_per_100": 7.01,
+        "mistake_per_100": 4.63,
+        "acpl": 61.7,
+        "mean_maia_prob_of_move": 0.506,
+        "positions": 756,
+        "top_move_share": 1.0
+      },
+      "A·chesscom": {
+        "blunder_per_100": 8.65,
+        "mistake_per_100": 6.77,
+        "acpl": 84.2,
+        "mean_maia_prob_of_move": 0.522,
+        "positions": 266
+      }
+    },
+    "maia_e1300_t1.0_p1.0": {
+      "all": {
+        "blunder_per_100": 9.41,
+        "mistake_per_100": 5.14,
+        "acpl": 86.1,
+        "mean_maia_prob_of_move": 0.359,
+        "positions": 756,
+        "top_move_share": 0.497
+      },
+      "A·chesscom": {
+        "blunder_per_100": 12.11,
+        "mistake_per_100": 7.19,
+        "acpl": 115.2,
+        "mean_maia_prob_of_move": 0.382,
+        "positions": 266
+      }
+    },
+    "maia_e1300_t1.0_p0.9": {
+      "all": {
+        "blunder_per_100": 7.52,
+        "mistake_per_100": 4.72,
+        "acpl": 70.1,
+        "mean_maia_prob_of_move": 0.407,
+        "positions": 756,
+        "top_move_share": 0.586
+      },
+      "A·chesscom": {
+        "blunder_per_100": 9.46,
+        "mistake_per_100": 6.68,
+        "acpl": 93.0,
+        "mean_maia_prob_of_move": 0.434,
+        "positions": 266
+      }
+    },
+    "maia_e1300_t0.7_p1.0": {
+      "all": {
+        "blunder_per_100": 7.48,
+        "mistake_per_100": 4.71,
+        "acpl": 69.7,
+        "mean_maia_prob_of_move": 0.416,
+        "positions": 756,
+        "top_move_share": 0.618
+      },
+      "A·chesscom": {
+        "blunder_per_100": 9.75,
+        "mistake_per_100": 6.56,
+        "acpl": 95.0,
+        "mean_maia_prob_of_move": 0.439,
+        "positions": 266
+      }
+    },
+    "maia_e1300_t0.7_p0.9": {
+      "all": {
+        "blunder_per_100": 6.23,
+        "mistake_per_100": 4.56,
+        "acpl": 60.0,
+        "mean_maia_prob_of_move": 0.459,
+        "positions": 756,
+        "top_move_share": 0.729
+      },
+      "A·chesscom": {
+        "blunder_per_100": 7.9,
+        "mistake_per_100": 6.44,
+        "acpl": 80.4,
+        "mean_maia_prob_of_move": 0.486,
+        "positions": 266
+      }
+    },
+    "maia_e1300_t0.5_p1.0": {
+      "all": {
+        "blunder_per_100": 6.57,
+        "mistake_per_100": 4.51,
+        "acpl": 62.0,
+        "mean_maia_prob_of_move": 0.452,
+        "positions": 756,
+        "top_move_share": 0.715
+      },
+      "A·chesscom": {
+        "blunder_per_100": 8.57,
+        "mistake_per_100": 6.21,
+        "acpl": 85.0,
+        "mean_maia_prob_of_move": 0.474,
+        "positions": 266
+      }
+    },
+    "maia_e1300_t0.5_p0.9": {
+      "all": {
+        "blunder_per_100": 5.85,
+        "mistake_per_100": 4.46,
+        "acpl": 56.8,
+        "mean_maia_prob_of_move": 0.485,
+        "positions": 756,
+        "top_move_share": 0.843
+      },
+      "A·chesscom": {
+        "blunder_per_100": 7.17,
+        "mistake_per_100": 5.81,
+        "acpl": 73.5,
+        "mean_maia_prob_of_move": 0.507,
+        "positions": 266
+      }
+    },
+    "maia_e1300_t0.3_p1.0": {
+      "all": {
+        "blunder_per_100": 6.07,
+        "mistake_per_100": 4.35,
+        "acpl": 57.4,
+        "mean_maia_prob_of_move": 0.481,
+        "positions": 756,
+        "top_move_share": 0.825
+      },
+      "A·chesscom": {
+        "blunder_per_100": 7.72,
+        "mistake_per_100": 5.97,
+        "acpl": 77.6,
+        "mean_maia_prob_of_move": 0.502,
+        "positions": 266
+      }
+    },
+    "maia_e1300_t0.3_p0.9": {
+      "all": {
+        "blunder_per_100": 5.81,
+        "mistake_per_100": 4.2,
+        "acpl": 55.8,
+        "mean_maia_prob_of_move": 0.496,
+        "positions": 756,
+        "top_move_share": 0.935
+      },
+      "A·chesscom": {
+        "blunder_per_100": 7.16,
+        "mistake_per_100": 5.68,
+        "acpl": 72.5,
+        "mean_maia_prob_of_move": 0.517,
+        "positions": 266
+      }
+    },
+    "maia_e1300_t0.0_p1.0": {
+      "all": {
+        "blunder_per_100": 6.08,
+        "mistake_per_100": 4.1,
+        "acpl": 57.5,
+        "mean_maia_prob_of_move": 0.498,
+        "positions": 756,
+        "top_move_share": 1.0
+      },
+      "A·chesscom": {
+        "blunder_per_100": 7.52,
+        "mistake_per_100": 5.64,
+        "acpl": 75.4,
+        "mean_maia_prob_of_move": 0.52,
+        "positions": 266
+      }
+    },
+    "maia_e1500_t1.0_p1.0": {
+      "all": {
+        "blunder_per_100": 8.59,
+        "mistake_per_100": 4.88,
+        "acpl": 79.9,
+        "mean_maia_prob_of_move": 0.356,
+        "positions": 756,
+        "top_move_share": 0.499
+      },
+      "A·chesscom": {
+        "blunder_per_100": 10.95,
+        "mistake_per_100": 6.84,
+        "acpl": 106.3,
+        "mean_maia_prob_of_move": 0.383,
+        "positions": 266
+      }
+    },
+    "maia_e1500_t1.0_p0.9": {
+      "all": {
+        "blunder_per_100": 6.73,
+        "mistake_per_100": 4.5,
+        "acpl": 64.5,
+        "mean_maia_prob_of_move": 0.403,
+        "positions": 756,
+        "top_move_share": 0.588
+      },
+      "A·chesscom": {
+        "blunder_per_100": 8.48,
+        "mistake_per_100": 6.36,
+        "acpl": 85.5,
+        "mean_maia_prob_of_move": 0.435,
+        "positions": 266
+      }
+    },
+    "maia_e1500_t0.7_p1.0": {
+      "all": {
+        "blunder_per_100": 6.72,
+        "mistake_per_100": 4.44,
+        "acpl": 64.0,
+        "mean_maia_prob_of_move": 0.411,
+        "positions": 756,
+        "top_move_share": 0.617
+      },
+      "A·chesscom": {
+        "blunder_per_100": 8.75,
+        "mistake_per_100": 6.18,
+        "acpl": 87.3,
+        "mean_maia_prob_of_move": 0.436,
+        "positions": 266
+      }
+    },
+    "maia_e1500_t0.7_p0.9": {
+      "all": {
+        "blunder_per_100": 5.49,
+        "mistake_per_100": 4.32,
+        "acpl": 54.2,
+        "mean_maia_prob_of_move": 0.454,
+        "positions": 756,
+        "top_move_share": 0.732
+      },
+      "A·chesscom": {
+        "blunder_per_100": 7.29,
+        "mistake_per_100": 6.15,
+        "acpl": 75.0,
+        "mean_maia_prob_of_move": 0.483,
+        "positions": 266
+      }
+    },
+    "maia_e1500_t0.5_p1.0": {
+      "all": {
+        "blunder_per_100": 5.86,
+        "mistake_per_100": 4.24,
+        "acpl": 56.7,
+        "mean_maia_prob_of_move": 0.445,
+        "positions": 756,
+        "top_move_share": 0.713
+      },
+      "A·chesscom": {
+        "blunder_per_100": 7.68,
+        "mistake_per_100": 5.82,
+        "acpl": 77.9,
+        "mean_maia_prob_of_move": 0.469,
+        "positions": 266
+      }
+    },
+    "maia_e1500_t0.5_p0.9": {
+      "all": {
+        "blunder_per_100": 5.02,
+        "mistake_per_100": 4.14,
+        "acpl": 50.3,
+        "mean_maia_prob_of_move": 0.477,
+        "positions": 756,
+        "top_move_share": 0.839
+      },
+      "A·chesscom": {
+        "blunder_per_100": 6.47,
+        "mistake_per_100": 5.45,
+        "acpl": 66.4,
+        "mean_maia_prob_of_move": 0.5,
+        "positions": 266
+      }
+    },
+    "maia_e1500_t0.3_p1.0": {
+      "all": {
+        "blunder_per_100": 5.37,
+        "mistake_per_100": 4.13,
+        "acpl": 52.3,
+        "mean_maia_prob_of_move": 0.474,
+        "positions": 756,
+        "top_move_share": 0.823
+      },
+      "A·chesscom": {
+        "blunder_per_100": 6.93,
+        "mistake_per_100": 5.55,
+        "acpl": 71.0,
+        "mean_maia_prob_of_move": 0.495,
+        "positions": 266
+      }
+    },
+    "maia_e1500_t0.3_p0.9": {
+      "all": {
+        "blunder_per_100": 5.08,
+        "mistake_per_100": 4.11,
+        "acpl": 50.8,
+        "mean_maia_prob_of_move": 0.488,
+        "positions": 756,
+        "top_move_share": 0.934
+      },
+      "A·chesscom": {
+        "blunder_per_100": 6.91,
+        "mistake_per_100": 5.42,
+        "acpl": 69.1,
+        "mean_maia_prob_of_move": 0.509,
+        "positions": 266
+      }
+    },
+    "maia_e1500_t0.0_p1.0": {
+      "all": {
+        "blunder_per_100": 5.16,
+        "mistake_per_100": 3.97,
+        "acpl": 51.1,
+        "mean_maia_prob_of_move": 0.491,
+        "positions": 756,
+        "top_move_share": 1.0
+      },
+      "A·chesscom": {
+        "blunder_per_100": 7.14,
+        "mistake_per_100": 4.89,
+        "acpl": 69.8,
+        "mean_maia_prob_of_move": 0.513,
+        "positions": 266
+      }
+    },
+    "maia_e1800_t1.0_p1.0": {
+      "all": {
+        "blunder_per_100": 7.02,
+        "mistake_per_100": 4.33,
+        "acpl": 67.4,
+        "mean_maia_prob_of_move": 0.354,
+        "positions": 756,
+        "top_move_share": 0.513
+      },
+      "A·chesscom": {
+        "blunder_per_100": 9.06,
+        "mistake_per_100": 6.16,
+        "acpl": 91.1,
+        "mean_maia_prob_of_move": 0.382,
+        "positions": 266
+      }
+    },
+    "maia_e1800_t1.0_p0.9": {
+      "all": {
+        "blunder_per_100": 5.13,
+        "mistake_per_100": 3.89,
+        "acpl": 52.4,
+        "mean_maia_prob_of_move": 0.397,
+        "positions": 756,
+        "top_move_share": 0.607
+      },
+      "A·chesscom": {
+        "blunder_per_100": 6.86,
+        "mistake_per_100": 5.5,
+        "acpl": 72.2,
+        "mean_maia_prob_of_move": 0.427,
+        "positions": 266
+      }
+    },
+    "maia_e1800_t0.7_p1.0": {
+      "all": {
+        "blunder_per_100": 5.4,
+        "mistake_per_100": 3.83,
+        "acpl": 53.5,
+        "mean_maia_prob_of_move": 0.4,
+        "positions": 756,
+        "top_move_share": 0.624
+      },
+      "A·chesscom": {
+        "blunder_per_100": 7.21,
+        "mistake_per_100": 5.42,
+        "acpl": 74.6,
+        "mean_maia_prob_of_move": 0.427,
+        "positions": 266
+      }
+    },
+    "maia_e1800_t0.7_p0.9": {
+      "all": {
+        "blunder_per_100": 4.31,
+        "mistake_per_100": 3.41,
+        "acpl": 45.0,
+        "mean_maia_prob_of_move": 0.436,
+        "positions": 756,
+        "top_move_share": 0.739
+      },
+      "A·chesscom": {
+        "blunder_per_100": 6.09,
+        "mistake_per_100": 4.93,
+        "acpl": 64.2,
+        "mean_maia_prob_of_move": 0.461,
+        "positions": 266
+      }
+    },
+    "maia_e1800_t0.5_p1.0": {
+      "all": {
+        "blunder_per_100": 4.61,
+        "mistake_per_100": 3.58,
+        "acpl": 46.8,
+        "mean_maia_prob_of_move": 0.43,
+        "positions": 756,
+        "top_move_share": 0.713
+      },
+      "A·chesscom": {
+        "blunder_per_100": 6.31,
+        "mistake_per_100": 4.98,
+        "acpl": 66.0,
+        "mean_maia_prob_of_move": 0.453,
+        "positions": 266
+      }
+    },
+    "maia_e1800_t0.5_p0.9": {
+      "all": {
+        "blunder_per_100": 4.0,
+        "mistake_per_100": 3.23,
+        "acpl": 41.6,
+        "mean_maia_prob_of_move": 0.457,
+        "positions": 756,
+        "top_move_share": 0.838
+      },
+      "A·chesscom": {
+        "blunder_per_100": 5.76,
+        "mistake_per_100": 4.52,
+        "acpl": 59.4,
+        "mean_maia_prob_of_move": 0.476,
+        "positions": 266
+      }
+    },
+    "maia_e1800_t0.3_p1.0": {
+      "all": {
+        "blunder_per_100": 4.03,
+        "mistake_per_100": 3.46,
+        "acpl": 42.1,
+        "mean_maia_prob_of_move": 0.455,
+        "positions": 756,
+        "top_move_share": 0.818
+      },
+      "A·chesscom": {
+        "blunder_per_100": 5.6,
+        "mistake_per_100": 4.59,
+        "acpl": 59.1,
+        "mean_maia_prob_of_move": 0.474,
+        "positions": 266
+      }
+    },
+    "maia_e1800_t0.3_p0.9": {
+      "all": {
+        "blunder_per_100": 3.63,
+        "mistake_per_100": 3.34,
+        "acpl": 39.7,
+        "mean_maia_prob_of_move": 0.467,
+        "positions": 756,
+        "top_move_share": 0.929
+      },
+      "A·chesscom": {
+        "blunder_per_100": 5.21,
+        "mistake_per_100": 4.19,
+        "acpl": 55.4,
+        "mean_maia_prob_of_move": 0.48,
+        "positions": 266
+      }
+    },
+    "maia_e1800_t0.0_p1.0": {
+      "all": {
+        "blunder_per_100": 3.57,
+        "mistake_per_100": 3.44,
+        "acpl": 39.2,
+        "mean_maia_prob_of_move": 0.469,
+        "positions": 756,
+        "top_move_share": 1.0
+      },
+      "A·chesscom": {
+        "blunder_per_100": 5.26,
+        "mistake_per_100": 4.14,
+        "acpl": 55.4,
+        "mean_maia_prob_of_move": 0.48,
+        "positions": 266
+      }
+    },
+    "maia_e2000_t1.0_p1.0": {
+      "all": {
+        "blunder_per_100": 6.09,
+        "mistake_per_100": 3.95,
+        "acpl": 60.0,
+        "mean_maia_prob_of_move": 0.349,
+        "positions": 756,
+        "top_move_share": 0.526
+      },
+      "A·chesscom": {
+        "blunder_per_100": 8.06,
+        "mistake_per_100": 5.7,
+        "acpl": 82.6,
+        "mean_maia_prob_of_move": 0.377,
+        "positions": 266
+      }
+    },
+    "maia_e2000_t1.0_p0.9": {
+      "all": {
+        "blunder_per_100": 4.32,
+        "mistake_per_100": 3.5,
+        "acpl": 46.5,
+        "mean_maia_prob_of_move": 0.39,
+        "positions": 756,
+        "top_move_share": 0.624
+      },
+      "A·chesscom": {
+        "blunder_per_100": 5.95,
+        "mistake_per_100": 5.2,
+        "acpl": 66.1,
+        "mean_maia_prob_of_move": 0.42,
+        "positions": 266
+      }
+    },
+    "maia_e2000_t0.7_p1.0": {
+      "all": {
+        "blunder_per_100": 4.65,
+        "mistake_per_100": 3.42,
+        "acpl": 47.4,
+        "mean_maia_prob_of_move": 0.391,
+        "positions": 756,
+        "top_move_share": 0.633
+      },
+      "A·chesscom": {
+        "blunder_per_100": 6.47,
+        "mistake_per_100": 4.92,
+        "acpl": 67.6,
+        "mean_maia_prob_of_move": 0.416,
+        "positions": 266
+      }
+    },
+    "maia_e2000_t0.7_p0.9": {
+      "all": {
+        "blunder_per_100": 3.66,
+        "mistake_per_100": 2.85,
+        "acpl": 38.7,
+        "mean_maia_prob_of_move": 0.423,
+        "positions": 756,
+        "top_move_share": 0.753
+      },
+      "A·chesscom": {
+        "blunder_per_100": 5.39,
+        "mistake_per_100": 3.71,
+        "acpl": 55.4,
+        "mean_maia_prob_of_move": 0.446,
+        "positions": 266
+      }
+    },
+    "maia_e2000_t0.5_p1.0": {
+      "all": {
+        "blunder_per_100": 3.94,
+        "mistake_per_100": 3.13,
+        "acpl": 41.1,
+        "mean_maia_prob_of_move": 0.416,
+        "positions": 756,
+        "top_move_share": 0.72
+      },
+      "A·chesscom": {
+        "blunder_per_100": 5.72,
+        "mistake_per_100": 4.4,
+        "acpl": 59.9,
+        "mean_maia_prob_of_move": 0.439,
+        "positions": 266
+      }
+    },
+    "maia_e2000_t0.5_p0.9": {
+      "all": {
+        "blunder_per_100": 3.27,
+        "mistake_per_100": 2.62,
+        "acpl": 34.5,
+        "mean_maia_prob_of_move": 0.44,
+        "positions": 756,
+        "top_move_share": 0.85
+      },
+      "A·chesscom": {
+        "blunder_per_100": 4.88,
+        "mistake_per_100": 3.14,
+        "acpl": 49.8,
+        "mean_maia_prob_of_move": 0.456,
+        "positions": 266
+      }
+    },
+    "maia_e2000_t0.3_p1.0": {
+      "all": {
+        "blunder_per_100": 3.39,
+        "mistake_per_100": 2.94,
+        "acpl": 36.2,
+        "mean_maia_prob_of_move": 0.438,
+        "positions": 756,
+        "top_move_share": 0.822
+      },
+      "A·chesscom": {
+        "blunder_per_100": 5.12,
+        "mistake_per_100": 3.89,
+        "acpl": 53.2,
+        "mean_maia_prob_of_move": 0.456,
+        "positions": 266
+      }
+    },
+    "maia_e2000_t0.3_p0.9": {
+      "all": {
+        "blunder_per_100": 3.03,
+        "mistake_per_100": 2.63,
+        "acpl": 32.5,
+        "mean_maia_prob_of_move": 0.449,
+        "positions": 756,
+        "top_move_share": 0.931
+      },
+      "A·chesscom": {
+        "blunder_per_100": 4.58,
+        "mistake_per_100": 2.94,
+        "acpl": 46.1,
+        "mean_maia_prob_of_move": 0.462,
+        "positions": 266
+      }
+    },
+    "maia_e2000_t0.0_p1.0": {
+      "all": {
+        "blunder_per_100": 3.17,
+        "mistake_per_100": 2.51,
+        "acpl": 33.0,
+        "mean_maia_prob_of_move": 0.453,
+        "positions": 756,
+        "top_move_share": 1.0
+      },
+      "A·chesscom": {
+        "blunder_per_100": 4.89,
+        "mistake_per_100": 3.01,
+        "acpl": 48.3,
+        "mean_maia_prob_of_move": 0.465,
+        "positions": 266
+      }
+    },
+    "maia_e2200_t1.0_p1.0": {
+      "all": {
+        "blunder_per_100": 5.48,
+        "mistake_per_100": 3.68,
+        "acpl": 55.0,
+        "mean_maia_prob_of_move": 0.343,
+        "positions": 756,
+        "top_move_share": 0.539
+      },
+      "A·chesscom": {
+        "blunder_per_100": 7.44,
+        "mistake_per_100": 5.38,
+        "acpl": 77.1,
+        "mean_maia_prob_of_move": 0.369,
+        "positions": 266
+      }
+    },
+    "maia_e2200_t1.0_p0.9": {
+      "all": {
+        "blunder_per_100": 3.95,
+        "mistake_per_100": 3.12,
+        "acpl": 42.4,
+        "mean_maia_prob_of_move": 0.381,
+        "positions": 756,
+        "top_move_share": 0.638
+      },
+      "A·chesscom": {
+        "blunder_per_100": 5.66,
+        "mistake_per_100": 4.8,
+        "acpl": 61.8,
+        "mean_maia_prob_of_move": 0.41,
+        "positions": 266
+      }
+    },
+    "maia_e2200_t0.7_p1.0": {
+      "all": {
+        "blunder_per_100": 4.2,
+        "mistake_per_100": 3.15,
+        "acpl": 43.5,
+        "mean_maia_prob_of_move": 0.38,
+        "positions": 756,
+        "top_move_share": 0.643
+      },
+      "A·chesscom": {
+        "blunder_per_100": 6.03,
+        "mistake_per_100": 4.62,
+        "acpl": 63.2,
+        "mean_maia_prob_of_move": 0.405,
+        "positions": 266
+      }
+    },
+    "maia_e2200_t0.7_p0.9": {
+      "all": {
+        "blunder_per_100": 3.1,
+        "mistake_per_100": 2.56,
+        "acpl": 34.1,
+        "mean_maia_prob_of_move": 0.411,
+        "positions": 756,
+        "top_move_share": 0.774
+      },
+      "A·chesscom": {
+        "blunder_per_100": 4.76,
+        "mistake_per_100": 3.44,
+        "acpl": 50.1,
+        "mean_maia_prob_of_move": 0.437,
+        "positions": 266
+      }
+    },
+    "maia_e2200_t0.5_p1.0": {
+      "all": {
+        "blunder_per_100": 3.61,
+        "mistake_per_100": 2.89,
+        "acpl": 37.8,
+        "mean_maia_prob_of_move": 0.402,
+        "positions": 756,
+        "top_move_share": 0.727
+      },
+      "A·chesscom": {
+        "blunder_per_100": 5.4,
+        "mistake_per_100": 4.14,
+        "acpl": 56.1,
+        "mean_maia_prob_of_move": 0.425,
+        "positions": 266
+      }
+    },
+    "maia_e2200_t0.5_p0.9": {
+      "all": {
+        "blunder_per_100": 3.04,
+        "mistake_per_100": 2.52,
+        "acpl": 32.0,
+        "mean_maia_prob_of_move": 0.424,
+        "positions": 756,
+        "top_move_share": 0.856
+      },
+      "A·chesscom": {
+        "blunder_per_100": 4.71,
+        "mistake_per_100": 3.19,
+        "acpl": 47.4,
+        "mean_maia_prob_of_move": 0.446,
+        "positions": 266
+      }
+    },
+    "maia_e2200_t0.3_p1.0": {
+      "all": {
+        "blunder_per_100": 3.19,
+        "mistake_per_100": 2.73,
+        "acpl": 33.6,
+        "mean_maia_prob_of_move": 0.421,
+        "positions": 756,
+        "top_move_share": 0.825
+      },
+      "A·chesscom": {
+        "blunder_per_100": 4.98,
+        "mistake_per_100": 3.7,
+        "acpl": 50.4,
+        "mean_maia_prob_of_move": 0.44,
+        "positions": 266
+      }
+    },
+    "maia_e2200_t0.3_p0.9": {
+      "all": {
+        "blunder_per_100": 2.94,
+        "mistake_per_100": 2.56,
+        "acpl": 30.8,
+        "mean_maia_prob_of_move": 0.434,
+        "positions": 756,
+        "top_move_share": 0.937
+      },
+      "A·chesscom": {
+        "blunder_per_100": 4.77,
+        "mistake_per_100": 3.12,
+        "acpl": 45.7,
+        "mean_maia_prob_of_move": 0.453,
+        "positions": 266
+      }
+    },
+    "maia_e2200_t0.0_p1.0": {
+      "all": {
+        "blunder_per_100": 2.91,
+        "mistake_per_100": 2.65,
+        "acpl": 30.5,
+        "mean_maia_prob_of_move": 0.436,
+        "positions": 756,
+        "top_move_share": 1.0
+      },
+      "A·chesscom": {
+        "blunder_per_100": 4.89,
+        "mistake_per_100": 3.38,
+        "acpl": 46.7,
+        "mean_maia_prob_of_move": 0.454,
+        "positions": 266
+      }
+    },
+    "maia_e2500_t1.0_p1.0": {
+      "all": {
+        "blunder_per_100": 5.19,
+        "mistake_per_100": 3.48,
+        "acpl": 52.2,
+        "mean_maia_prob_of_move": 0.335,
+        "positions": 756,
+        "top_move_share": 0.549
+      },
+      "A·chesscom": {
+        "blunder_per_100": 7.2,
+        "mistake_per_100": 5.17,
+        "acpl": 74.3,
+        "mean_maia_prob_of_move": 0.359,
+        "positions": 266
+      }
+    },
+    "maia_e2500_t1.0_p0.9": {
+      "all": {
+        "blunder_per_100": 3.92,
+        "mistake_per_100": 2.86,
+        "acpl": 40.4,
+        "mean_maia_prob_of_move": 0.37,
+        "positions": 756,
+        "top_move_share": 0.653
+      },
+      "A·chesscom": {
+        "blunder_per_100": 5.87,
+        "mistake_per_100": 4.4,
+        "acpl": 59.4,
+        "mean_maia_prob_of_move": 0.399,
+        "positions": 266
+      }
+    },
+    "maia_e2500_t0.7_p1.0": {
+      "all": {
+        "blunder_per_100": 4.0,
+        "mistake_per_100": 3.01,
+        "acpl": 41.3,
+        "mean_maia_prob_of_move": 0.368,
+        "positions": 756,
+        "top_move_share": 0.652
+      },
+      "A·chesscom": {
+        "blunder_per_100": 5.85,
+        "mistake_per_100": 4.54,
+        "acpl": 60.8,
+        "mean_maia_prob_of_move": 0.392,
+        "positions": 266
+      }
+    },
+    "maia_e2500_t0.7_p0.9": {
+      "all": {
+        "blunder_per_100": 3.17,
+        "mistake_per_100": 2.62,
+        "acpl": 33.2,
+        "mean_maia_prob_of_move": 0.394,
+        "positions": 756,
+        "top_move_share": 0.777
+      },
+      "A·chesscom": {
+        "blunder_per_100": 5.0,
+        "mistake_per_100": 3.98,
+        "acpl": 49.8,
+        "mean_maia_prob_of_move": 0.422,
+        "positions": 266
+      }
+    },
+    "maia_e2500_t0.5_p1.0": {
+      "all": {
+        "blunder_per_100": 3.46,
+        "mistake_per_100": 2.77,
+        "acpl": 36.0,
+        "mean_maia_prob_of_move": 0.388,
+        "positions": 756,
+        "top_move_share": 0.734
+      },
+      "A·chesscom": {
+        "blunder_per_100": 5.26,
+        "mistake_per_100": 4.18,
+        "acpl": 54.3,
+        "mean_maia_prob_of_move": 0.41,
+        "positions": 266
+      }
+    },
+    "maia_e2500_t0.5_p0.9": {
+      "all": {
+        "blunder_per_100": 3.13,
+        "mistake_per_100": 2.49,
+        "acpl": 31.5,
+        "mean_maia_prob_of_move": 0.409,
+        "positions": 756,
+        "top_move_share": 0.865
+      },
+      "A·chesscom": {
+        "blunder_per_100": 4.97,
+        "mistake_per_100": 3.62,
+        "acpl": 47.5,
+        "mean_maia_prob_of_move": 0.433,
+        "positions": 266
+      }
+    },
+    "maia_e2500_t0.3_p1.0": {
+      "all": {
+        "blunder_per_100": 3.12,
+        "mistake_per_100": 2.66,
+        "acpl": 32.5,
+        "mean_maia_prob_of_move": 0.406,
+        "positions": 756,
+        "top_move_share": 0.829
+      },
+      "A·chesscom": {
+        "blunder_per_100": 4.91,
+        "mistake_per_100": 3.93,
+        "acpl": 49.5,
+        "mean_maia_prob_of_move": 0.425,
+        "positions": 266
+      }
+    },
+    "maia_e2500_t0.3_p0.9": {
+      "all": {
+        "blunder_per_100": 3.17,
+        "mistake_per_100": 2.56,
+        "acpl": 31.4,
+        "mean_maia_prob_of_move": 0.419,
+        "positions": 756,
+        "top_move_share": 0.943
+      },
+      "A·chesscom": {
+        "blunder_per_100": 5.16,
+        "mistake_per_100": 3.54,
+        "acpl": 47.9,
+        "mean_maia_prob_of_move": 0.439,
+        "positions": 266
+      }
+    },
+    "maia_e2500_t0.0_p1.0": {
+      "all": {
+        "blunder_per_100": 3.17,
+        "mistake_per_100": 2.65,
+        "acpl": 31.5,
+        "mean_maia_prob_of_move": 0.424,
+        "positions": 756,
+        "top_move_share": 1.0
+      },
+      "A·chesscom": {
+        "blunder_per_100": 5.26,
+        "mistake_per_100": 3.76,
+        "acpl": 48.8,
+        "mean_maia_prob_of_move": 0.442,
+        "positions": 266
+      }
+    },
+    "sf_skill0_n2000": {
+      "all": {
+        "blunder_per_100": 6.35,
+        "mistake_per_100": 4.23,
+        "acpl": 66.7,
+        "mean_maia_prob_of_move": 0.216,
+        "positions": 756,
+        "distinct_moves": 2.51
+      },
+      "A·chesscom": {
+        "blunder_per_100": 9.12,
+        "mistake_per_100": 7.33,
+        "acpl": 92.0,
+        "mean_maia_prob_of_move": 0.24,
+        "positions": 266
+      }
+    },
+    "sf_skill2_n5000": {
+      "all": {
+        "blunder_per_100": 4.76,
+        "mistake_per_100": 3.27,
+        "acpl": 52.8,
+        "mean_maia_prob_of_move": 0.223,
+        "positions": 756,
+        "distinct_moves": 2.36
+      },
+      "A·chesscom": {
+        "blunder_per_100": 6.48,
+        "mistake_per_100": 4.51,
+        "acpl": 70.5,
+        "mean_maia_prob_of_move": 0.237,
+        "positions": 266
+      }
+    },
+    "sf_skill4_n10000": {
+      "all": {
+        "blunder_per_100": 2.74,
+        "mistake_per_100": 2.31,
+        "acpl": 38.4,
+        "mean_maia_prob_of_move": 0.234,
+        "positions": 756,
+        "distinct_moves": 2.28
+      },
+      "A·chesscom": {
+        "blunder_per_100": 3.48,
+        "mistake_per_100": 3.48,
+        "acpl": 49.6,
+        "mean_maia_prob_of_move": 0.237,
+        "positions": 266
+      }
+    },
+    "sf_skill6_n20000": {
+      "all": {
+        "blunder_per_100": 1.39,
+        "mistake_per_100": 2.22,
+        "acpl": 32.2,
+        "mean_maia_prob_of_move": 0.235,
+        "positions": 756,
+        "distinct_moves": 2.24
+      },
+      "A·chesscom": {
+        "blunder_per_100": 1.41,
+        "mistake_per_100": 2.26,
+        "acpl": 39.8,
+        "mean_maia_prob_of_move": 0.255,
+        "positions": 266
+      }
+    }
+  }
+}
