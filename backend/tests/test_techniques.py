@@ -4,7 +4,7 @@ import chess
 import pytest
 
 from tomchess.analysis import insight
-from tomchess.coach import formulate, positional, techniques
+from tomchess.coach import formulate, positional, teaching, techniques
 
 
 def _line(board, move, sans):
@@ -184,8 +184,26 @@ def test_an_early_queen_sortie_chased_with_tempo_is_called_premature():
         "Not exactly a mistake, but the sortie is premature. Your opponent answered Nf6, attacking your queen on h5, "
         "developing a piece at the same time; in Stockfish’s line the queen then retreats (Qh4).")
     card = "Jedna možná odpověď: soupeřův jezdec z g8 táhne na f6 a napadá dámu na h5."
+    # Stockfish's line is one line, not a proof: the queen also had other squares (and Qxf7+), so no "has to".
     assert techniques._unprepared(_sortie(), 0, False, card) == (
-        "Není to vyloženě chyba, ale výpad je předčasný: ve variantě Stockfishe pak dáma musí ustoupit (Dh4).")
+        "Není to vyloženě chyba, ale výpad je předčasný: ve variantě Stockfishe pak dáma ustupuje (Dh4).")
+    card_en = "One possible reply: your opponent’s knight from g8 goes to f6 and attacks the queen on h5."
+    assert techniques._unprepared(_sortie(), 0, True, card_en) == (
+        "Not exactly a mistake, but the sortie is premature: in Stockfish’s line the queen then retreats (Qh4).")
     # Without the retreat in the line, or for a good move, nothing is claimed.
     assert techniques._unprepared(_sortie(pv=("g8f6", "b1c3")), 0, False) == ""
     assert techniques._unprepared(_sortie(cls="good"), 0, False) == ""
+
+
+@pytest.mark.parametrize("lang, template, claim", [
+    ("cs", "ve variantě Stockfishe pak dáma ustupuje (Dh4).", "Dáma pak musí ustoupit (Dh4)."),
+    ("en", "in Stockfish’s line the queen then retreats (Qh4).", "The queen then has to retreat (Qh4)."),
+])
+def test_an_engine_line_is_no_necessity_for_the_validator_either(lang, template, claim):
+    text = techniques._unprepared(_sortie(), 0, lang == "en")
+    assert text.endswith(template)
+    g = formulate.group("k", "move", text)
+    assert all("forced" not in fact.families for fact in g.facts.values())
+    assert formulate.check(claim, list(g.facts), g) == ["claim not in cited facts: forced"]
+    for habit in teaching.EXCHANGE_HABITS.values():
+        assert "forced" not in formulate.group("k", "move", habit[0 if lang == "en" else 1]).facts["F1"].families

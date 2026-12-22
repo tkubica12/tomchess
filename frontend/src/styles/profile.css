@@ -926,20 +926,36 @@
   color: var(--card-ink-2);
 }
 
-/* A borderline grade is an estimate, not a verdict: neutral ink and a dashed edge. */
-.live__grade--tentative {
+/* An estimate is not yet a verdict. One whose sign is clear keeps its colour on a dashed edge ("preliminary");
+   one too close to call is a neutral "…" until the review's own search confirms it. */
+.live__grade--preliminary {
+  border-style: dashed;
+}
+
+.live__grade--pending {
   --cls: var(--card-ink-2);
   border-style: dashed;
   background: var(--card-raised);
 }
 
-.live__grade--tentative .live__word {
-  color: var(--card-ink);
+.live__grade--pending .live__glyph {
+  font-family: var(--font-display);
+  font-weight: 800;
+  line-height: 1;
+  color: var(--card-ink-2);
 }
 
-.live__grade--tentative .glyph,
-.live__item--tentative .glyph {
+.live__grade--pending .live__word {
+  font-size: var(--step-0);
+  color: var(--card-ink-2);
+}
+
+.live__item--estimate .glyph {
   --cls: var(--card-ink-2);
+}
+
+.live__checking {
+  color: var(--card-ink-2);
 }
 
 @keyframes live-grade {
@@ -980,6 +996,17 @@
   font-weight: 700;
   line-height: 1.5rem;
   color: var(--card-ink-2);
+}
+
+/* The solution's moves in notation, small under the words. */
+.live__line {
+  font-size: var(--step--1);
+  line-height: 1.5rem;
+  color: var(--card-ink-2);
+}
+
+.live__line .prose p {
+  line-height: inherit;
 }
 
 .live__actions {

@@ -8,6 +8,7 @@ reviews select whole verified lessons by ID (:mod:`study`). Live comments in tra
 
 from __future__ import annotations
 
+import copy
 import json
 import logging
 import re
@@ -17,7 +18,7 @@ import chess
 
 from ..analysis.classify import BAD, BEST_EPS, MISTAKE, ep, other, variant, verdict as line_verdict
 from ..analysis import motifs
-from ..analysis.evaluate import line_dict
+from ..analysis.evaluate import line_dict, position_key
 from . import claims as C
 from . import notation
 from . import live, questions, teaching
@@ -783,9 +784,12 @@ class Coach:
         verified comment or a question only at moments that matter (:mod:`live`). No language model is involved.
 
         The move never waits for it: the client asks after the move was accepted and drops stale answers.
-        With comments switched off the grade still comes, without words. A quick grade that a deeper search could
-        change says ``final: false``; the client then asks again with ``confirm`` and gets the grade from the
-        review's own search, so the review does not contradict it later. Until then a borderline grade has no words.
+        With comments switched off the grade still comes, without words. A quick grade is an estimate
+        (``final: false``): ``preliminary`` when its sign is clear (its word is shown, marked as an estimate),
+        ``pending`` otherwise (no grade and no words yet). The client then asks again with ``confirm``: the review's
+        own search of the positions around the move. Its values are saved with the game's comments and the review
+        reuses them, so the confirmed grade is the review's grade. A confirmation that fails or cannot be saved
+        stays an estimate (``unconfirmed``), never final.
         """
         if game.get("mode") != "training":
             raise CoachError(409, "not_training")
@@ -796,7 +800,7 @@ class Coach:
             raise CoachError(422, "invalid_ply")
         played = moves[ply]
         comments = bool(game.get("coachComments"))
-        item_id = f"comments:{game['gameId']}"
+        item_id = live.comments_item_id(game["gameId"])
         found = await self.repo.get(user_id, item_id)
         cache, etag = found if found else ({"id": item_id, "type": "comments", "userId": user_id,
                                             "gameId": game["gameId"], "items": {}, "ttl": 14 * 24 * 3600}, None)
@@ -807,53 +811,110 @@ class Coach:
         if hit and hit.get("lang", "cs") == lang and hit.get("comments") == comments and "result" in hit:
             if not confirm or hit["result"].get("final", True):
                 return hit["result"]
-        result = {"ply": ply, "uci": played["uci"], "san": played["san"], "cls": None, "tentative": False,
-                  "final": True, "text": "", "tier": "engine"}
-        board = chess.Board(positions[ply]["fen"])
-        move = chess.Move.from_uci(played["uci"])
+        # A confirmed grade asked for in another language is graded again on its saved values, without a search.
+        deep = confirm or bool(hit and hit.get("deep") and (hit.get("result") or {}).get("final"))
+        fresh = confirm and not (hit and hit.get("deep"))
+        params = live.review_params(self.settings)
+        reply = moves[ply + 1]["uci"] if ply + 1 < len(moves) else None
+        base = {"ply": ply, "uci": played["uci"], "san": played["san"], "cls": None, "final": True,
+                "preliminary": False, "pending": False, "tentative": False, "text": "", "tier": "engine"}
+        values: dict[str, dict] = {}
+        searched: set[str] = set()
+        quick: tuple[dict, dict] | None = None
         try:
-            if self.engines is None:
-                raise RuntimeError("no engines")
-            if confirm:
-                before, after = await live.evaluate_deep(self.engines, board, move, self.settings.analysis_depth,
-                                                         self.settings.analysis_max_time_s)
+            if deep:
+                values, searched = await live.confirm_values(self.engines, positions, ply, live.shared(items), params)
             else:
-                before, after = await live.evaluate(self.engines, board, move)
-        except Exception as exc:  # noqa: BLE001 - without the engine the move simply has no grade
+                if self.engines is None:
+                    raise RuntimeError("no engines")
+                quick = await live.evaluate(self.engines, chess.Board(positions[ply]["fen"]),
+                                            chess.Move.from_uci(played["uci"]))
+        except Exception as exc:  # noqa: BLE001 - without the engine the move simply has no grade (yet)
             log.warning("live grade failed: %s", type(exc).__name__)
-            if confirm and hit and "result" in hit:
-                return {**hit["result"], "final": True}
-            return result
-        positions[ply].update(before)
-        positions[ply + 1].update(after)
-        record, earlier = live.grade(positions, ply, items)
-        result["cls"] = record["cls"]
-        if not confirm:
-            result["final"] = live.final(record, after)
-            result["tentative"] = not result["final"] and live.tentative(record, before, after)
-        moment = live.Moment()
-        if comments and not (result["tentative"] and live.unsure_sign(record, before, after)):
-            moment = live.moment(record, positions, earlier, lang)
-            if not live.speaks(moment, live.own_index(positions, ply), live.history(positions, ply, items)):
-                moment = live.Moment()
-        spoken = bool(moment.text or moment.prompt)
-        if spoken:
-            result["text"] = moment.text
-            if moment.prompt:
-                result["prompt"] = moment.prompt
-        item = {
-            "uci": played["uci"], "fen": positions[ply]["fen"], "lang": lang, "comments": comments, "result": result,
-            "cls": record["cls"], "loss": record["loss"], "kind": moment.kind if spoken else "",
-            "theme": moment.theme if spoken else "", "afterFen": positions[ply + 1]["fen"],
-            "afterEval": after["eval"], "afterLines": live.trimmed_lines(after["lines"]),
-        }
+            if confirm:
+                # The estimate stays an estimate; the client may ask for the confirmation once more.
+                return self._unconfirmed(hit["result"] if hit and "result" in hit else {**base, "pending": True})
+            return base
+
+        def build(current: dict) -> tuple[dict, dict]:
+            pos = live.replay(game, ply)
+            live.fill_earlier(pos, ply, live.shared(current), params, current)
+            if deep:
+                live.fill(pos, values)
+            else:
+                pos[ply].update(quick[0])
+                pos[ply + 1].update(quick[1])
+            record, earlier = live.grade(pos, ply, current)
+            state = "final" if deep else live.estimate(record, pos[ply], pos[ply + 1])
+            # A pending grade keeps its guess in ``cls`` (``tentative`` is its older name); the client shows no word.
+            result = {**base, "cls": record["cls"], "final": state == "final", "preliminary": state == "preliminary",
+                      "pending": state == "pending", "tentative": state == "pending"}
+            moment = live.Moment()
+            if comments and state != "pending":
+                moment = live.moment(record, pos, earlier, lang, reply)
+                if not live.speaks(moment, live.own_index(pos, ply), live.history(pos, ply, current)):
+                    moment = live.Moment()
+            spoken = bool(moment.text or moment.prompt)
+            if spoken:
+                result["text"] = moment.text
+                if moment.prompt:
+                    result["prompt"] = moment.prompt
+            after = pos[ply + 1]
+            item = {
+                "uci": played["uci"], "fen": pos[ply]["fen"], "lang": lang, "comments": comments, "result": result,
+                "cls": record["cls"], "loss": record["loss"], "kind": moment.kind if spoken else "",
+                "theme": moment.theme if spoken else "", "afterFen": after["fen"], "afterEval": after["eval"],
+                "afterLines": live.trimmed_lines(after["lines"]),
+            }
+            if deep:
+                # The review's own values of the positions around the move: the worker grades on these very values.
+                item["deep"] = {**params, "positions": copy.deepcopy(values)}
+            return result, item
+
+        def rebuild(current: dict) -> dict:
+            # Another write came first. A position it saved keeps that value (the first saved one wins), so the
+            # grade is made again on it: each position has one value in every grade and in the review.
+            latest = live.shared(current)
+            for pos in positions:
+                key = position_key(pos["ply"], pos["fen"])
+                other = live.saved(latest, pos, params) if key in searched else None
+                if other:
+                    values[key] = {"eval": copy.deepcopy(other["eval"]), "lines": copy.deepcopy(other["lines"])}
+            return build(current)[1]
+
+        result, item = build(items)
         items[str(ply)] = item
-        await self._store_item(cache, etag, str(ply), item)
+        item, stored = await self._store_item(cache, etag, str(ply), item, rebuild if searched else None)
+        result = item["result"]
+        if fresh:
+            self._count_confirmation(hit, result)
+        if searched and not stored:
+            # The review would not find these values: the grade is not yet the review's.
+            return self._unconfirmed(result)
         return result
 
-    async def _store_item(self, cache: dict, etag: str | None, key: str, item: dict) -> None:
+    @staticmethod
+    def _unconfirmed(result: dict) -> dict:
+        return {**result, "final": False, "preliminary": not result.get("pending"), "unconfirmed": True}
+
+    def _count_confirmation(self, hit: dict | None, result: dict) -> None:
+        """How often a confirmation changes the quick grade, and how often it turns good into bad or back."""
+        stats = getattr(self, "_live_stats", None)
+        if stats is None:
+            stats = self._live_stats = live.Confirmations()
+        guess = hit.get("cls") if hit else None
+        shown = bool(hit and hit.get("result") and not hit["result"].get("pending"))
+        changed, flipped = stats.add(guess, shown, result["cls"])
+        log.log(logging.WARNING if flipped else logging.INFO,
+                "live grade confirmed: %s -> %s; %d confirmations, %d changed the grade, %d flipped its sign "
+                "(%d of them shown)", guess, result["cls"], stats.confirmed, stats.changed, stats.flipped,
+                stats.shown_flips)
+
+    async def _store_item(self, cache: dict, etag: str | None, key: str, item: dict, rebuild=None
+                          ) -> tuple[dict, bool]:
         """A confirmation and the next move's grade can be written at the same time: on a lost race the item is
-        merged into the newer document once more instead of being dropped."""
+        written into the newer document once more instead of being dropped. ``rebuild`` makes the item again on
+        the newer document's items. Returns the item written and whether it was written."""
         try:
             doc = dict(cache)
             doc.pop("_etag", None)
@@ -861,15 +922,24 @@ class Coach:
                 await self.repo.create(doc)
             else:
                 await self.repo.replace(doc, etag)
-            return
+            return item, True
         except Exception:  # noqa: BLE001 - retried once below
             pass
         found = await self.repo.get(cache["userId"], cache["id"])
         if not found:
-            return
+            return item, False
         newer, newer_etag = found
-        newer.setdefault("items", {})[key] = item
-        await self._store(newer, newer_etag)
+        items = newer.setdefault("items", {})
+        if rebuild is not None:
+            item = rebuild(items)
+        items[key] = item
+        newer.pop("_etag", None)
+        try:
+            await self.repo.replace(newer, newer_etag)
+            return item, True
+        except Exception:  # noqa: BLE001 - cache only; the next call grades the move again
+            log.info("coach cache write skipped")
+            return item, False
 
 
 def _misread(parsed: notation.Question, board: chess.Board, lang: str) -> str:

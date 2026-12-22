@@ -243,6 +243,236 @@ def _threats(board: chess.Board, square: int) -> list[int]:
             or s in (chess.F2, chess.G2, chess.F7, chess.G7)]
 
 
+def _real_attacks(board: chess.Board, square: int) -> list[int]:
+    """Targets of the piece on ``square`` that the attack really threatens: the king, an unguarded piece, a more
+    valuable one, or one attacked more often than it is guarded. A guarded pawn hit by a queen is no reason."""
+    piece = board.piece_type_at(square)
+    own = 100 if piece == chess.KING else motifs.VALUES[piece]
+    out = []
+    for target in _attacks(board, square):
+        unit = board.piece_type_at(target)
+        if (unit == chess.KING or motifs.VALUES[unit] > own
+                or len(board.attackers(not board.color_at(square), target)) <
+                len(board.attackers(board.color_at(square), target))):
+            out.append(target)
+    return out
+
+
+DATIVE = {chess.PAWN: "pěšci", chess.KNIGHT: "jezdci", chess.BISHOP: "ke střelci", chess.ROOK: "věži",
+          chess.QUEEN: "dámě", chess.KING: "ke králi"}
+LINE_NAMES = {"diagonal": ("diagonálu", "the diagonal"), "file": ("sloupec", "the file"), "rank": ("řadu", "the rank")}
+# Tips that only describe the reply; a verified cause in the moved unit's old job is the more general lesson.
+CAUSE_REPLACES = {"tempo_attack", "hanging", "allowed_capture", "counterattack", "unguarded", "last_move", ""}
+
+
+def _kind(a: int, b: int) -> str:
+    if chess.square_file(a) == chess.square_file(b):
+        return "file"
+    return "rank" if chess.square_rank(a) == chess.square_rank(b) else "diagonal"
+
+
+def _slides(piece: int | None, kind: str) -> bool:
+    return piece == chess.QUEEN or (piece == chess.BISHOP and kind == "diagonal") or (
+        piece == chess.ROOK and kind != "diagonal")
+
+
+def _walk(start: int, through: int) -> list[int]:
+    """Squares after ``start`` on the straight line through ``through``, up to the edge of the board."""
+    df = chess.square_file(through) - chess.square_file(start)
+    dr = chess.square_rank(through) - chess.square_rank(start)
+    if (df, dr) == (0, 0) or not (df == 0 or dr == 0 or abs(df) == abs(dr)):
+        return []
+    sf, sr = (df > 0) - (df < 0), (dr > 0) - (dr < 0)
+    out, f, r = [], chess.square_file(start) + sf, chess.square_rank(start) + sr
+    while 0 <= f < 8 and 0 <= r < 8:
+        out.append(chess.square(f, r))
+        f, r = f + sf, r + sr
+    return out
+
+
+def _opened_line(board: chess.Board, move: chess.Move, after: chess.Board, reply: chess.Move) -> dict | None:
+    """What the moved unit stopped doing that ``reply`` then uses, checked on the board after the reply.
+
+    ``guarded``: a piece the unit defended from its old square that the reply attacks or takes while nothing
+    defends it any more. ``line``: the unit stood on the straight line the reply travels along to take a piece,
+    or on the line from the reply's square to a piece it now really threatens (directly or behind a pinned one).
+    """
+    if board.is_castling(move) or reply not in after.legal_moves:
+        return None
+    gone, color = move.from_square, board.turn
+    end = after.copy(stack=False)
+    end.push(reply)
+    attacker = end.piece_type_at(reply.to_square)
+    line = None
+    if (after.is_capture(reply) and not after.is_en_passant(reply) and reply.to_square != move.to_square
+            and gone in chess.SquareSet(chess.between(reply.from_square, reply.to_square))):
+        line = {"kind": _kind(reply.from_square, reply.to_square), "origin": reply.from_square,
+                "piece": attacker, "target": reply.to_square, "pinned": None}
+    else:
+        ray = _walk(reply.to_square, gone)
+        kind = _kind(reply.to_square, gone)
+        hit = [s for s in ray if end.piece_at(s)]
+        if (ray and _slides(attacker, kind) and hit and all(end.color_at(s) == color for s in hit[:1])
+                and reply.to_square != move.to_square):
+            first, value = hit[0], motifs.VALUES[attacker]
+            if (ray.index(gone) < ray.index(first) and first != move.to_square
+                    and (end.piece_type_at(first) == chess.KING or motifs.VALUES[end.piece_type_at(first)] > value
+                         or len(end.attackers(not color, first)) > len(end.attackers(color, first)))):
+                line = {"kind": kind, "origin": reply.to_square, "piece": attacker, "target": first, "pinned": None}
+            elif len(hit) > 1 and end.color_at(hit[1]) == color and ray.index(gone) < ray.index(hit[1]):
+                behind, front = end.piece_type_at(hit[1]), end.piece_type_at(first)
+                if (front != chess.KING and move.to_square not in (first, hit[1])
+                        and (behind == chess.KING or motifs.VALUES[behind] > motifs.VALUES[front])):
+                    line = {"kind": kind, "origin": reply.to_square, "piece": attacker, "target": hit[1], "pinned": first}
+    guarded = None
+    for square in sorted(board.attacks(gone), key=lambda s: -motifs.VALUES.get(board.piece_type_at(s) or 0, 0)):
+        if (board.color_at(square) != color or square == move.to_square or board.piece_type_at(square) == chess.KING
+                or square in after.attacks(move.to_square)):
+            continue
+        taken = reply.to_square == square and after.is_capture(reply)
+        if taken and not after.attackers(color, square) or (
+                not taken and end.color_at(square) == color and reply.to_square in end.attackers(not color, square)
+                and not end.attackers(color, square)):
+            if guarded is None or (line and square == line["pinned"]):
+                guarded = square
+    if line is None and guarded is None:
+        return None
+    return {"unit": board.piece_type_at(gone), "from": gone, "guarded": guarded, "line": line}
+
+
+def _cause_text(fact: dict, after: chess.Board, en: bool) -> str:
+    unit, origin, guarded, line = fact["unit"], chess.square_name(fact["from"]), fact["guarded"], fact["line"]
+    parts = []
+    if en:
+        if guarded is not None:
+            parts.append(f"guarded {_target(after, guarded, True)}")
+        if line:
+            start = chess.square_name(line["origin"])
+            if line["origin"] != fact.get("reply_to"):
+                start = f"the {C.EN[line['piece']]} on {start}"
+            parts.append(f"blocked {LINE_NAMES[line['kind']][1]} from {start} to {_target(after, line['target'], True)}")
+        return f"The {C.EN[unit]} on {origin} {' and '.join(parts)}."
+    nom, _, _, _, gender = C.CS[unit]
+    ending = "a" if gender == "f" else ""
+    if guarded is not None:
+        parts.append(f"kryl{ending} {_target(after, guarded, False)}")
+    if line:
+        start = chess.square_name(line["origin"])
+        if line["origin"] != fact.get("reply_to"):
+            start = f"{C.CS[line['piece']][2]} na {start}"
+        to = DATIVE[after.piece_type_at(line["target"])]
+        to = to if to.startswith("ke ") else f"k {to}"
+        parts.append(f"zavíral{ending} {LINE_NAMES[line['kind']][0]} od {start} {to} na {chess.square_name(line['target'])}")
+    return f"{nom.capitalize()} z {origin} {' a '.join(parts)}."
+
+
+def _cause(analysis: dict, ply: int) -> tuple[dict, chess.Board, chess.Board] | None:
+    m = analysis["moves"][ply]
+    board = chess.Board(analysis["positions"][ply]["fen"])
+    move = board.parse_uci(m["uci"])
+    after = board.copy(stack=False)
+    after.push(move)
+    fact = _cause_fact(m, board, move, after, analysis["positions"][ply + 1])
+    return (fact, board, after) if fact else None
+
+
+def _cause_fact(m: dict, board: chess.Board, move: chess.Move, after: chess.Board, following: dict) -> dict | None:
+    """The verified old job of the unit the player moved in an error, as used by Stockfish's first reply (the
+    reply the card narrates)."""
+    if m["by"] != "human" or m["cls"] not in BAD or m["forced"] or m["missedMate"] or after.is_game_over():
+        return None
+    lines = following.get("lines") or []
+    if not lines or not lines[0].get("pv"):
+        return None
+    reply = after.parse_uci(lines[0]["pv"][0])
+    fact = _opened_line(board, move, after, reply)
+    if fact:
+        fact["reply_to"] = reply.to_square
+    return fact
+
+
+def decision_cause(analysis: dict, ply: int, lang: str) -> str:
+    """One verified sentence on what the player's erring move stopped guarding or which line it opened, or ""."""
+    try:
+        found = _cause(analysis, ply)
+    except (ValueError, KeyError, IndexError):
+        return ""
+    return _cause_text(found[0], found[2], lang == "en") if found else ""
+
+
+def _cause_habit(fact: dict, en: bool) -> str:
+    pawn = fact["unit"] == chess.PAWN
+    what = ("what it stops guarding and which line it opens" if fact["guarded"] is not None and fact["line"] else
+            "which line it opens" if fact["line"] else "what it stops guarding") if en else (
+        "co přestane krýt a jakou linii otevře" if fact["guarded"] is not None and fact["line"] else
+        "jakou linii otevře" if fact["line"] else "co přestane krýt")
+    if en:
+        return f"Before you move {'a pawn' if pawn else 'a piece'}, check {what}."
+    return f"Než pohneš {'pěšcem' if pawn else 'figurou'}, zkontroluj, {what}."
+
+
+def _promotion_cover(board: chess.Board, best: chess.Move) -> list[int]:
+    """Own pawns that would answer any capture of the piece ``best`` puts on the last rank with a promotion."""
+    color, square = board.turn, best.to_square
+    if best.promotion or chess.square_rank(square) != (7 if color == chess.WHITE else 0):
+        return []
+    after = board.copy(stack=False)
+    after.push(best)
+    pawns = sorted(s for s in after.attackers(color, square) if after.piece_type_at(s) == chess.PAWN)
+    captures = [mv for mv in after.legal_moves if mv.to_square == square]
+    if not pawns or not captures:
+        return []
+    for capture in captures:
+        probe = after.copy(stack=False)
+        probe.push(capture)
+        if not any(mv.from_square in pawns and mv.to_square == square and mv.promotion for mv in probe.legal_moves):
+            return []
+    return pawns
+
+
+def _better_reason(board: chess.Board, best: chess.Move, mine: bool, en: bool) -> str:
+    """One sentence naming ``best`` and a verified reason why it works, or ""."""
+    pawns = _promotion_cover(board, best)
+    if not pawns:
+        return ""
+    square = chess.square_name(best.to_square)
+    where = [chess.square_name(s) for s in pawns]
+    unit = board.piece_type_at(best.from_square)
+    if en:
+        owner = "your" if mine else "their"
+        cover = (f"both {owner} pawns on {where[0]} and {where[1]} covered {square}" if len(where) == 2 else
+                 f"{owner} pawn on {where[0]} covered {square}")
+        san = board.san(best)
+        if mine:
+            return (f"Better was {san}: {cover}, so if your opponent took your {C.EN[unit]} there, "
+                    f"you would recapture and promote.")
+        return (f"Better for your opponent was {san}: {cover}, so if you took the {C.EN[unit]} there, "
+                f"they would recapture and promote.")
+    san = to_czech(board.san(best))
+    nom, acc, _, _, gender = C.CS[unit]
+    cover = ((f"pole {square} kryli oba tvoji pěšci na {where[0]} a {where[1]}" if len(where) == 2 else
+              f"pole {square} kryl tvůj pěšec na {where[0]}") if mine else
+             (f"pole {square} kryli oba jeho pěšci na {where[0]} a {where[1]}" if len(where) == 2 else
+              f"pole {square} kryl jeho pěšec na {where[0]}"))
+    if mine:
+        whose = "tvou" if gender == "f" else "tvého"
+        return f"Lepší bylo {san}: {cover}, takže kdyby soupeř {whose} {acc} na {square} vzal, dobral bys s proměnou."
+    return f"Pro soupeře bylo lepší {san}: {cover}, takže kdybys {acc} na {square} vzal, dobral by s proměnou."
+
+
+def better_reason(analysis: dict, ply: int, lang: str) -> str:
+    """One verified sentence naming the better move and why it works (the card says the same), or ""."""
+    try:
+        m = analysis["moves"][ply]
+        moves = (m.get("better") or {}).get("moves")
+        if not moves or m["cls"] not in BAD or m["forced"] or m["missedMate"]:
+            return ""
+        board = chess.Board(analysis["positions"][ply]["fen"])
+        return _better_reason(board, board.parse_uci(moves[0]), m["by"] == "human", lang == "en")
+    except (ValueError, KeyError, IndexError):
+        return ""
+
+
 def _opening(board: chess.Board, move: chess.Move, after: chess.Board, name: str | None, en: bool,
              line: list[str] | None = None, mine: bool = True) -> Lesson:
     """Teach the position reached, never the last name or a future variation from the game."""
@@ -563,14 +793,117 @@ def _line_count(board: chess.Board, line: list[chess.Move], human: chess.Color) 
     return motifs.balance(b, human) - motifs.balance(board, human)
 
 
+def _swap(board: chess.Board, square: int) -> int:
+    """What the side to move wins by capturing on ``square`` with its cheapest piece each time; it may stop."""
+    captures = [m for m in board.generate_legal_captures() if m.to_square == square and board.piece_at(square)]
+    if not captures:
+        return 0
+    move = min(captures, key=lambda m: motifs.VALUES[board.piece_type_at(m.from_square)])
+    gain = motifs.VALUES[board.piece_type_at(square)]
+    board.push(move)
+    gain -= _swap(board, square)
+    board.pop()
+    return max(0, gain)
+
+
+def _challenges_defender(board: chess.Board, best: chess.Move, defender: int, pv: list[str],
+                         target: int | None = None) -> bool:
+    """``best`` really challenges the piece on ``defender``: it gives check to it, or attacks it unguarded or with a
+    cheaper piece, the defender leaves its square or is taken in Stockfish's line, and that line wins material
+    (counted at its end, never cut between a capture and its recapture) or, once the defender has gone, the
+    trade on ``target`` wins material for the side that drove it away."""
+    mover = board.turn
+    option = board.copy(stack=False)
+    option.push(best)
+    unit, attacker = option.piece_type_at(defender), option.piece_type_at(best.to_square)
+    if unit is None or attacker is None or defender not in option.attacks(best.to_square):
+        return False
+    if not (unit == chess.KING or not option.attackers(not mover, defender)
+            or motifs.VALUES[attacker] < motifs.VALUES[unit]):
+        return False
+    b, moves, left, won, checked = board.copy(stack=False), [], False, False, target is None
+    for uci in pv[:LINE_MAX]:
+        move = chess.Move.from_uci(uci)
+        if move not in b.legal_moves:
+            break
+        left = left or (len(moves) < 4 and defender in (move.from_square, move.to_square))
+        b.push(move)
+        moves.append(move)
+        if not checked and left and b.turn == mover:
+            # The first moment the side that drove the defender away is to move again.
+            checked = True
+            won = (b.color_at(target) == (not mover) and not b.is_check()
+                   and _swap(b.copy(stack=False), target) > _swap(board.copy(stack=False), target))
+    if not moves or moves[0] != best or not left:
+        return False
+    if won:
+        return True
+    last = b.pop()
+    capture = b.is_capture(last)
+    b.push(last)
+    if capture and any(C.capture_square(b, m) == last.to_square for m in b.generate_legal_captures()):
+        b.pop()
+    return motifs.balance(b, mover) > motifs.balance(board, mover)
+
+
 def _contradicts(count: int, swing: float | None) -> bool:
     """A material count that the engine's evaluation does not support."""
     return swing is not None and count * swing < 0 and abs(swing) >= CONTRADICTION
 
 
+def _eval_shift(before: float, swing: float, played: str, en: bool) -> str:
+    """How the evaluation moved after ``played`` (player's expected score ``before`` -> ``before + swing``).
+
+    A change is told as a change; who stands better comes only from the evaluation after the move, with the
+    story's state thresholds, never from the sign of the change."""
+    from .story import BETTER, EQUAL, LOST, WON, WORSE, state
+
+    was, now = state(before), state(before + swing)
+    if swing < 0:
+        if now >= BETTER:
+            return (f" Even so, your edge in the evaluation shrank after {played}." if en else
+                    f" Tvůj náskok v hodnocení se ale po {played} zmenšil.")
+        if now == EQUAL:
+            if was >= BETTER:
+                return (f" Even so, your edge in the evaluation disappeared after {played}." if en else
+                        f" Tvůj náskok v hodnocení ale po {played} zmizel.")
+            return (f" Even so, Stockfish rates your position worse after {played} than before it." if en else
+                    f" Po {played} ale Stockfish hodnotí tvou pozici hůř než před tahem.")
+        if was <= WORSE:
+            return (f" Even so, your opponent’s edge in the evaluation grew after {played}." if en else
+                    f" Soupeřův náskok v hodnocení se ale po {played} zvětšil.")
+        clearly = now == LOST
+        if was >= BETTER:
+            return (f" The evaluation, though, turned after {played}: Stockfish now rates the position {'clearly ' if clearly else ''}better for your opponent." if en else
+                    f" Hodnocení se ale po {played} otočilo: Stockfish teď hodnotí pozici {'výrazně ' if clearly else ''}lépe pro soupeře.")
+        return (f" Even so, after {played} Stockfish rates the position {'clearly ' if clearly else ''}better for your opponent." if en else
+                f" Po {played} ale Stockfish hodnotí pozici {'výrazně ' if clearly else ''}lépe pro soupeře.")
+    if now <= WORSE:
+        return (f" Even so, your opponent’s edge in the evaluation shrank after {played}." if en else
+                f" Soupeřův náskok v hodnocení se ale po {played} zmenšil.")
+    if now == EQUAL:
+        if was <= WORSE:
+            return (f" Even so, your opponent’s edge in the evaluation disappeared after {played}." if en else
+                    f" Soupeřův náskok v hodnocení ale po {played} zmizel.")
+        return (f" Even so, Stockfish rates your position better after {played} than before it." if en else
+                f" Po {played} ale Stockfish hodnotí tvou pozici lépe než před tahem.")
+    if was >= BETTER:
+        return (f" Even so, your edge in the evaluation grew after {played}." if en else
+                f" Tvůj náskok v hodnocení se ale po {played} zvětšil.")
+    clearly = now == WON
+    if was <= WORSE:
+        return (f" The evaluation, though, turned after {played}: Stockfish now rates the position {'clearly ' if clearly else ''}better for you." if en else
+                f" Hodnocení se ale po {played} otočilo: Stockfish teď hodnotí pozici {'výrazně ' if clearly else ''}lépe pro tebe.")
+    return (f" Even so, after {played} Stockfish rates the position {'clearly ' if clearly else ''}better for you." if en else
+            f" Po {played} ale Stockfish hodnotí pozici {'výrazně ' if clearly else ''}lépe pro tebe.")
+
+
 def _count_sentence(board: chess.Board, line: list[chess.Move], human: chess.Color, en: bool,
-                    swing: float | None) -> str:
-    """The material result of Stockfish's whole line, or nothing when the evaluation contradicts it."""
+                    swing: float | None, before: float | None = None) -> str:
+    """The material result of Stockfish's whole line, or nothing when the evaluation contradicts it.
+
+    An even count is not "level material": the balance on the final board is stated. ``before`` is the
+    player's expected score before the first move of the line; without it the evaluation is not mentioned."""
     count = _line_count(board, line, human)
     if _contradicts(count, swing):
         return ""
@@ -579,10 +912,19 @@ def _count_sentence(board: chess.Board, line: list[chess.Move], human: chess.Col
         if en:
             return f" Over Stockfish’s line {shown} you would {'gain' if count > 0 else 'lose'} {abs(count)} {_units(count, en)} of material in total."
         return f" Ve variantě Stockfishe {shown} bys celkem {'získal' if count > 0 else 'ztratil'} {abs(count)} {_units(count, en)} materiálu."
-    text = f" Over Stockfish’s line {shown} the material comes out even." if en else f" Ve variantě Stockfishe {shown} vyjde materiál nastejno."
-    if swing is not None and abs(swing) >= LEVEL_SWING:
-        text += ((" Even so, Stockfish then rates the position clearly better for " + ("you." if swing > 0 else "your opponent.")) if en else
-                 (" Stockfish přesto potom hodnotí pozici výrazně lépe pro " + ("tebe." if swing > 0 else "soupeře.")))
+    total = motifs.balance(_boards(board, line)[-1], human)
+    if not total:
+        text = f" Over Stockfish’s line {shown} the material comes out even." if en else f" Ve variantě Stockfishe {shown} vyjde materiál nastejno."
+    else:
+        n, units = abs(total), _units(total, en)
+        if en:
+            who = f"you would still be {n} {units} up" if total > 0 else f"your opponent would still be {n} {units} up"
+            text = f" Over Stockfish’s line {shown} the captures cancel out in material: {who}."
+        else:
+            who = f"měl bys dál o {n} {units} víc" if total > 0 else f"soupeř by měl dál o {n} {units} víc"
+            text = f" Ve variantě Stockfishe {shown} se ztráty materiálně vyrovnají a {who}."
+    if swing is not None and before is not None and abs(swing) >= LEVEL_SWING:
+        text += _eval_shift(before, swing, _numbered(board, [line[0].uci()], en, 1), en)
     return text
 
 
@@ -773,11 +1115,11 @@ def _uncovered(after: chess.Board, reply: chess.Move, en: bool, human: chess.Col
                     or motifs.VALUES[piece.piece_type] < 3
                     or reply.from_square not in chess.SquareSet(chess.between(source, square))):
                 continue
-            unit = after.piece_type_at(reply.from_square)
             slider = _actor(b, chess.Move(source, square), en, side == human)
             victim = _target(b, square, en)
-            return (f" It also uncovers an attack: {slider} now hits {victim}." if en else
-                    f" Navíc tím odkryl{'' if _gender(unit) else 'a'} útok: {slider} teď napadá {victim}.")
+            # Only an engine line reaches here, so it is told as what would follow, never as the current board.
+            return (f" It also uncovers an attack: {slider} then hits {victim}." if en else
+                    f" Navíc tím odkryje útok: {slider} pak napadne {victim}.")
     return ""
 
 
@@ -788,8 +1130,8 @@ EXCHANGE_HABITS = {
                    "Když soupeřova figura stojí před jeho dámou nebo věží, počítej s tím, že odskočí s braním a odkryje útok."),
     "fork": ("Play the exchange on {field} to the end: is there a fork after the recapture?",
              "Dopočítej výměnu na {field} až do konce: nepřijde po dobrání vidlička?"),
-    "exchange_line": ("Play the exchange on {field} to the end: what comes after the forced recapture?",
-                      "Dopočítej výměnu na {field} až do konce: co přijde po vynuceném dobrání?"),
+    "exchange_line": ("Play the exchange on {field} to the end: what can your opponent take after you take back?",
+                      "Dopočítej výměnu na {field} až do konce: co může soupeř vzít, když dobereš?"),
     "loose_piece": ("If your opponent can capture on {field}, check what would be left unguarded after you take back.",
                     "Když soupeř může brát na {field}, ověř, co by po dobrání zůstalo nekryté."),
 }
@@ -801,8 +1143,10 @@ def _exchange_habit(theme: str, field: str, en: bool) -> str:
 
 
 def _engine_exchange(before: chess.Board, move: chess.Move, after: chess.Board, reply: chess.Move, pv: list[str],
-                     mine: bool, en: bool, swing: float | None, lead: str, target: str, check: str) -> Lesson | None:
-    """Stockfish's capture counted to a quiet position, so a recapture it avoids is never sold as the main line."""
+                     mine: bool, en: bool, swing: float | None, lead: str, target: str, check: str,
+                     score: float | None = None) -> Lesson | None:
+    """Stockfish's capture counted to a quiet position, so a recapture it avoids is never sold as the main line.
+    ``score`` is the player's expected score before ``move``."""
     human = before.turn if mine else not before.turn
     try:
         line = _line(before, [move.uci(), *pv])
@@ -825,7 +1169,7 @@ def _engine_exchange(before: chess.Board, move: chess.Move, after: chess.Board, 
             theme = "discovered"
         # The follow-up already explains a discovered capture; do not announce the same attack twice.
         lead_in = head if _follow_theme(boards, line, 3) == "discovered" else head + uncovered
-        return Lesson(lead_in + follow + _count_sentence(before, line, human, en, swing),
+        return Lesson(lead_in + follow + _count_sentence(before, line, human, en, swing, score),
                       _exchange_habit(theme, field, en), theme=theme)
     head += uncovered
     if not takes:
@@ -838,7 +1182,7 @@ def _engine_exchange(before: chess.Board, move: chess.Move, after: chess.Board, 
     else:
         theme = "discovered" if uncovered else "loose_piece"
         text = "" if later else (" Stockfish would not take back here." if en else " Stockfish tu nedobírá.")
-    return Lesson(head + text + _count_sentence(before, line, human, en, swing), _exchange_habit(theme, field, en), theme=theme)
+    return Lesson(head + text + _count_sentence(before, line, human, en, swing, score), _exchange_habit(theme, field, en), theme=theme)
 
 
 BY_PIECE = {chess.PAWN: "pěšcem", chess.KNIGHT: "jezdcem", chess.BISHOP: "střelcem", chess.ROOK: "věží",
@@ -856,15 +1200,22 @@ def _human_cp(evaluation: dict, human: chess.Color) -> int | None:
 
 def _settled_trade(positions: list[dict], moves: list[dict], first: int, last: int, delta: int,
                    human: chess.Color, en: bool) -> str:
-    """A played exchange that cost the player material while the engine's verdict stayed about the same: say so,
-    and when the player's capturing piece was already attacked by a cheaper one, name that attacker. In a decided
-    game the win chance barely moves whatever happens, so there the centipawn score must stay within a pawn and
-    the cheaper attacker must explain the trade."""
+    """A played exchange that cost the player material, measured against the engine's verdict.
+
+    "About the same" only when the change is small in both win chance and centipawns and the story's state
+    (level / better / worse ...) did not change; then a cheaper attacker on the player's capturing piece is named.
+    When Stockfish's verdict clearly improved over the trade, that is said instead. A worse verdict keeps the
+    plain material count. In a decided game the win chance barely moves whatever happens, so there the
+    centipawn score decides and the cheaper attacker must explain the trade."""
+    from .story import state
+
     if delta >= 0:
         return ""
     color = "white" if human == chess.WHITE else "black"
     start, end = positions[first]["eval"], positions[last + 1]["eval"]
-    before = ep(start, color)
+    before, after = ep(start, color), ep(end, color)
+    cp_before, cp_after = _human_cp(start, human), _human_cp(end, human)
+    cp_shift = None if cp_before is None or cp_after is None else cp_after - cp_before
     board = chess.Board(positions[first]["fen"])
     move = chess.Move.from_uci(moves[first]["uci"])
     piece = board.piece_type_at(move.from_square)
@@ -872,12 +1223,14 @@ def _settled_trade(positions: list[dict], moves: list[dict], first: int, last: i
         sq for sq in board.attackers(not human, move.from_square)
         if motifs.VALUES[board.piece_type_at(sq)] < motifs.VALUES[piece]]
     if 0.1 <= before <= 0.9:
-        if ep(end, color) - before < -STEADY_SWING:
+        steady = (abs(after - before) <= STEADY_SWING and state(after) == state(before)
+                  and (cp_shift is None or abs(cp_shift) <= STEADY_CP))
+        if not steady:
+            if after - before > STEADY_SWING and (cp_shift is None or cp_shift > 0):
+                return _better_after_trade(delta, board, chess.Board(positions[last + 1]["fen"]), human, en)
             return ""
-    else:
-        cp_before, cp_after = _human_cp(start, human), _human_cp(end, human)
-        if not cheaper or cp_before is None or cp_after is None or cp_after - cp_before < -STEADY_CP:
-            return ""
+    elif not cheaper or cp_shift is None or abs(cp_shift) > STEADY_CP:
+        return ""
     n = abs(delta)
     if en:
         text = (f" In that trade you give up {n} {_units(delta, en)} of material, yet Stockfish rates the position "
@@ -895,17 +1248,165 @@ def _settled_trade(positions: list[dict], moves: list[dict], first: int, last: i
     return text + f" Tvoje {_piece(piece, en)} na {field} byla totiž napadená {BY_PIECE[attacker]}."
 
 
-def _exchange(analysis: dict, ply: int, en: bool) -> Lesson | None:
-    """Count the entire recorded sequence on this square, separately from unplayed captures."""
-    moves, positions = analysis["moves"], analysis["positions"]
+def _better_after_trade(delta: int, start: chess.Board, end: chess.Board, human: chess.Color, en: bool) -> str:
+    """The player gave up material in a played exchange and Stockfish's verdict improved over it. "A pawn" only
+    when the net loss really is one pawn, not a piece for pieces worth one point less."""
+    net = {t: (len(start.pieces(t, human)) - len(end.pieces(t, human))) -
+              (len(start.pieces(t, not human)) - len(end.pieces(t, not human))) for t in chess.PIECE_TYPES}
+    pawn = net[chess.PAWN] == 1 and not any(v for t, v in net.items() if t != chess.PAWN)
+    n = abs(delta)
+    if en:
+        lost = "a pawn" if pawn else f"{n} {_units(delta, en)} of material"
+        return f" You gave up {lost}, yet your prospects after the trade are better than before it."
+    lost = "pěšce" if pawn else f"{n} {_units(delta, en)} materiálu"
+    return f" Přišel jsi o {lost}, přesto máš po výměně lepší vyhlídky než před ní."
+
+
+def _exchange_span(moves: list[dict], positions: list[dict], ply: int) -> tuple[int, int] | None:
+    """The played captures on one square around ``ply`` (first, last), when there is more than one."""
     square = moves[ply]["captureSquare"]
+    if square is None:
+        return None
     first = last = ply
     while first and moves[first-1]["captureSquare"] == square:
         first -= 1
     while last + 1 < len(moves) and moves[last+1]["captureSquare"] == square:
         last += 1
-    if first == last or (ply == first and not positions[ply+1].get("played")):
+    if first == last or not positions[first+1].get("played"):
         return None
+    return first, last
+
+
+def _pieces(counts: dict[int, int], en: bool) -> str:
+    parts = []
+    for unit in (chess.QUEEN, chess.ROOK, chess.BISHOP, chess.KNIGHT, chess.PAWN):
+        n = counts.get(unit, 0)
+        if en:
+            parts += [f"two {C.EN[unit]}s"] if n == 2 else [f"a {C.EN[unit]}"] if n == 1 else []
+        else:
+            two = "dvě" if C.CS[unit][4] == "f" else "dva"
+            parts += [f"{two} {C.CS[unit][2]}"] if n == 2 else [C.CS[unit][1]] if n == 1 else []
+    join = " and " if en else " a "
+    return join.join(parts) if len(parts) < 3 else ", ".join(parts[:-1]) + join + parts[-1]
+
+
+def _composition(start: chess.Board, end: chess.Board, human: chess.Color, en: bool) -> str:
+    """What each side gave in an even exchange and the material balance it left, e.g. a bishop and a knight
+    for a rook and a pawn; "" when the same pieces came off or the count is unclear."""
+    units = (chess.PAWN, chess.KNIGHT, chess.BISHOP, chess.ROOK, chess.QUEEN)
+    lost = {t: len(start.pieces(t, human)) - len(end.pieces(t, human)) for t in units}
+    won = {t: len(start.pieces(t, not human)) - len(end.pieces(t, not human)) for t in units}
+    counts = [*lost.values(), *won.values()]
+    if any(n < 0 or n > 2 for n in counts) or not any(lost.values()) or not any(won.values()) or lost == won:
+        return ""
+    given = sum(motifs.VALUES[t] * n for t, n in lost.items())
+    got = sum(motifs.VALUES[t] * n for t, n in won.items())
+    total = motifs.balance(end, human)
+    n = abs(total)
+    if en:
+        state = ("material is still level" if not total else f"you are still {n} {_units(total, en)} up" if total > 0
+                 else f"your opponent is still {n} {_units(total, en)} up")
+        return f" You gave {_pieces(lost, en)} for {_pieces(won, en)}, {given} points for {got}, so {state}."
+    state = ("materiál je dál vyrovnaný" if not total else f"máš dál o {n} {_units(total, en)} víc" if total > 0
+             else f"soupeř má dál o {n} {_units(total, en)} víc")
+    return f" Za {_pieces(lost, en)} jsi dostal {_pieces(won, en)}, bodově {given} za {got}, takže {state}."
+
+
+def _told_verdict(analysis: dict, first: int, last: int, en: bool) -> str:
+    """The one verdict on a played exchange: who profited from an even trade (with what came off), or how a
+    trade that cost material compares with Stockfish's verdict. Told on the card of the move that starts it."""
+    moves, positions = analysis["moves"], analysis["positions"]
+    start, end = chess.Board(positions[first]["fen"]), chess.Board(positions[last+1]["fen"])
+    player = start.turn if moves[first]["by"] == "human" else not start.turn
+    delta = motifs.balance(end, player) - motifs.balance(start, player)
+    if delta < 0:
+        return _settled_trade(positions, moves, first, last, delta, player, en)
+    if delta:
+        return ""
+    white_gain = white_ep(positions[last+1]["eval"]) - white_ep(positions[first]["eval"])
+    effects = insight.effects(start, end)
+    verdict = _verdict(effects, player, en, white_gain)
+    if not verdict:
+        return ""
+    return _composition(start, end, player, en) + verdict + _recapture_choice(analysis, first, last, effects, player, en)
+
+
+def _recapture_choice(analysis: dict, first: int, last: int, effects: list[insight.Effect],
+                      player: chess.Color, en: bool) -> str:
+    """The verdict's structural effects came from recapturing with a pawn: a safe recapture with a piece on the
+    same square would have caused none of them."""
+    moves, positions = analysis["moves"], analysis["positions"]
+    board = chess.Board(positions[last]["fen"])
+    taken = board.parse_uci(moves[last]["uci"])
+    kinds = {(e.kind, e.side) for e in effects if e.kind in positional.STRUCTURAL and positional.sentence(e, player, en)}
+    if board.piece_type_at(taken.from_square) != chess.PAWN or not kinds:
+        return ""
+    start = chess.Board(positions[first]["fen"])
+    best = (moves[last].get("best") or {}).get("uci")
+    for other in board.generate_legal_captures():
+        if other.to_square != taken.to_square or board.piece_type_at(other.from_square) == chess.PAWN:
+            continue
+        option = board.copy(stack=False)
+        option.push(other)
+        if other.uci() != best and _recapture(option, other.to_square, None):
+            continue
+        if kinds & {(e.kind, e.side) for e in insight.effects(start, option) if e.kind in positional.STRUCTURAL}:
+            continue
+        tool = board.piece_type_at(other.from_square)
+        san = board.san(other) if en else to_czech(board.san(other))
+        if moves[last]["by"] == "human":
+            return (f" That came from taking back with the pawn; taking back with the {C.EN[tool]} ({san}) would have avoided it." if en else
+                    f" To způsobilo až dobrání pěšcem. Při dobrání {INSTRUMENTAL[tool]} ({san}) by to nenastalo.")
+        return (f" That came from your opponent taking back with the pawn; taking back with the {C.EN[tool]} ({san}) would have avoided it." if en else
+                f" To způsobilo až soupeřovo dobrání pěšcem. Při dobrání {INSTRUMENTAL[tool]} ({san}) by to nenastalo.")
+    return ""
+
+
+def trade_verdict(analysis: dict, ply: int, lang: str) -> str:
+    """The verdict on the played exchange ``ply`` belongs to, as the card of its first move says it, or ""."""
+    try:
+        span = _exchange_span(analysis["moves"], analysis["positions"], ply)
+        return _told_verdict(analysis, *span, lang == "en").strip() if span else ""
+    except (ValueError, KeyError, IndexError):
+        return ""
+
+
+# The trade card's own note that the count is unfinished; the played exchange's verdict replaces it.
+UNFINISHED = (" Another capture is possible, so the count is not final.",
+              " Na stejném poli se dá brát dál, takže výměna ještě není u konce.")
+
+
+def _with_verdict(card: Lesson, analysis: dict, ply: int, en: bool) -> Lesson:
+    """Put the exchange verdict on the card of the move that starts the exchange, before the better move."""
+    span = _exchange_span(analysis["moves"], analysis["positions"], ply)
+    if not span or span[0] != ply:
+        return card
+    told = _told_verdict(analysis, *span, en)
+    if not told or told.strip() in card.point:
+        return card
+    end = chess.Board(analysis["positions"][span[1] + 1]["fen"])
+    final = _target(end, analysis["moves"][ply]["captureSquare"], en, False)
+    ending = (f" In the game, the exchange ends with {final}." if en else f" V partii po všech braních zůstává {final}.")
+    point = card.point
+    unfinished = next((s for s in UNFINISHED if s in point), "")
+    if unfinished:
+        point = point.replace(unfinished, ending + told)
+    elif card.contrast and point.endswith(card.contrast):
+        point = f"{point[:len(point) - len(card.contrast)].rstrip()}{ending}{told} {card.contrast}"
+    else:
+        point = f"{point}{ending}{told}"
+    return Lesson(point.strip(), card.habit, card.alternative, card.alternative_point, card.theme, card.contrast,
+                  card.marks)
+
+
+def _exchange(analysis: dict, ply: int, en: bool) -> Lesson | None:
+    """Count the entire recorded sequence on this square, separately from unplayed captures."""
+    moves, positions = analysis["moves"], analysis["positions"]
+    square = moves[ply]["captureSquare"]
+    span = _exchange_span(moves, positions, ply)
+    if span is None:
+        return None
+    first, last = span
     m = moves[ply]
     before = chess.Board(positions[ply]["fen"])
     move = before.parse_uci(m["uci"])
@@ -933,8 +1434,12 @@ def _exchange(analysis: dict, ply: int, en: bool) -> Lesson | None:
     white_gain = None
     if not delta:
         white_gain = white_ep(positions[last+1]["eval"]) - white_ep(positions[first]["eval"])
-    point += _settled_trade(positions, moves, first, last, delta, player, en) or \
-        _balance(delta, en, True, start, end, player, white_gain)
+    # The exchange's verdict is told once, on the card of the move that starts it (see ``_with_verdict``).
+    told = _told_verdict(analysis, first, last, en)
+    if told:
+        point += told if ply == first else ""
+    else:
+        point += _balance(delta, en, True, start, end, player, white_gain)
     if ply == last:
         take = _recapture(end, square, None)
         if take:
@@ -1022,6 +1527,22 @@ def _missed_capture(before: chess.Board, move: chess.Move, best: chess.Move, aft
                    "Nespoléhej na to, že příště uhneš. Ověř si, jestli už teď nenecháváš figuru bez krytí."), theme="free_piece")
 
 
+def _chance(board: chess.Board, best: chess.Move, en: bool) -> Lesson | None:
+    """The habit for a missed chance the board itself shows: a check, or taking something left undefended."""
+    shown = board.san(best) if en else to_czech(board.san(best))
+    after = board.copy(stack=False)
+    after.push(best)
+    if after.is_check():
+        return Lesson("", f"Before you move, go through all your checks and captures – here {shown}." if en else
+                      f"Než táhneš, projdi všechny své šachy a braní – tady {shown}.", theme="checks_captures")
+    if (board.is_capture(best) and not board.is_en_passant(best)
+            and not board.is_attacked_by(not board.turn, best.to_square)):
+        target = _target(board, best.to_square, en)
+        return Lesson("", f"Before starting your plan, check what your opponent left undefended – here {target}." if en else
+                      f"Než začneš vlastní plán, podívej se, co soupeř nechal bez krytí – tady {target}.", theme="free_piece")
+    return None
+
+
 def _recapture_after(board: chess.Board, move: chess.Move) -> chess.Move | None:
     position = board.copy(stack=False)
     position.push(move)
@@ -1082,11 +1603,12 @@ def _escape(board: chess.Board, previous: chess.Move, move: chess.Move, after: c
 
 def _danger(after: chess.Board, reply: chess.Move, played: bool, en: bool, mine: bool,
             next_uci: str | None, *, before: chess.Board | None = None, move: chess.Move | None = None,
-            pv: list[str] | None = None, swing: float | None = None) -> Lesson | None:
+            pv: list[str] | None = None, swing: float | None = None, score: float | None = None) -> Lesson | None:
     """State exactly what the *first* engine reply does, and whether it actually happened.
 
     With ``before``/``move`` and Stockfish's ``pv`` (starting with ``reply``) an exchange that was not played
     is counted along the engine line until the position is quiet, not by one recapture on the same square.
+    ``score`` is the player's expected score before ``move``.
     """
     actor = _actor(after, reply, en, not mine)
     lead = (f"In the game {actor} " if played else f"One possible reply: {actor} ") if en else (
@@ -1126,7 +1648,7 @@ def _danger(after: chess.Board, reply: chess.Move, played: bool, en: bool, mine:
                           "After a capture, look beyond the first target. What else can the attacker reach?" if en else
                           "Po braní se podívej i za první cíl. Kam ještě útočník dosáhne?", theme="counterattack")
         if not played and before is not None and move is not None and pv and pv[0] == reply.uci():
-            engine = _engine_exchange(before, move, after, reply, pv, mine, en, swing, lead, target, check)
+            engine = _engine_exchange(before, move, after, reply, pv, mine, en, swing, lead, target, check, score)
             if engine:
                 return engine
         if recapture:
@@ -1134,8 +1656,13 @@ def _danger(after: chess.Board, reply: chess.Move, played: bool, en: bool, mine:
             if not played:
                 pair = ("One possible line: " if en else "Jedna možnost: ") + pair[:1].lower() + pair[1:]
             field = chess.square_name(reply.to_square)
-            return Lesson(pair, f"Before captures on {field}, compare the value of the pieces that come off, not just the number of captures." if en else
-                          f"Před braním na {field} porovnej hodnotu figur, které se vymění, ne jen počet braní.", theme="exchange_count")
+            if before is not None and move is not None and before.is_capture(move) and move.to_square == reply.to_square:
+                return Lesson(pair, f"Before captures on {field}, compare the value of the pieces that come off, not just the number of captures." if en else
+                              f"Před braním na {field} porovnej hodnotu figur, které se vymění, ne jen počet braní.", theme="exchange_count")
+            # The player did not capture on that square: the lesson is what the move let the opponent take.
+            return Lesson(pair, f"Before you move, check what your opponent can take – here {target} – and what you are left with after taking back." if en else
+                          f"Než táhneš, zkontroluj, co ti soupeř může vzít – tady {target} – a co ti zůstane, když dobereš.",
+                          theme="allowed_capture")
         if not defended and not after.is_en_passant(reply):
             why = f" Nothing guards {target}." if en else f" {target.capitalize()} nic nekryje."
         else:
@@ -1258,7 +1785,7 @@ def _mate_threat(before: chess.Board, after: chess.Board, following: dict, en: b
 
 
 # The card already explains a discovered attack, so the generic technique sentence would only repeat it.
-DISCOVERED_SAID = ("odkryl", "uncovers an attack", "opened that line", "odchodem z")
+DISCOVERED_SAID = ("odkryl", "odkryje útok", "uncovers an attack", "opened that line", "odchodem z")
 DISCOVERED_EXTRA = ("odtažn", "discovered")
 
 
@@ -1288,6 +1815,10 @@ def _lesson(analysis: dict, ply: int, lang: str) -> Lesson:
 
 
 def _base_lesson(analysis: dict, ply: int, lang: str) -> Lesson:
+    return _with_verdict(_card(analysis, ply, lang), analysis, ply, lang == "en")
+
+
+def _card(analysis: dict, ply: int, lang: str) -> Lesson:
     m = analysis["moves"][ply]
     pos, following = analysis["positions"][ply:ply + 2]
     board = chess.Board(pos["fen"])
@@ -1334,6 +1865,9 @@ EXTRA_LESSON_WEIGHT = 0.15
 MISSED_MATE_WEIGHT = {1: 0.3, 2: 0.3, 3: 0.15}
 # Tip themes the player saw in this many previous games are not repeated unless they are the main cause.
 RECENT_GAMES = 3
+# Tip themes that teach the same question; memory and the second tip of a game treat them as one.
+THEME_FAMILIES = ({"exchange_count", "exchange_line", "allowed_capture", "hanging"},
+                  {"deflection", "loose_piece"}, {"checks_captures", "free_piece"})
 # Below this final expected score the player did not win the game (lost, drew or let the win slip).
 NOT_WON_EP = 0.6
 _PLANS: dict[tuple, dict[int, tuple[str, str]]] = {}
@@ -1345,6 +1879,11 @@ def _recent(analysis: dict) -> list[set[str]]:
     if raw and all(isinstance(x, str) for x in raw):
         raw = [raw]
     return [set(x) for x in raw[:RECENT_GAMES] if isinstance(x, (list, tuple, set))]
+
+
+def _related(theme: str) -> set[str]:
+    """The theme with the themes that teach the same question."""
+    return next((family for family in THEME_FAMILIES if theme in family), {theme})
 
 
 def _plan(analysis: dict, lang: str) -> dict[int, tuple[str, str]]:
@@ -1395,15 +1934,18 @@ def _plan(analysis: dict, lang: str) -> dict[int, tuple[str, str]]:
     for n, (total, run) in enumerate(ranked):
         if len(chosen) == 2 or total < (EXTRA_LESSON_WEIGHT if chosen else MAIN_LESSON_WEIGHT):
             break
-        if chosen and run["habit"] == chosen[0]["habit"]:
+        if chosen and (run["habit"] == chosen[0]["habit"] or run["theme"] in _related(chosen[0]["theme"])):
             continue
         habit = run["habit"]
-        seen = [age for age, themes in enumerate(recent) if run["theme"] in themes]
+        # Memory is of the tip's question, not proof that the same mistake happened again.
+        seen = [age for age, themes in enumerate(recent) if _related(run["theme"]) & themes]
         if seen:
             if n or total < EXTRA_LESSON_WEIGHT or not not_won:
                 continue
-            habit += ((" This happened last time too." if seen[0] == 0 else " This happened recently too.") if en else
-                      (" Tohle se ti stalo i minule." if seen[0] == 0 else " Tohle se ti stalo i nedávno."))
+            habit += ((" We looked at a similar question last time." if seen[0] == 0 else
+                       " We looked at a similar question recently.") if en else
+                      (" Podobnou otázku jsme řešili minule." if seen[0] == 0 else
+                       " Podobnou otázku jsme řešili nedávno."))
         chosen.append(run)
         plan[run["ply"]] = (run["theme"], habit)
     if len(_PLANS) > 64:
@@ -1494,7 +2036,7 @@ def _contrast(board: chess.Board, move: chess.Move, best: chess.Move, moves: lis
     san = board.san(best) if en else to_czech(board.san(best))
     b = board.copy(stack=False)
     b.push(best)
-    hits = _attacks(b, best.to_square)
+    hits = _real_attacks(b, best.to_square)
     better = "Lepší bylo" if mine else "Pro soupeře bylo lepší"
     if board.is_castling(best):
         cover = chess.G2 if color else chess.G7
@@ -1613,11 +2155,38 @@ def _mate_habit(board: chess.Board, move: chess.Move, mate: list[str], mine: boo
     return f"{lead}: {detail}."
 
 
+def _with_cause(card: Lesson, m: dict, board: chess.Board, move: chess.Move, after: chess.Board, following: dict,
+                en: bool) -> Lesson:
+    """Add what the moved unit stopped doing (``decision_cause``) before the better alternative. Its tip replaces
+    one that only describes the opponent's reply."""
+    fact = _cause_fact(m, board, move, after, following)
+    sentence = _cause_text(fact, after, en) if fact else ""
+    if not sentence or sentence in card.point:
+        return card
+    better = (m.get("better") or {}).get("moves")
+    tail = ""
+    if better:
+        try:
+            tail = _contrast(board, move, board.parse_uci(better[0]), better, m["reasons"], True, en).strip()
+        except ValueError:
+            tail = ""
+    point = card.point
+    if tail and point.endswith(tail):
+        point = f"{point[:len(point) - len(tail)].rstrip()} {sentence} {tail}".strip()
+    else:
+        point = f"{point} {sentence}".strip()
+    habit, theme = card.habit, card.theme
+    if theme in CAUSE_REPLACES or not habit:
+        habit, theme = _cause_habit(fact, en), "opened_line"
+    return Lesson(point, habit, card.alternative, card.alternative_point, theme, card.contrast, card.marks)
+
+
 def _move_lesson(m: dict, board: chess.Board, move: chess.Move, after: chess.Board, following: dict,
                  en: bool, opening: str | None, previous: chess.Move | None, next_uci: str | None,
                  exchange: Lesson | None, mating: bool = False, own_previous: chess.Move | None = None) -> Lesson:
     card = _move_body(m, board, move, after, following, en, opening, previous, next_uci, exchange, mating, own_previous)
     better = m.get("better") or {}
+    card = _with_cause(card, m, board, move, after, following, en)
     if m["cls"] in BAD and m["by"] == "human" and better.get("moves"):
         found = _inbetween(board, move, better["moves"], True, en)
         if found and found[0].strip() in card.point:
@@ -1632,6 +2201,12 @@ def _move_lesson(m: dict, board: chess.Board, move: chess.Move, after: chess.Boa
         if not tail:
             contrast = _contrast(board, move, best, better["moves"], m["reasons"], m["by"] == "human", en).strip()
             tail = contrast if contrast and card.point.endswith(contrast) else ""
+            reason = _better_reason(board, best, m["by"] == "human", en)
+            if reason and reason not in card.point:
+                point = (card.point.replace(contrast, reason) if contrast and contrast in card.point
+                         else f"{card.point} {reason}".strip())
+                card = Lesson(point, card.habit, card.alternative, card.alternative_point, card.theme)
+                tail = reason if point.endswith(reason) else ""
         if tail:
             return Lesson(card.point, card.habit, card.alternative, card.alternative_point, card.theme, tail, marks)
     return card
@@ -1695,14 +2270,23 @@ def _move_body(m: dict, board: chess.Board, move: chess.Move, after: chess.Board
                  else (f"{moving} {_goes(board, move, en)}." if en else f"{moving.capitalize()} {_goes(board, move, en)}."))
         point += (" You now face a forced mate." if mine else " You can now force mate.") if en else (
             " Teď ti hrozí vynucený mat." if mine else " Teď můžeš vynutit mat.")
+        habit = ("Go back to the first threat against the king. Was there still time to get it to safety?" if en else
+                 "Vrať se k první hrozbě proti králi. Byl tam ještě čas dostat ho do bezpečí?")
+        theme = "king_safety"
         if "allowed_mate" in m["reasons"] and m.get("better"):
             best = board.parse_uci(m["better"]["moves"][0])
             point += (f" {board.san(best)} would have avoided that mate." if en else
                       f" Mat by odvrátil tah {to_czech(board.san(best))}.")
+            if board.is_check() and piece == chess.KING and best.from_square == move.from_square:
+                shown = board.san(best) if en else to_czech(board.san(best))
+                habit = (f"When in check, compare every square your king can go to – here {shown} instead of {m['san']}. "
+                         "Where could the next checks come from?" if en else
+                         f"Když dostaneš šach, porovnej všechna pole, kam může král ustoupit – tady {shown} místo "
+                         f"{to_czech(m['san'])}. Odkud by na něj mohly přijít další šachy?")
+                theme = "check_escape"
         if m["epBefore"] <= .25:
             point += (" The position was already difficult." if en else " Pozice už předtím byla těžká.")
-        return Lesson(point, "Go back to the first threat against the king. Was there still time to get it to safety?" if en else
-                      "Vrať se k první hrozbě proti králi. Byl tam ještě čas dostat ho do bezpečí?", theme="king_safety")
+        return Lesson(point, habit, theme=theme)
     if board.is_check() and piece == chess.KING and m["cls"] not in BAD:
         origin = chess.square_name(move.from_square)
         if board.is_capture(move):
@@ -1724,14 +2308,16 @@ def _move_body(m: dict, board: chess.Board, move: chess.Move, after: chess.Board
         best = board.parse_uci(better["moves"][0]) if better and better["moves"] else None
         contrast = ""
         swing = None
+        score = None
         if m.get("epBefore") is not None and following.get("eval"):
             swing = ep(following["eval"], m["color"]) - m["epBefore"]
             swing = swing if mine else -swing
+            score = m["epBefore"] if mine else 1 - m["epBefore"]
         if best:
             san = board.san(best) if en else to_czech(board.san(best))
             b = board.copy(stack=False)
             b.push(best)
-            hits = _attacks(b, best.to_square)
+            hits = _real_attacks(b, best.to_square)
             contrast = _contrast(board, move, best, better["moves"], m["reasons"], mine, en)
         if "allowed_mate" in m["reasons"]:
             return Lesson((f"{side} now faces a forced mate. Even the best defence cannot save the king." if en else
@@ -1816,7 +2402,8 @@ def _move_body(m: dict, board: chess.Board, move: chess.Move, after: chess.Board
                                   "Než přesuneš figuru, zkontroluj, kdo napadá cílové pole a kdo tam může dobrat.", theme="unguarded")
             if after.is_capture(reply) and C.capture_square(after, reply) == move.to_square and board.is_capture(move):
                 point = exchange.point if actual and exchange else _trade(board, move, after, reply, mine, actual, en, swing=swing)
-                if best and hits and not board.is_capture(best) and hits[0] in board.attackers(not color, move.to_square):
+                if (best and hits and not board.is_capture(best) and hits[0] in board.attackers(not color, move.to_square)
+                        and _challenges_defender(board, best, hits[0], better["moves"], move.to_square)):
                     return Lesson(point + contrast,
                                   "Before trading, see if you can first drive away a defender." if en else
                                   "Než začneš měnit, zkus nejdřív zahnat obránce.",
@@ -1846,7 +2433,7 @@ def _move_body(m: dict, board: chess.Board, move: chess.Move, after: chess.Board
                                   f"First ask what your opponent’s last move attacks – here {target}. Only then start your own plan." if en else
                                   f"Nejdřív se zeptej, co napadl poslední tah soupeře – tady {target}. Teprve pak začni vlastní plán.", theme="last_move")
             danger = _danger(after, reply, actual, en, mine, next_uci, before=board, move=move,
-                             pv=following["lines"][0]["pv"], swing=swing)
+                             pv=following["lines"][0]["pv"], swing=swing, score=score)
             if danger:
                 lure = motifs.forks(board, move)
                 point = danger.point + contrast
@@ -1874,6 +2461,10 @@ def _move_body(m: dict, board: chess.Board, move: chess.Move, after: chess.Board
                         and motifs.VALUES[b.piece_type_at(hits[0])] > motifs.VALUES[after.piece_type_at(C.capture_square(after, reply))]):
                     return Lesson(point, "Before trading, look for a way to attack a more valuable piece. Would the opponent have to move it first?" if en else
                                   "Než začneš měnit, hledej útok na cennější figuru. Musel by s ní soupeř nejdřív uhnout?", danger.habit, theme="threat_first")
+                # A missed chance that cost no material is about the chance, not about a reply that loses nothing.
+                if (mine and best and (m["cls"] == "miss" or "missed_win" in m["reasons"])
+                        and m["materialChange"]["played"] >= 0 and (chance := _chance(board, best, en))):
+                    return Lesson(point, chance.habit, danger.alternative, theme=chance.theme)
                 return Lesson(point, danger.habit, danger.alternative, theme=danger.theme)
         if best and hits:
             return Lesson(f"{moving} {_goes(board, move, en)}." + contrast,
@@ -2107,27 +2698,62 @@ def _start(analysis: dict, lang: str, pattern: tuple[str, str] | None) -> str:
     first = b.parse_uci(analysis["moves"][0]["uci"])
     if not name:
         return f"White opened with {b.san(first)}." if en else f"Bílý začal tahem {to_czech(b.san(first))}."
-    centre = []
+    centre = _centre(analysis, en)
+    if centre:
+        return f"{name}. {centre}"
+    if ("opening" if en else "zahájení") in name.lower():
+        return f"{name}."
+    return f"Opening: {name}." if en else f"Zahájení: {name}."
+
+
+def _centre(analysis: dict, en: bool) -> str:
+    """How both sides first used a pawn in the centre: put one there or cover a centre square with it."""
+    first = []
     for color in ("white", "black"):
         for m in analysis["moves"][:8]:
             if m["color"] != color:
                 continue
             move = chess.Move.from_uci(m["uci"])
-            board = chess.Board(analysis["positions"][m["ply"]+1]["fen"])
+            board = chess.Board(analysis["positions"][m["ply"] + 1]["fen"])
             if board.piece_type_at(move.to_square) != chess.PAWN:
                 continue
-            sq = chess.square_name(move.to_square)
-            subject = ("White" if color == "white" else "Black") if en else ("bílý" if color == "white" else "černý")
-            if sq in ("d4", "e4", "d5", "e5"):
-                centre.append(f"{subject} claimed space with the pawn on {sq}" if en else f"{subject} obsadil střed pěšcem na {sq}")
+            if move.to_square in chess.SquareSet(chess.BB_CENTER):
+                first.append((m, move.to_square, None, board))
                 break
-            control = [chess.square_name(s) for s in board.attacks(move.to_square) if s in chess.SquareSet(chess.BB_CENTER)]
+            control = [s for s in board.attacks(move.to_square) if s in chess.SquareSet(chess.BB_CENTER)]
             if control:
-                centre.append(f"{subject} used the pawn on {sq} to control {control[0]}" if en else f"{subject} pěšcem z {sq} hlídal {control[0]}")
+                first.append((m, move.to_square, control[0], board))
                 break
-    if len(centre) == 2:
-        return f"{name}. {centre[0]}, while {centre[1]}." if en else f"{name}. {centre[0].capitalize()}, zatímco {centre[1]}."
-    return f"Opening: {name}." if en else f"Zahájení: {name}."
+    if len(first) < 2:
+        return ""
+    (_, white, white_cover, _), (_, black, black_cover, _) = first
+    if white_cover is None and black_cover is None:
+        early, late = sorted(first, key=lambda x: x[0]["ply"])
+        board, earlier = late[3], early[1]
+        still = board.piece_type_at(earlier) == chess.PAWN and board.color_at(earlier) == (early[0]["color"] == "white")
+        w, b = chess.square_name(white), chess.square_name(black)
+        if still and chess.square_file(white) == chess.square_file(black) and chess.square_rank(black) - chess.square_rank(white) == 1:
+            return (f"Both players put a pawn in the centre: White on {w}, Black on {b}. The two pawns blocked each other."
+                    if en else f"Oba hráči postavili do středu pěšce: bílý na {w}, černý na {b}. Pěšci se tak navzájem zablokovali.")
+        if still and earlier in board.attacks(late[1]):
+            names = {"white": ("White", "bílý"), "black": ("Black", "černý")}
+            one, other = names[early[0]["color"]], names[late[0]["color"]]
+            san = late[0]["san"]
+            return (f"{one[0]} put a pawn in the centre on {chess.square_name(earlier)}, and {other[0]} attacked it with {san}."
+                    if en else f"{one[1].capitalize()} postavil do středu pěšce na {chess.square_name(earlier)} "
+                               f"a {other[1]} ho napadl tahem {to_czech(san)}.")
+        return (f"Both players put a pawn in the centre: White on {w}, Black on {b}." if en else
+                f"Oba hráči postavili do středu pěšce: bílý na {w}, černý na {b}.")
+    said = []
+    for subject, square, cover in ((("White", "bílý"), white, white_cover), (("Black", "černý"), black, black_cover)):
+        sq = chess.square_name(square)
+        if cover is None:
+            said.append(f"{subject[0]} claimed the centre with the pawn on {sq}" if en else
+                        f"{subject[1]} obsadil střed pěšcem na {sq}")
+        else:
+            said.append(f"{subject[0]} used the pawn on {sq} to control {chess.square_name(cover)}" if en else
+                        f"{subject[1]} pěšcem z {sq} hlídal {chess.square_name(cover)}")
+    return f"{said[0]}, while {said[1]}." if en else f"{said[0].capitalize()}, zatímco {said[1]}."
 
 
 def _quality(accuracy: float | None, mine: bool, en: bool, count: int) -> str:
@@ -2220,8 +2846,10 @@ def _decision(analysis: dict, m: dict, turn: bool, mine: bool, en: bool) -> str:
             option = before.copy(stack=False)
             option.push(best)
             defenders = option.attacks(best.to_square) & before.attackers(not before.turn, move.to_square)
-            if defenders and not before.is_capture(best):
-                target = _target(option, next(iter(defenders)), en)
+            pv = (m.get("better") or {}).get("moves") or [best.uci()]
+            challenged = [sq for sq in defenders if _challenges_defender(before, best, sq, pv, move.to_square)]
+            if challenged and not before.is_capture(best):
+                target = _target(option, challenged[0], en)
                 return lead + (f"{actor.capitalize()} took {victim} too soon. It was stronger to attack {target} first and challenge the defence." if en else
                                f"{actor.capitalize()} vzal{end} {victim} příliš brzy. Lepší bylo nejdřív napadnout obránce: {target}.")
     if "hanging_piece" in m["reasons"]:

@@ -21,7 +21,7 @@ from .notation import to_czech
 
 log = logging.getLogger(__name__)
 
-VERSION = 6
+VERSION = 7
 BATCH_SIZE = 8
 MAX_BATCH_CALLS = 3
 MAX_FORMULATED = 12
@@ -94,13 +94,14 @@ def move_group(analysis: dict, ply: int, human: str, lesson: teaching.Lesson, la
 
 
 def story_groups(paragraphs: list[story.Paragraph]) -> list[formulate.Group]:
-    """The rewritable story paragraphs; a rewrite must keep the lead, the better move, the reason and the verdict."""
+    """The rewritable story paragraphs; a rewrite must keep the lead, the link, what went wrong and why, the better
+    move and the verdict (every sentence the paragraph marks as must), and stays within the paragraph's length."""
     groups = []
     for p in paragraphs:
         if p.key.startswith("lesson"):
             continue  # the lessons are chosen by code and shown word for word
         parts = formulate.sentences(p.text)
-        keep = [" ".join(m.split()) for m in p.must]
+        keep = [" ".join(s.split()) for m in p.must for s in formulate.sentences(m)]
         must = [i for i, s in enumerate(parts)
                 if i == 0 or _BETTER.match(s) or any(m in s or (s in m and len(s) > 20) for m in keep)]
         limit = max(STORY_SENTENCES.get(p.key, 4), len(must))

@@ -1322,6 +1322,29 @@
   }
 }
 
+/* An open hint or solution is read beside its position: on a phone the board stays at the top while the card scrolls
+   under it, with the status line (whose move it is on the board shown) right below it. Only where the board leaves
+   room to read; a short landscape screen keeps the normal flow. */
+@media (max-width: 900px) and (min-height: 700px) {
+  .game--prompt .game__main {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    margin-top: calc(-1 * env(safe-area-inset-top));
+    padding-top: env(safe-area-inset-top);
+    background-color: var(--drawer-0);
+  }
+
+  .game--prompt .game__status {
+    position: sticky;
+    top: calc(env(safe-area-inset-top) + 2 * var(--strip) + var(--board) + 2 * var(--space-2));
+    z-index: 2;
+    margin-block: calc(-1 * var(--space-1));
+    padding-block: var(--space-1);
+    background-color: var(--drawer-0);
+  }
+}
+
 @media (max-width: 640px) {
   .pull--live {
     grid-template-columns: 7.5rem 1fr;

@@ -36,3 +36,9 @@ def test_the_stored_english_name_stays_for_other_languages_and_records_are_copie
     assert localized(record) == {"eco": "C60", "name": "Španělská hra", "ply": 5}
     assert record["name"] == "Ruy Lopez"
     assert localized(None) is None
+
+
+def test_an_invitation_to_transpose_is_described_not_calqued():
+    assert localize("Zukertort Opening: Slav Invitation") == "Zukertortovo zahájení, s možným přechodem do slovanské obrany"
+    assert localize("Hungarian Opening: Sicilian Invitation") == "Maďarské zahájení, s možným přechodem do sicilské obrany"
+    assert "pozvání" not in localize("Zukertort Opening: Slav Invitation")

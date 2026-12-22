@@ -5,7 +5,7 @@ import { CoachProse } from "../review/CoachProse";
 import { ClassGlyph } from "../review/ClassGlyph";
 import { capitalize, classLabelKey } from "../review/classes";
 import { Dots } from "../review/SummaryCard";
-import { badgeTarget, moveLabel } from "./liveCoach";
+import { badgeTarget, gradeLook, moveLabel } from "./liveCoach";
 import type { LiveCoach, Revealed, ShownComment } from "./useLiveCoach";
 
 const prose = (text: string): CoachText => ({ text, variants: [] });
@@ -60,13 +60,7 @@ export function CoachCard({ state, coach, view = null }: { state: GameState; coa
               item === fresh ? (
                 <FreshItem key={`${item.ply}-${item.uci}`} item={item} label={label(item.ply)} coach={coach} view={view} />
               ) : (
-                <li key={`${item.ply}-${item.uci}`} className={item.comment.tentative ? "live__item is-old live__item--tentative" : "live__item is-old"}>
-                  <span className="live__move">
-                    {item.comment.cls && <ClassGlyph cls={item.comment.cls} labelled />}
-                    {label(item.ply)}
-                  </span>
-                  {enabled && item.comment.text && <CoachProse text={prose(item.comment.text)} />}
-                </li>
+                <OldItem key={`${item.ply}-${item.uci}`} item={item} label={label(item.ply)} enabled={enabled} />
               ),
             )}
           </ol>
@@ -79,19 +73,58 @@ export function CoachCard({ state, coach, view = null }: { state: GameState; coa
   );
 }
 
-/** The newest grade: a large glyph and the grade word first, then the note and the prompt. */
+/** An older grade, compact and dimmed; still "…" while its confirmation has not come. */
+function OldItem({ item, label, enabled }: { item: ShownComment; label: string; enabled: boolean }) {
+  const { cls, text } = item.comment;
+  const look = gradeLook(item.comment);
+  return (
+    <li className={look === "final" ? "live__item is-old" : "live__item is-old live__item--estimate"}>
+      <span className="live__move">
+        {cls && look !== "pending" && <ClassGlyph cls={cls} labelled />}
+        {cls && look === "pending" && <Checking />}
+        {label}
+      </span>
+      {enabled && look !== "pending" && text && <CoachProse text={prose(text)} />}
+    </li>
+  );
+}
+
+/** A grade being checked: "…" with a spoken label, no word and no colour. */
+function Checking() {
+  return (
+    <span className="live__checking">
+      <span aria-hidden="true">…</span>
+      <span className="sr-only">{t("live.checking")}</span>
+    </span>
+  );
+}
+
+/**
+ * The newest grade: a large glyph and the grade word first, then the note and the prompt. An estimate whose sign is
+ * clear says so ("preliminary"); one too close to call shows only "…" until the confirmation comes.
+ */
 function FreshItem({ item, label, coach, view }: { item: ShownComment; label: string; coach: LiveCoach; view: PromptView | null }) {
-  const { cls, tentative, text, prompt } = item.comment;
+  const { cls, text, prompt } = item.comment;
+  const look = gradeLook(item.comment);
   const move = (
     <span className="live__move">
       {label}
-      {cls && tentative && <span className="live__estimate">{t("live.estimate")}</span>}
+      {cls && look === "preliminary" && <span className="live__estimate">{t("live.estimate")}</span>}
     </span>
   );
+  const speaks = coach.enabled && look !== "pending";
   return (
     <li className="live__item live__item--fresh">
-      {cls ? (
-        <p className={tentative ? "live__grade live__grade--tentative" : `live__grade live__grade--${cls}`}>
+      {cls && look === "pending" ? (
+        <p className="live__grade live__grade--pending">
+          <span className="live__glyph" aria-hidden="true">
+            …
+          </span>
+          <span className="live__word">{t("live.checking")}</span>
+          {move}
+        </p>
+      ) : cls ? (
+        <p className={`live__grade live__grade--${cls}${look === "preliminary" ? " live__grade--preliminary" : ""}`}>
           <span className="live__glyph">
             <ClassGlyph cls={cls} />
           </span>
@@ -101,8 +134,8 @@ function FreshItem({ item, label, coach, view }: { item: ShownComment; label: st
       ) : (
         move
       )}
-      {coach.enabled && text && <CoachProse text={prose(text)} />}
-      {coach.enabled && prompt && <Prompt prompt={prompt} revealed={coach.revealed} reveal={coach.reveal} view={view} />}
+      {speaks && text && <CoachProse text={prose(text)} />}
+      {speaks && prompt && <Prompt prompt={prompt} revealed={coach.revealed} reveal={coach.reveal} view={view} />}
     </li>
   );
 }
@@ -155,6 +188,11 @@ function Prompt({ prompt, revealed, reveal, view }: { prompt: LivePrompt; reveal
         <div className="live__reveal live__reveal--solution" ref={solutionRef} tabIndex={-1}>
           <p className="live__label">{t("live.solutionLabel")}</p>
           <CoachProse text={prose(solution.text)} />
+          {solution.line && (
+            <div className="live__line">
+              <CoachProse text={prose(solution.line)} />
+            </div>
+          )}
         </div>
       )}
       {(canHint || canSolve || where) && (

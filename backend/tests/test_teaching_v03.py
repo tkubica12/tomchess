@@ -79,6 +79,46 @@ WINDOWS = {
         [[[97,None,[464,536,0]],[[["f8e7","b1c3"],97,None,[464,536,0]],[["g8f6","d2d4","e5e4","f3h4","f5g4","d1e1","d6d5","c4b3","f8e7","f2f3"],106,None,[564,436,0]]],[],["d6d5","bot"]],[[144,None,[857,143,0]],[[["c4b3","b8c6","f3e5","c6e5","f1e1","d8f6","d2d4","e8c8","d4e5","f6g6"],144,None,[857,143,0]],[["c4e2","f8d6","d2d4","e5e4","f3e5","b8c6","e5c6","b7c6","c2c4","d8h4"],22,None,[38,955,7]]],[["c4b3",0.395],["c4b5",0.339]],["c4b3","human"]],[[163,None,[931,69,0]],[[["b8c6","f3e5","c6e5","f1e1","d8f6","d2d4","e8c8","d4e5","f6g6","b1c3"],163,None,[931,69,0]],[["f5g4","h2h3","g4f3","d1f3","g8f6","d2d4","e5e4","f3d1","f8e7","c2c4"],187,None,[973,27,0]]],[],["e5e4","bot"]],[[251,None,[998,2,0]],[[["f3d4","d8f6","b3d5","c7c6","d4f5","c6d5","f5e3","f6f7","d2d4","g8f6"],251,None,[998,2,0]],[["f1e1","b8c6","b1c3","f8e7","c3d5","e4f3","d1f3","c6d4","f3f4","d4b3"],189,None,[975,25,0]]],[["f3e5",0.468],["f3d4",0.313]],["f3e5","human"]]]),
     "F01B": ("2kr3r/pp1bq2p/2p2Bp1/8/8/1B6/PPP1QPPP/R4RK1 b - - 0 17", "white", 1,
         [[[-654,None,[0,0,1000]],[[["e7e2","h2h3","h8f8","f6d8","c8d8","a1e1","e2h5","e1e3","d8c7","f1e1"],-654,None,[0,0,1000]],[["e7f6","e2e3","a7a6","c2c3","h8e8","e3h6","c6c5","b3d5"],113,None,[659,341,0]]],[],["e7f6","bot"]],[[111,None,[634,366,0]],[[["e2e3","a7a6","c2c3","h7h5","a1e1","h8e8","e3h6","d7e6","b3e6","e8e6"],111,None,[634,366,0]],[["c2c3","h8e8","e2c4","d7e6","c4a4","e6b3","a2b3","a7a6","a1d1","f6e6"],60,None,[116,884,0]]],[["a1d1",0.312],["c2c3",0.134]],["c2c3","human"]],[[60,None,[116,884,0]],[[["h8e8","e2c4","d7e6","c4a4","e6b3","a2b3","a7a6","a1d1","f6e6","h2h3"],60,None,[116,884,0]],[["a7a5","e2c4","h8e8","a1e1","c8c7","h2h4","h7h6","c4a4","b7b6","a4c4"],116,None,[690,310,0]]],[],["h7h5","bot"]],[[121,None,[747,253,0]],[[["e2e3","a7a6","a1e1","h8e8","e3h6","h5h4","h2h3","e8h8","h6c1","h8e8"],121,None,[747,253,0]],[["f2f4","h8e8","e2f2","d7f5","a1e1","b7b6","e1e8","d8e8","f1e1","e8e1"],115,None,[686,314,0]]],[["a1d1",0.293],["b3c2",0.117]],["a1d1","human"]]]),
+    # Game 03, 31.f3: the edge disappears, but nothing says the opponent now stands better.
+    "E03": ("7r/1p4p1/p2k4/5p2/PP4p1/2R5/5PKn/7R b - - 1 30", "white", 1,
+        [[[676,None,[1000,0,0]],[[["d6e6","h1h2","h8d8","c3c7","g4g3","g2g3","d8d4","c7b7","d4d3","f2f3"],676,None,[1000,0,0]],[["b7b5","a4b5","a6b5","h1h2","h8h2","g2h2","f5f4","c3c5","g4g3","f2g3"],680,None,[1000,0,0]]],[],["f5f4","bot"]],[[688,None,[1000,0,0]],[[["h1h2","h8h2","g2h2","b7b6","c3c1","g7g5","c1d1","d6c6","d1b1","c6d5"],688,None,[1000,0,0]],[["c3d3","d6e5","h1h2","h8c8","h2h5","e5e6","h5g5","f4f3","g2g3","c8c1"],659,None,[1000,0,0]]],[["b4b5",0.257],["f2f3",0.172]],["f2f3","human"]],[[7,None,[6,991,3]],[[["g4f3","c3f3","h2f3","h1h8","f3e1","g2h3","e1c2","b4b5","a6b5","a4b5"],7,None,[6,991,3]],[["g4g3","h1e1","g7g5","c3d3","d6c7","e1e7","c7c6","e7e6","c6c7","b4b5"],75,None,[200,800,0]]],[],["g4g3","bot"]],[[121,None,[763,237,0]],[[["c3d3","d6e7","h1e1","e7f7"],121,None,[763,237,0]],[["h1e1","g7g5","c3d3","d6c7","e1e7","c7c6","e7e6","c6c7"],116,None,[700,300,0]]],[["b4b5",0.325],["c3d3",0.175]],["c3c4","human"]]]),
+    # Game 17, 6…c5: Black (the player) is still better; the captures cancel out with Black a pawn up.
+    "E17": ("rnbqk2r/pp3ppp/2p1pn2/3p4/1b1PP3/5N2/P1PN1PPP/R1BQKB1R w KQkq - 0 6", "black", 1,
+        [[[-161,None,[0,78,922]],[[["e4e5","f6e4","c2c4","c6c5","f1d3","b8c6","e1g1","e4c3","d1b3","c5d4"],-161,None,[0,78,922]],[["e4d5","e6d5","f1d3","d8e7","d1e2","e7e2","d3e2","e8g8","e1g1","f8e8"],-185,None,[0,31,969]]],[],["a1b1","bot"]],[[-446,None,[0,0,1000]],[[["f6e4","c1b2","d8f6","d1e2","b7b6","e2e3","e4d2","f3d2","e8g8","f1d3"],-446,None,[0,0,1000]],[["a7a5","e4d5","f6e4","c1b2","e4d2","f3d2","e6d5","f1e2","c8f5","e1g1"],-191,None,[0,25,975]]],[["b4d2",0.212],["b4a5",0.103]],["c6c5","human"]],[[-197,None,[0,19,981]],[[["e4d5","e8g8","f1d3","f6d5","c1b2","c5d4","e1g1","d5c3","b2c3","b4c3"],-197,None,[0,19,981]],[["c2c3","b4c3","f1b5","c8d7","e4d5","f6d5","e1g1","c3d4","f3d4","c5d4"],-198,None,[0,19,981]]],[],["d4c5","bot"]],[[-324,None,[0,0,1000]],[[["f6e4","f3e5","b4d2","c1d2","e8g8","f1e2","d8c7","e5d3","b8d7","e1g1"],-324,None,[0,0,1000]],[["b8c6","e4d5","e6d5","f1d3","e8g8","e1g1","b4c5","c1b2","f8e8","h2h3"],-154,None,[0,98,902]]],[["b4c5",0.446],["d5e4",0.114]],["b4c5","human"]]]),
+    # Game 01, 16…Bxf6: an even line still leaves White 4 points up.
+    "E01": ("2kr3r/pp1bq1bp/2p2np1/6B1/4N3/1B6/PPP1QPPP/R4RK1 w - - 1 16", "white", 1,
+        [[[165,None,[954,46,0]],[[["f1e1","h8e8","e4g3","e7e2","g3e2","c6c5","c2c3","a7a5","a2a4","d7c6"],165,None,[954,46,0]],[["e4g3","e7e2","g3e2","d8e8","e2g3","f6e4","g3e4","e8e4","c2c3","e4e2"],142,None,[874,126,0]]],[["f1e1",0.241],["a1d1",0.16]],["e4f6","human"]],[[-635,None,[0,0,1000]],[[["e7e2","f6d7","d8d7","a1e1","e2h5","g5f4","g6g5","g2g4","h5g4","f4g3"],-635,None,[0,0,1000]],[["e7c5","f6e4","d8e8","e4c5","e8e2","c5d7","c8d7","a1b1","h8f8","g5e3"],745,None,[1000,0,0]]],[],["g7f6","bot"]],[[834,None,[1000,0,0]],[[["e2e7","f6e7","g5e7","d8e8","f1e1","d7f5","h2h4","c8d7","a1d1","d7c8"],834,None,[1000,0,0]],[["g5e3","f6b2","a1d1","d7f5","e2c4","d8d1","f1d1","a7a6","g2g4","f5d7"],38,None,[45,954,1]]],[["g5f6",0.418],["e2e7",0.379]],["g5f6","human"]],[[-654,None,[0,0,1000]],[[["e7e2","h2h3","h8f8","f6d8","c8d8","a1e1","e2h5","e1e3","d8c7","f1e1"],-654,None,[0,0,1000]],[["e7f6","e2e3","a7a6","c2c3","h8e8","e3h6","c6c5","b3d5"],113,None,[659,341,0]]],[],["e7f6","bot"]]]),
+    # Game 46, 9…dxe4 10.dxe4 Nxe4: White gives up a pawn and Stockfish's verdict improves (+0.45 -> +1.69).
+    "E46": ("r1bqk2r/p4ppp/n1pbpn2/3p4/1p2P3/2NPBN2/PPPQBPPP/R4RK1 w kq - 0 9", "white", 1,
+        [[[151,None,[886,114,0]],[[["e4e5","b4c3","d2c3","c6c5","e5d6","d8d6","c3a3","e8g8","d3d4","f6e4"],151,None,[886,114,0]],[["c3d5","f6d5","e4d5","c6d5","e3f4","e8g8","f1c1","d6f4","d2f4","d8f6"],60,None,[171,827,2]]],[["c3a4",0.369],["c3d5",0.071]],["c3a4","human"]],[[45,None,[100,897,3]],[[["e6e5","e4d5","f6d5","c2c4","b4c3","a4c3","e8g8","d3d4","d5e3","d2e3"],45,None,[100,897,3]],[["d6e7"],117,None,[661,339,0]]],[],["d5e4","bot"]],[[143,None,[849,151,0]],[[["d3e4","f6e4","d2d4","e4f6","f1d1","d6e7","d4c4","d8c7","e3f4","c7b7"],143,None,[849,151,0]],[["f3g5","e4d3","e2d3","f6d5","f1e1","d8c7","h2h3","d5e3","d2e3","d6f4"],-32,None,[5,936,59]]],[["d3e4",0.785],["f3d4",0.063]],["d3e4","human"]],[[170,None,[948,52,0]],[[["f6e4","d2d4","e4f6","f1d1","d6e7","d4c4","d8c7","e3f4","c7b7","f3d4"],170,None,[948,52,0]],[["d8c7","e4e5","d6e5","f3e5","c7e5","a2a3","b4a3","a1a3","e8g8","e3d4"],211,None,[990,10,0]]],[],["f6e4","bot"]],[[169,None,[947,53,0]],[[["d2d4","e4f6","f1d1","d6e7","d4c4","d8c7","e3f4","c7b7","f3d4","f6d5"],169,None,[947,53,0]],[["d2d3","e4f6","e3g5","a6c7","f1d1","c7d5","a2a3","a7a5","a3b4","a5b4"],8,None,[21,968,11]]],[["d2d4",0.275],["d2d3",0.233]],["e3g5","human"]]]),
+    # 8.Be2 Bxc3 9.dxc3: Black's best was ...Qd8; the pawn on d2 is guarded and nothing is won along that line.
+    "E37": ("rnb1k1nr/pp3ppp/2p1pq2/1B6/1b6/2N2N2/PPPP1PPP/R1BQ1RK1 w kq - 0 8", "white", 1,
+        [[[163,None,[931,69,0]],[[["a2a3","b4c3","d2c3","h7h6","b5d3","g8e7","c1e3","e6e5","f3d2","c8f5"],163,None,[931,69,0]],[["c3e4","f6d8","b5a4","b8d7","c2c3","b4e7","d2d4","g8f6","f1e1","e8g8"],156,None,[908,92,0]]],[["b5a4",0.392],["b5c4",0.201]],["b5e2","human"]],[[122,None,[712,288,0]],[[["f6d8","a2a3","b4e7","d2d4","g8f6","e2d3","b8d7","d1e2","e8g8","f1e1"],122,None,[712,288,0]],[["b8d7","a2a3","b4a5","c3e4","f6f4","d2d3","f4b8","d3d4","g8e7","b2b4"],144,None,[861,139,0]]],[],["b4c3","bot"]],[[290,None,[1000,0,0]],[[["d2c3","b8d7","f1e1","g8e7","c1g5","f6f5","d1d6","f7f6","g5e3","e8f7"],290,None,[1000,0,0]],[["b2c3","f6d8","d2d4","g8e7","e2d3","b8d7","f1e1","e8g8","a2a4","c6c5"],203,None,[988,12,0]]],[["d2c3",0.608],["b2c3",0.36]],["d2c3","human"]]]),
+    # Game 02, 8.Bxf7+ Rxf7 9.Nxf7 Kxf7: bishop and knight for rook and pawn; Black keeps the bishop pair.
+    "E02": ("r1bqk2r/p1p2ppp/2p2n2/2b1N3/2B5/2N5/PPPP1PPP/R1BQK2R b KQkq - 0 7", "white", 1,
+        [[[684,None,[1000,0,0]],[[["c5f2","e1f2","d8d4","f2e1","d4e5","d1e2","e5e2","c4e2","c8g4","e2g4"],684,None,[1000,0,0]],[["e8g8","e5f3","f8e8","c4e2","c5b4","e1g1","b4c3","b2c3","d8e7","f1e1"],722,None,[1000,0,0]]],[],["e8g8","bot"]],[[731,None,[1000,0,0]],[[["e1g1","d8d4","d1e2","c8g4","e2e3","d4d6","e3g3","d6d4","d2d3","c5d6"],731,None,[1000,0,0]],[["d1e2","d8d4","e1g1","c8g4","e2e3","d4d6","e3g3","d6d4","d2d3","c5d6"],727,None,[1000,0,0]]],[["e5c6",0.53],["e1g1",0.179]],["c4f7","human"]],[[449,None,[1000,0,0]],[[["f8f7","d2d4","d8e8","e1g1","f7f8","c1g5","c8f5","f1e1","c5d6","g5f6"],449,None,[1000,0,0]],[["g8h8","e1g1","d8d6","d2d4","c5d4","e5c4","d6d8","c3e2","d4f2","g1f2"],590,None,[1000,0,0]]],[],["f8f7","bot"]],[[491,None,[1000,0,0]],[[["e5f7","d8e7","d1e2","e7f7","d2d3","c8g4","f2f3","a8e8","c3e4","a7a5"],491,None,[1000,0,0]],[["d2d4","d8e8","e1g1","f7e7","c1g5","c5d4","d1d4","e7e5","g5f6","g7f6"],431,None,[1000,0,0]]],[["e5f7",0.947],["e5c6",0.039]],["e5f7","human"]],[[429,None,[1000,0,0]],[[["d8e7","d1e2","e7f7","e1g1","c8g4","e2a6","c5d6","a6c6","a8e8","d2d3"],429,None,[1000,0,0]],[["d8e8","d1e2","e8f7","e1g1","c8g4","e2a6","a8e8","a6c6","c5d6","d2d3"],457,None,[1000,0,0]]],[],["g8f7","bot"]],[[560,None,[1000,0,0]],[[["d2d4","c5d4","e1g1","c8g4","d1d3","d4e5","h2h3","d8d3","c2d3","g4f5"],560,None,[1000,0,0]],[["e1g1","c8g4","d1e1","d8d7","d2d4","a8e8","c1e3","c5d4","e1d2","d4e5"],543,None,[1000,0,0]]],[["e1g1",0.556],["d2d3",0.126]],["e1g1","human"]]]),
+    # Game 06, 14.b4 Bd4: the pawn on b2 guarded the knight on c3 and closed the diagonal d4-a1.
+    "E06": ("r4rk1/p1p2p2/2pp1p1p/2b1p3/4P3/P1NP4/1PP2PPP/R4RK1 b - - 0 13", "white", 1,
+        [[[7,None,[7,990,3]],[[["a7a5","a3a4","a8b8","c3d1","b8b4","b2b3","f8d8","f1e1","d6d5","g1f1"],7,None,[7,990,3]],[["a8b8","c3a4","c5d4","c2c3","d4b6","f1d1","g8g7","g1f1","a7a5","d1d2"],21,None,[14,984,2]]],[],["a8b8","bot"]],[[19,None,[13,985,2]],[[["c3a4","c5d4","c2c3","d4c5","b2b4","c5b6","g2g3","f8d8","g1g2","g8g7"],19,None,[13,985,2]],[["a1b1","c5d4","c3a4","a7a5","g2g3","f8d8","g1g2","d6d5","g2f3","g8g7"],12,None,[9,988,3]]],[["b2b4",0.792],["a1b1",0.097]],["b2b4","human"]],[[-331,None,[0,0,1000]],[[["c5d4","c3e2","d4a1","f1a1","a7a5","e2g3","a5b4","a3b4","b8a8","a1c1"],-331,None,[0,0,1000]],[["c5b6","c3e2","a7a5","f1c1","b8a8","e2g3","g8h7","g3f5","a5b4","a3b4"],67,None,[143,857,0]]],[],["c5d4","bot"]]]),
+    # Game 06, 38.a8=Q??: 38.Rb8 was safe because both pawns on a7 and c7 covered b8.
+    "E06B": ("2r5/PRP2p2/3p1p1p/2p1p3/2P1P3/3PbPkP/6P1/7K b - - 0 37", "white", 1,
+        [[[729,None,[1000,0,0]],[[["c8a8","c7c8q","a8c8","b7b8","c8b8","a7b8q","h6h5","b8d6","e3d4"],729,None,[1000,0,0]],[["d6d5","e4d5"],872,None,[1000,0,0]]],[],["h6h5","bot"]],[[987,None,[1000,0,0]],[[["b7b8","d6d5","b8c8","g3f4","c8b8","d5c4","d3c4","f4g5","a7a8r","g5g6"],987,None,[1000,0,0]],[["b7b1","c8a8","c7c8q","a8a7","c8f5","e3f4","f5h5","a7a5","h5g4","g3f2"],782,None,[1000,0,0]]],[["b7b8",0.73],["a7a8q",0.233]],["a7a8q","human"]],[[-757,None,[0,0,1000]],[[["c8a8","b7b1","e3f2","h3h4","f2d4","b1e1","a8c8","e1b1","c8c7","b1b8"],-757,None,[0,0,1000]],[["c8c7","b7c7","e3d2","c7f7","g3f2","a8a1","d2g5","f7a7","g5d2","a1g1"],1138,None,[1000,0,0]]],[],["c8a8","bot"]]]),
+    "E12": ("r1bqkbnr/ppp2ppp/2n1p3/3p4/3P1B2/4PN2/PPP2PPP/RN1QKB1R b KQkq - 0 4", "white", 1,
+        [[[44,None,[99,898,3]],[[["f8d6","f4g3","g8f6","c2c4","e8g8","b1c3","b7b6","c4d5","f6d5","c3d5"],44,None,[99,898,3]],[["g8f6","c2c4","f8d6","f4g3","e8g8","b1c3","b7b6","c4d5","f6d5","c3d5"],45,None,[100,897,3]]],[],["d8f6","bot"]],[[261,None,[998,2,0]],[[["f4c7","f6e7","c7g3","e7b4","b1c3","a7a6","f3d2","g8f6","a2a3","b4a5"],261,None,[998,2,0]],[["c2c4","f6d8","b1c3","g8f6","a2a3","f8d6","f4g5","d6e7","d1c2","h7h6"],124,None,[721,279,0]]],[["f1d3",0.187],["b1c3",0.171]],["c2c3","human"]],[[47,None,[107,890,3]],[[["f8d6","f4g5","f6g6","f1d3","g6h5","g5f4","g8e7","b1d2","f7f6","f4d6"],47,None,[107,890,3]],[["f6d8","b1d2","f8d6","f1d3","d6f4","e3f4","c6e7","g2g3","a7a5","d1e2"],90,None,[402,597,1]]],[],["e6e5","bot"]]]),
+    "E08": ("rnbqkb1r/ppp2ppp/5n2/4p3/8/1BNQ4/PPP2PPP/R1B1K1NR b KQkq - 0 6", "white", 1,
+        [[[-183,None,[0,30,970]],[[["d8d3","c2d3","b8c6","c1e3","c8f5","g1f3","f5d3","e1c1","d3g6","c3b5"],-183,None,[0,30,970]],[["b8c6","d3d8","c6d8","g1f3","f8d6","c1g5","h7h6","g5h4","g7g5","h4g3"],-76,None,[1,735,264]]],[],["f6g4","bot"]],[[569,None,[1000,0,0]],[[["b3f7","e8e7","d3c4","d8d7","g1f3","b8c6","e1g1","g4f6","f1e1","d7g4"],569,None,[1000,0,0]],[["d3d8","e8d8","g1f3","f7f6","h2h3","g4h6","c1h6","g7h6","e1c1","f8d6"],105,None,[552,448,0]]],[["d3c4",0.18],["g1f3",0.09]],["g1f3","human"]],[[-62,None,[1,829,170]],[[["d8d3","c2d3","f8d6","h2h3","g4f6","e1g1","b8c6","d3d4","e8g8","f1d1"],-62,None,[1,829,170]],[["b8c6","d3d8","c6d8","h2h3","g4f6","f3e5","f8b4","c1g5","d8e6","g5f6"],58,None,[148,851,1]]],[],["f8c5","bot"]]]),
+    "E31": ("N1bk1bnr/pp1p1ppp/8/4p3/3nP3/3PBN2/PqP1BPPP/R2QK2R b KQ - 0 9", "white", 1,
+        [[[234,None,[997,3,0]],[[["d4c2","e1f1","c2a1","e3a7","f8b4","d3d4","g8f6","f3g5","d8e7","d4e5"],234,None,[997,3,0]],[["b2c3","e1f1"],685,None,[1000,0,0]]],[],["d4c2","bot"]],[[208,None,[992,8,0]],[[["e1f1","c2a1","e3a7","f8b4","g2g3","g8f6","f1g2","a1c2","d1b1","b2b1"],208,None,[992,8,0]],[["d1c2","b2c2"],-186,None,[0,20,980]]],[["e1d2",0.479],["e1f1",0.393]],["e1d2","human"]],[[None,-1,[0,0,1000]],[[["f8b4"],None,-1,[0,0,1000]],[["c2a1","d2e1","a1c2","e1f1","c2e3","f2e3","f8d6","d1a4","b2c1","e2d1"],-427,None,[0,0,1000]]],[],["c2a1","bot"]]]),
+    "E41": ("rn2k2r/pp3ppp/2p2n2/2b2N2/2P3q1/2B2N2/PPQ2PPP/R4RK1 b kq - 0 17", "white", 1,
+        [[[723,None,[1000,0,0]],[[["b8d7","f1e1","e8f8","b2b4","g7g6","f5h6","g4h5","b4c5","h5h6","a1d1"],723,None,[1000,0,0]],[["f6e4","c3g7","b8d7","f1e1","c5f2","c2f2","e8c8","e1e4","g4f5","g7h8"],778,None,[1000,0,0]]],[],["g4c4","bot"]],[[1122,None,[1000,0,0]],[[["f1e1","e8d8","c3f6","g7f6","c2c4","b8a6","f3d4","h8e8","e1d1","e8e4"],1122,None,[1000,0,0]],[["a1e1","e8d7","f3e5","d7c7","e5c4","b8d7","b2b4","c5f8","b4b5","f8c5"],1102,None,[1000,0,0]]],[["f5g7",0.262],["b2b3",0.096]],["f5e3","human"]],[[58,None,[124,875,1]],[[["c5e3","f2e3","e8g8","f3d2","c4c5","f1f6","g7f6","c2e4","c5d5","e4g4"],58,None,[124,875,1]],[["c4e4","c2e4","f6e4","c3g7","h8g8","e3f5","e4d6","a1e1","e8d8","g7f6"],484,None,[1000,0,0]]],[],["c5e3","bot"]]]),
+    "E05": ("r3k2r/ppp2ppp/2q1pnb1/3pP3/6P1/1PN1P2P/PBP2P2/R2QK2R b KQkq - 0 12", "black", 1,
+        [[[-334,None,[0,0,1000]],[[["d5d4","d1d4","c6h1","e1e2","h1h3","e5f6","e8g8","d4f4","f8d8","e3e4"],-334,None,[0,0,1000]],[["f6e4","c3e4","g6e4","e1g1","e4c2","d1c1","h7h5","f2f3","e8d7","c1d2"],-72,None,[0,790,210]]],[["f6e4",0.317],["f6d7",0.283]],["f6e4","human"]],[[-93,None,[0,583,417]],[[["c3e4","g6e4","f2f3","e4c2","d1d4","c2g6","a1c1","c6d7","d4c5","e8d8"],-93,None,[0,583,417]],[["c3e2","h7h5"],-154,None,[0,75,925]]],[],["c3e4","bot"]],[[-86,None,[0,668,332]],[[["g6e4","f2f3","e4c2","d1d4","c2g6","a1c1","c6d7","d4c5","e8d8","e3e4"],-86,None,[0,668,332]],[["d5e4","e1f1","h7h5","f1g2","a8d8","d1e2","a7a6","a1d1","c6c5","e2c4"],-4,None,[7,983,10]]],[["d5e4",0.578],["g6e4",0.371]],["d5e4","human"]],[[4,None,[9,985,6]],[[["e1f1","e8g8","d1e2","c6c5","f1g2","c5e7","a1d1","c7c5","g2g3","a8d8"],4,None,[9,985,6]],[["h1g1","h7h5","a2a4","b7b6","a4a5","a8d8","d1e2","c6c5","a5b6","a7b6"],2,None,[8,986,6]]],[],["e1g1","bot"]]]),
+    "E02S": ("r2q4/p1p1k1pp/2p1b3/2b5/6n1/2NP1Q2/PPP2PPP/R1B2RK1 w - - 3 13", "white", 0,
+        [[[881,None,[1000,0,0]],[[["c1g5","g4f6","f3c6","c5d6","f1e1","a8b8","g5f6","e7f6","c6f3","f6e7"],881,None,[1000,0,0]],[["c3e4","d8d5","c2c4","d5e5","c1f4","a8f8","f4e5","f8f3","e4c5","g4e5"],825,None,[1000,0,0]]],[["c1g5",0.497],["f3c6",0.253]],["c1g5","human"]],[[878,None,[1000,0,0]],[[["g4f6","a1e1","c5d6","c3e4","d8g8","e4d6","e7d6","g5h4","e6a2"],878,None,[1000,0,0]],[["e7d7","g5d8","a8d8","c3e4","c5d4","h2h3","g4f2","e4f2","d4c5","a1e1"],980,None,[1000,0,0]]],[],["e7d6","bot"]],[[1403,None,[1000,0,0]],[[["c3e4","d6d7","e4c5","d7d6","c5e4","d6d7","g5d8","a8d8","e4c5","d7c8"],1403,None,[1000,0,0]],[["g5d8","d6d7","c3e4","c5d6","e4d6","c7d6","f1e1","g4e5","f3g3","e5g6"],1058,None,[1000,0,0]]],[["g5d8",0.792],["c3e4",0.074]],["g5d8","human"]],[[1072,None,[1000,0,0]],[[["d6d7","c3e4","c5d6","e4d6","g4e5","f3e3"],1072,None,[1000,0,0]],[["c5f2","f1f2","a8d8","f2e2","d6d7","h2h3","g4f6","a1e1","d8e8","d3d4"],1115,None,[1000,0,0]]],[],["a8d8","bot"]]]),
+    "E28": ("r2qk2r/ppp1bppp/3p4/3Pp3/2Bn1P2/5PnP/PPP5/RNBQR1K1 b kq - 2 11", "black", 0,
+        [[[-369,None,[0,0,1000]],[[["e8g8","g1h2","e7f6","f4e5","d6e5","b1c3","g3h5","a2a4","g7g6","c3e4"],-369,None,[0,0,1000]],[["d4f5","c4d3","e8g8","b1c3","e5f4","c1f4","e7h4","d3f5","g3f5","e1e4"],-353,None,[0,0,1000]]],[["e7h4",0.276],["e8g8",0.181]],["e5f4","human"]],[[239,None,[998,2,0]],[[["d1d4","e8g8","b1c3","e7h4","c1f4","g3f5","d4e4","h4e1","e4f5","e1h4"],239,None,[998,2,0]],[["c1f4","d4f5","c4b5","e8f8","g1h2","a7a6","b5d3","e7h4","f4d2","h8g8"],-256,None,[0,1,999]]],[],["d1d4","bot"]],[[271,None,[1000,0,0]],[[["e8g8","b1c3","e7h4","c1f4","g3f5","d4e4","h4e1","e4f5","e1h4","f4d2"],271,None,[1000,0,0]],[["g3h5","c1f4","e8g8","b1c3","e7f6","d4e4","f6c3","b2c3","f7f5","e4d4"],336,None,[1000,0,0]]],[["e8g8",0.391],["g3f5",0.202]],["g3f5","human"]]]),
+    "E16": ("r4rk1/ppp2pp1/4p2p/3pP3/q7/1PPQ1P2/P2N2P1/4RRK1 b - - 0 17", "white", 1,
+        [[[489,None,[1000,0,0]],[[["a4f4","d3d4","f4d4","c3d4","c7c6","f3f4","a7a5","e1e3","f8c8","e3c3"],489,None,[1000,0,0]],[["a4a3","f3f4","a7a5","f4f5","e6f5","d2f3","a3c5","f3d4","g7g6","d3d2"],491,None,[1000,0,0]]],[],["a4a2","bot"]],[[784,None,[1000,0,0]],[[["e1a1","a2a1","f1a1","d5d4","d3c4","a8d8","c3d4","d8d5","d2f1","b7b5"],784,None,[1000,0,0]],[["f3f4","a2a3","b3b4","a3a4","e1a1","a4c6","d2b3","c6b6","g1h2","c7c6"],378,None,[1000,0,0]]],[["e1a1",0.174],["d2b1",0.117]],["d3b1","human"]],[[-631,None,[0,0,1000]],[[["a2d2","b1a1","d2f4","a1a5","b7b6","a5b4","f4b4","c3b4","c7c5","b4c5"],-631,None,[0,0,1000]],[["a2b1","e1b1","a7a5","b1a1","a8a7","a1a2","b7b6"],126,None,[789,211,0]]],[],["a2d2","bot"]],[[-606,None,[0,0,1000]],[[["f3f4","d2c3","b1d1","a7a5","g1h2","f7f5","d1h5","f8f7","h5g6","c3c6"],-606,None,[0,0,1000]],[["b1c1","d2c1","e1c1","a8d8","f3f4","f7f6","c1e1","c7c6","f1f3","f6e5"],-621,None,[0,0,1000]]],[["e1d1",0.304],["b1d1",0.176]],["f3f4","human"]]]),
 }
 
 
@@ -153,10 +193,11 @@ CARDS = [
      ["In that trade you would"]),
     ("B38B", "cs", ["vidlička Jc2+", "bys celkem získal 7 bodů materiálu"], ["V té výměně bys"]),
     ("B38B", "en", ["Nc2+ would fork", "you would gain 7 points of material in total"], ["In that trade you would"]),
-    ("B47", "cs", ["Navíc tím odkryl útok: tvoje dáma z b4 teď napadá jezdce na e4.", "bys celkem získal 2 body materiálu"],
-     ["V té výměně bys"]),
-    ("B47", "en", ["It also uncovers an attack: your queen from b4 now hits the knight on e4.",
-                   "you would gain 2 points of material in total"], ["In that trade you would"]),
+    # An engine line is told as what would follow, never with "now" (36 11.Dd2).
+    ("B47", "cs", ["Navíc tím odkryje útok: tvoje dáma z b4 pak napadne jezdce na e4.", "bys celkem získal 2 body materiálu"],
+     ["V té výměně bys", "teď napadá"]),
+    ("B47", "en", ["It also uncovers an attack: your queen from b4 then hits the knight on e4.",
+                   "you would gain 2 points of material in total"], ["In that trade you would", "now hits"]),
     ("B46", "cs", ["Po Kxh2 ale soupeřova dáma z d8 vezme dámu na d2", "bys celkem ztratil 4 body materiálu",
                    "Lepší bylo brát na g5 dámou (Dxg5)."], ["V té výměně bys"]),
     ("B46", "en", ["After Kxh2, though, your opponent’s queen from d8 takes the queen on d2",
@@ -170,10 +211,21 @@ CARDS = [
     ("B36", "en", ["After Nxe4, though, your opponent’s knight from d4 takes the knight on f3 with check.",
                    "you would lose 1 point of material in total"], ["In that trade you would"]),
     # Material comes out even, the eval drops: no number that contradicts the engine.
-    ("B03", "cs", ["vyjde materiál nastejno", "Stockfish přesto potom hodnotí pozici výrazně lépe pro soupeře."],
+    ("B03", "cs", ["vyjde materiál nastejno", "Hodnocení se ale po 17.\u00a0Sxc7 otočilo: Stockfish teď hodnotí pozici lépe pro soupeře."],
      ["V té výměně bys", "získal", "ztratil"]),
-    ("B03", "en", ["the material comes out even", "Even so, Stockfish then rates the position clearly better for your opponent."],
+    ("B03", "en", ["the material comes out even",
+                   "The evaluation, though, turned after 17.\u00a0Bxc7: Stockfish now rates the position better for your opponent."],
      ["In that trade you would", "gain", "lose"]),
+    # A drop in the evaluation is told as a drop; an even count states the balance that remains.
+    ("E03", "cs", ["vyjde materiál nastejno. Tvůj náskok v hodnocení ale po 31.\u00a0f3 zmizel."], ["lépe pro soupeře"]),
+    ("E03", "en", ["the material comes out even. Even so, your edge in the evaluation disappeared after 31.\u00a0f3."],
+     ["better for your opponent"]),
+    ("E17", "cs", ["se ztráty materiálně vyrovnají a měl bys dál o 1 bod víc. Tvůj náskok v hodnocení se ale po 6…\u00a0c5 zmenšil."],
+     ["lépe pro soupeře", "nastejno"]),
+    ("E17", "en", ["the captures cancel out in material: you would still be 1 point up. Even so, your edge in the evaluation shrank after 6…\u00a0c5."],
+     ["better for your opponent", "comes out even"]),
+    ("E01", "cs", ["se ztráty materiálně vyrovnají a měl bys dál o 4 body víc."], ["nastejno"]),
+    ("E01", "en", ["the captures cancel out in material: you would still be 4 points up."], ["comes out even"]),
     # The only-reply sentence names its move and follows the actual sequence.
     ("N35", "cs", ["Po Va6: jezdec na a7 by neměl kam bezpečně uhnout", "Pro soupeře bylo lepší dát šach Je7+.",
                    "Kdyby soupeř zahrál Je7+, neměl bys jinou možnost než Kh8."], ["Pak bys neměl", "ústup"]),
@@ -235,17 +287,42 @@ def test_missed_mate_in_a_won_game_is_the_lesson(name, lang, habit):
     assert teaching._plan(analysis, lang) == {index: ("missed_mate", habit)}
 
 
+@pytest.mark.parametrize("lang, said, unsaid", [
+    ("cs", "Než táhneš, zkontroluj, co ti soupeř může vzít – tady dámu na h3 – a co ti zůstane, když dobereš.", "Před braním"),
+    ("en", "Before you move, check what your opponent can take – here the queen on h3 – and what you are left with after taking back.",
+     "Before captures"),
+])
+def test_a_move_that_captures_nothing_gets_no_before_captures_tip(lang, said, unsaid):
+    # V03b-11: 1.e4 e5 2.Bc4 c6 3.Qh5 d6 4.Qh3?? Bxh3 – the queen went to h3, it did not capture there.
+    board = chess.Board()
+    for san in "e4 e5 Bc4 c6 Qh5 d6".split():
+        board.push_san(san)
+    lost = [-700, None, [0, 20, 980]]
+    analysis = build(board.fen(), "white", [
+        [EVEN, [[["h5f3", "g8f6"], 30, None, [60, 900, 40]], [["h5h3", "c8h3", "g2h3"], -700, None, [0, 20, 980]]], [],
+         ["h5h3", "human"]],
+        [lost, [[["c8h3", "g2h3", "g8f6"], -700, None, [0, 20, 980]]], [], ["c8h3", "bot"]],
+        [lost, [[["g2h3", "g8f6"], -700, None, [0, 20, 980]]], [], None],
+    ])
+    _, habit, _ = texts(analysis, 0, lang)
+    assert habit == said and unsaid not in habit
+    assert teaching._lesson(analysis, 0, lang).theme == "allowed_capture"
+
+
 @pytest.mark.parametrize("lang, again, lately", [
-    ("cs", " Tohle se ti stalo i minule.", " Tohle se ti stalo i nedávno."),
-    ("en", " This happened last time too.", " This happened recently too."),
+    ("cs", " Podobnou otázku jsme řešili minule.", " Podobnou otázku jsme řešili nedávno."),
+    ("en", " We looked at a similar question last time.", " We looked at a similar question recently."),
 ])
 def test_recent_tips_are_not_repeated_unless_they_are_the_main_cause(lang, again, lately):
     main, index = window("B08")
     theme, habit = teaching._plan(main, lang)[2]
-    assert theme == "exchange_count" and "d3" in habit
+    # 7.Nf3 captures nothing and loses nothing: the tip is about the missed Bxf7+, not "before captures on d3".
+    assert theme == "checks_captures" and "f7+" in habit
+    assert "Před braním" not in habit and "Before captures" not in habit
     main["recentTips"] = [[theme]]
     assert teaching._plan(main, lang)[2] == (theme, habit + again)
-    main["recentTips"] = [[], ["fork"], [theme]]
+    # Memory is of the question, so a related theme counts as the same one.
+    main["recentTips"] = [[], ["fork"], ["free_piece"]]
     assert teaching._plan(main, lang)[2] == (theme, habit + lately)
     main["recentTips"] = [[], [], [], [theme]]
     assert teaching._plan(main, lang)[2] == (theme, habit)
@@ -295,3 +372,185 @@ def test_played_trade_keeps_its_count_when_the_engine_agrees_or_the_game_is_deci
     decided = trade_window(ITALIAN_B5, ["c4f7", "e8f7"],
                            [(-729, [0, 0, 1000]), (-800, [0, 0, 1000]), (-898, [0, 0, 1000])])
     assert teaching._settled_trade(*decided, 0, 1, -2, chess.WHITE, False) == ""
+
+
+@pytest.mark.parametrize("lang, said", [
+    ("cs", " Přišel jsi o 2 body materiálu, přesto máš po výměně lepší vyhlídky než před ní."),
+    ("en", " You gave up 2 points of material, yet your prospects after the trade are better than before it."),
+])
+def test_a_trade_that_costs_material_while_the_verdict_clearly_improves_is_not_about_the_same(lang, said):
+    better = trade_window(ITALIAN_B5, ["c4f7", "e8f7"],
+                          [(30, [120, 840, 40]), (90, [300, 680, 20]), (160, [500, 490, 10])])
+    assert teaching._settled_trade(*better, 0, 1, -2, chess.WHITE, lang == "en") == said
+
+
+@pytest.mark.parametrize("lang, said, unsaid", [
+    ("cs", " Přišel jsi o pěšce, přesto máš po výměně lepší vyhlídky než před ní.", "zhruba stejně"),
+    ("en", " You gave up a pawn, yet your prospects after the trade are better than before it.", "about the same"),
+])
+def test_game_46_trade_verdict_is_told_once_where_the_exchange_starts(lang, said, unsaid):
+    analysis, first = window("E46")
+    points = [texts(analysis, ply, lang)[0] for ply in (first, first + 1, first + 2)]
+    assert [said in p for p in points] == [True, False, False], points
+    assert not any(unsaid in p for p in points)
+    assert teaching.trade_verdict(analysis, first + 2, lang) == said.strip()
+
+
+@pytest.mark.parametrize("lang, unsaid", [
+    ("cs", ["obránce", "napadnout pěšce na d2"]),
+    ("en", ["defender", "attacking the pawn on d2"]),
+])
+def test_a_guarded_pawn_is_no_defender_to_chase_and_no_target_to_name(lang, unsaid):
+    # Game 37, 8…Bxc3: ...Qd8 was better, but it neither threatens the guarded pawn on d2 nor wins anything.
+    analysis, first = window("E37")
+    texts_ = texts(analysis, first, lang)
+    assert not any(phrase in text for phrase in unsaid for text in texts_), texts_
+
+
+@pytest.mark.parametrize("lang, cause, habit", [
+    ("cs", "Pěšec z b2 kryl jezdce na c3 a zavíral diagonálu od d4 k věži na a1.",
+     "Než pohneš pěšcem, zkontroluj, co přestane krýt a jakou linii otevře."),
+    ("en", "The pawn on b2 guarded the knight on c3 and blocked the diagonal from d4 to the rook on a1.",
+     "Before you move a pawn, check what it stops guarding and which line it opens."),
+])
+def test_a_pawn_move_that_stops_guarding_and_opens_a_line_is_named_as_the_cause(lang, cause, habit):
+    # Game 06, 14.b4 Bd4: the bishop then pins the knight on c3 to the rook on a1.
+    analysis, first = window("E06")
+    assert teaching.decision_cause(analysis, first, lang) == cause
+    point, tip, _ = texts(analysis, first, lang)
+    assert cause in point and tip == habit
+    assert teaching.decision_cause(analysis, first - 1, lang) == ""
+    assert teaching.decision_cause(analysis, first + 1, lang) == ""
+
+
+@pytest.mark.parametrize("lang, reason", [
+    ("cs", "Lepší bylo Vb8: pole b8 kryli oba tvoji pěšci na a7 a c7, takže kdyby soupeř tvou věž na b8 vzal, "
+           "dobral bys s proměnou."),
+    ("en", "Better was Rb8: both your pawns on a7 and c7 covered b8, so if your opponent took your rook there, "
+           "you would recapture and promote."),
+])
+def test_the_better_move_comes_with_its_verified_reason(lang, reason):
+    # Game 06, 38.a8=Q??: the queen on a8 had no guard, while Rb8 stood on a square both pawns covered.
+    analysis, first = window("E06B")
+    assert teaching.better_reason(analysis, first, lang) == reason
+    assert texts(analysis, first, lang)[0].endswith(reason)
+    assert teaching.better_reason(analysis, first + 1, lang) == ""
+    assert teaching.better_reason(window("E37")[0], 1, lang) == ""
+
+@pytest.mark.parametrize("lang, verdict, unsaid", [
+    ("cs", "Za střelce a jezdce jsi dostal věž a pěšce, bodově 6 za 6, takže máš dál o 4 body víc. "
+           "Výměna pomohla soupeři. Soupeř má teď dvojici střelců, ty už ne.", "není u konce"),
+    ("en", "You gave a bishop and a knight for a rook and a pawn, 6 points for 6, so you are still 4 points up. "
+           "The trade helped your opponent. Your opponent keeps the pair of bishops; you no longer have it.", "not final"),
+])
+def test_the_trade_verdict_is_told_once_on_the_move_that_starts_the_exchange(lang, verdict, unsaid):
+    # Game 02, 8.Bxf7+ Rxf7 9.Nxf7 Kxf7: the decision was 8.Bxf7+, so its card carries the verdict.
+    analysis, first = window("E02")
+    points = [texts(analysis, ply, lang)[0] for ply in range(first, first + 3)]
+    assert verdict in points[0] and unsaid not in points[0], points[0]
+    assert points[0].index(verdict) < points[0].index("rošáda" if lang == "cs" else "Castling")
+    assert not any(verdict.split(".")[1] in p for p in points[1:]), points
+    assert {teaching.trade_verdict(analysis, ply, lang) for ply in range(first, first + 4)} == {verdict}
+    assert teaching.trade_verdict(analysis, first - 1, lang) == ""
+
+@pytest.mark.parametrize("lang, said", [("cs", "Maďarské zahájení."), ("en", "Hungarian Opening.")])
+def test_an_opening_whose_name_says_opening_is_not_introduced_twice(lang, said):
+    hungarian = build(chess.STARTING_FEN, "black", [
+        [EVEN, [[["g2g3", "d7d5"], 30, None, [60, 900, 40]]], [], ["g2g3", "engine"]],
+        [EVEN, [[["d7d5", "f1g2"], 30, None, [60, 900, 40]]], [], ["h7h6", "human"]],
+        [EVEN, [[["f1g2", "g8f6"], 30, None, [60, 900, 40]]], [], None],
+    ])
+    hungarian["opening"] = {"eco": "A00", "name": "Hungarian Opening", "ply": 1}
+    assert teaching._start(hungarian, lang, None) == said
+
+@pytest.mark.parametrize("name, lang, habit", [
+    ("E12", "cs", "Než začneš vlastní plán, podívej se, co soupeř nechal bez krytí – tady pěšce na c7."),
+    ("E12", "en", "Before starting your plan, check what your opponent left undefended – here the pawn on c7."),
+    ("E08", "cs", "Než táhneš, projdi všechny své šachy a braní – tady Sxf7+."),
+    ("E08", "en", "Before you move, go through all your checks and captures – here Bxf7+."),
+    ("E41", "cs", "Než táhneš, projdi všechny své šachy a braní – tady Vfe1+."),
+    ("E41", "en", "Before you move, go through all your checks and captures – here Rfe1+."),
+])
+def test_a_missed_chance_that_lost_no_material_gets_a_tip_about_the_chance(name, lang, habit):
+    analysis, first = window(name)
+    assert texts(analysis, first, lang)[1] == habit
+
+
+@pytest.mark.parametrize("lang, habit", [
+    ("cs", "Když dostaneš šach, porovnej všechna pole, kam může král ustoupit – tady Kf1 místo Kd2. "
+           "Odkud by na něj mohly přijít další šachy?"),
+    ("en", "When in check, compare every square your king can go to – here Kf1 instead of Kd2. "
+           "Where could the next checks come from?"),
+])
+def test_a_king_step_into_mate_after_a_check_gets_a_tip_about_the_king_squares(lang, habit):
+    analysis, first = window("E31")
+    assert texts(analysis, first, lang)[1] == habit
+
+@pytest.mark.parametrize("lang, choice", [
+    ("cs", "Tobě zůstali zdvojení pěšci na sloupci e. To způsobilo až dobrání pěšcem. "
+           "Při dobrání střelcem (Sxe4) by to nenastalo."),
+    ("en", "You are left with doubled pawns on the e-file. That came from taking back with the pawn; "
+           "taking back with the bishop (Bxe4) would have avoided it."),
+])
+def test_a_structural_effect_of_a_trade_is_tied_to_the_choice_of_recapturing_piece(lang, choice):
+    analysis, first = window("E05")
+    assert texts(analysis, first, lang)[0].endswith(choice)
+    assert teaching.trade_verdict(analysis, first + 1, lang).endswith(choice)
+
+@pytest.mark.parametrize("lang, told, unsaid", [
+    ("cs", "Napíchnutí: za králem stála dáma na d8. V partii král uhnul na d6 a střelec ji vzal.",
+     ("musel", "dvě výhody")),
+    ("en", "Skewer: the queen on d8 stood behind the king. In the game the king moved to d6 and the bishop took the queen.",
+     ("had to", "two jobs")),
+])
+def test_a_check_that_won_the_queen_behind_the_king_tells_the_skewer_from_the_game(lang, told, unsaid):
+    # 13.Bg5+ Kd6 14.Bxd8: the engine also had ...Nf6, so the king's step is told as what happened, not a necessity.
+    analysis, ply = window("E02S")
+    point = texts(analysis, ply, lang)[0]
+    assert told in point
+    assert not any(x in point for x in unsaid)
+
+@pytest.mark.parametrize("name, lang, cause, repeated, then", [
+    ("E28", "cs", "Pěšec z e5 kryl jezdce na d4 a zavíral diagonálu od d4 k pěšci na g7.",
+     ["Tvůj pěšec z e5", "Když odešel"], ""),
+    ("E28", "en", "The pawn on e5 guarded the knight on d4 and blocked the diagonal from d4 to the pawn on g7.",
+     ["Your pawn on e5 was guarding", "Once it left"], ""),
+    ("E16", "cs", "Dáma z d3 kryla jezdce na d2.", ["Tvoje dáma z d3"], " Když odešla, soupeř ho vzal (Dxd2)."),
+    ("E16", "en", "The queen on d3 guarded the knight on d2.", ["Your queen on d3 was guarding"],
+     " Once it left, your opponent took it (Qxd2)."),
+])
+def test_the_cause_of_an_error_is_told_once(name, lang, cause, repeated, then):
+    # Game 28, 11…exf4 Qxd4 and game 16, 18.Qb1 Qxd2: the cause sentence already says what the moved piece guarded,
+    # so the older "abandoned" sentence adds only the capture, and only when the card has not narrated it yet.
+    analysis, first = window(name)
+    point = texts(analysis, first, lang)[0]
+    assert point.count(cause) == 1, point
+    assert not any(phrase in point for phrase in repeated), point
+    assert cause + then in point, point
+
+def from_start(moves: list[str]) -> dict:
+    board, rows = chess.Board(), []
+    for i, uci in enumerate(moves):
+        rows.append([EVEN, [[[uci], 30, None, [60, 900, 40]]], [], [uci, "human" if i % 2 == 0 else "engine"]])
+        board.push_uci(uci)
+    rows.append([EVEN, [[[next(iter(board.legal_moves)).uci()], 30, None, [60, 900, 40]]], [], None])
+    analysis = build(chess.STARTING_FEN, "white", rows)
+    analysis["opening"] = {"eco": "B01", "name": "Scandinavian Defense", "ply": 2}
+    return analysis
+
+
+@pytest.mark.parametrize("moves, cs, en", [
+    (["e2e4", "e7e5"], "Oba hráči postavili do středu pěšce: bílý na e4, černý na e5. Pěšci se tak navzájem zablokovali.",
+     "Both players put a pawn in the centre: White on e4, Black on e5. The two pawns blocked each other."),
+    (["e2e4", "d7d5"], "Bílý postavil do středu pěšce na e4 a černý ho napadl tahem d5.",
+     "White put a pawn in the centre on e4, and Black attacked it with d5."),
+    (["e2e4", "g8f6", "b1c3", "f6e4", "c3e4", "d7d5"], "Oba hráči postavili do středu pěšce: bílý na e4, černý na d5.",
+     "Both players put a pawn in the centre: White on e4, Black on d5."),
+    (["e2e4", "c7c6"], "Bílý obsadil střed pěšcem na e4, zatímco černý pěšcem z c6 hlídal d5.",
+     "White claimed the centre with the pawn on e4, while Black used the pawn on c6 to control d5."),
+])
+def test_the_opening_sentence_tells_how_the_centre_pawns_met(moves, cs, en):
+    # The pawn on e4 is attacked only while it still stands there; after ...Nxe4 Nxe4 d5 it is gone.
+    analysis = from_start(moves)
+    assert teaching._start(analysis, "cs", None).endswith(" " + cs)
+    assert teaching._start(analysis, "en", None).endswith(" " + en)

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { badgeTarget, coachedAt, commentTarget, gradeBadge, gradesWanted, keepPlayed, moveLabel, stillPlayed } from "./liveCoach";
+import { afterConfirm, badgeTarget, coachedAt, commentTarget, gradeBadge, gradeLook, gradesWanted, keepPlayed, moveLabel, stillPlayed } from "./liveCoach";
 
 const START = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 const h = (uci: string) => ({ uci, by: "human" as const });
@@ -76,10 +76,36 @@ describe("live coach", () => {
     expect(blunder.orig).toBe("f3");
     expect(blunder.customSvg?.html).toContain("grade-badge grade-badge--blunder\"");
     expect(blunder.customSvg?.html).toContain(">??</text>");
-    const more = gradeBadge("h7", "more", true).customSvg?.html ?? "";
-    expect(more).toContain("grade-badge--more grade-badge--tentative");
+    const more = gradeBadge("h7", "more", "preliminary").customSvg?.html ?? "";
+    expect(more).toContain("grade-badge--more grade-badge--preliminary");
     expect(more).toContain("<path");
     expect(more).not.toContain("<text");
+    // Too close to call: a neutral "…", no class and no colour verdict.
+    const pending = gradeBadge("h7", "inaccuracy", "pending").customSvg?.html ?? "";
+    expect(pending).toContain("grade-badge grade-badge--pending\"");
+    expect(pending).toContain(">…</text>");
+    expect(pending).not.toContain("inaccuracy");
+  });
+
+  it("keeps an estimate an estimate until a confirmation comes", () => {
+    const base = { ply: 4, uci: "d1h5", san: "Qh5", text: "", tier: "engine" as const };
+    const quick = { ...base, cls: "excellent" as const, final: false, preliminary: true, pending: false };
+    const checking = { ...base, cls: "inaccuracy" as const, final: false, preliminary: false, pending: true };
+    expect(gradeLook(quick)).toBe("preliminary");
+    expect(gradeLook(checking)).toBe("pending");
+    expect(gradeLook({ final: true })).toBe("final");
+    expect(gradeLook({ tentative: true })).toBe("pending");
+
+    // A failed confirmation (no answer) or one the server could not save stays non-final, with its old look.
+    expect(afterConfirm(quick, null)).toMatchObject({ final: false, unconfirmed: true, cls: "excellent" });
+    expect(gradeLook(afterConfirm(quick, null))).toBe("preliminary");
+    expect(gradeLook(afterConfirm(checking, null))).toBe("pending");
+    const unsaved = { ...quick, unconfirmed: true };
+    expect(gradeLook(afterConfirm(quick, unsaved))).toBe("preliminary");
+    // A confirmed answer replaces the estimate.
+    const confirmed = { ...base, cls: "good" as const, final: true, preliminary: false, pending: false };
+    expect(afterConfirm(quick, confirmed)).toBe(confirmed);
+    expect(gradeLook(afterConfirm(checking, confirmed))).toBe("final");
   });
 
   it("numbers moves from the start position", () => {

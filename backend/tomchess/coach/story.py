@@ -11,6 +11,7 @@ lesson tied to one of those moments is attached to its paragraph; the other less
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 
 import chess
@@ -34,6 +35,12 @@ MATE_EN = {1: "mate in one", 2: "mate in two", 3: "mate in three"}
 TIMES_CS = {2: "dvakrát", 3: "třikrát", 4: "čtyřikrát", 5: "pětkrát", 6: "šestkrát", 7: "sedmkrát", 8: "osmkrát"}
 TIMES_EN = {2: "twice", 3: "three times", 4: "four times", 5: "five times", 6: "six times", 7: "seven times",
             8: "eight times"}
+# "4 points up" in an exchange verdict and "4 points of material up" in the plans tell the same count.
+MATERIAL_UP = re.compile(r"(\d+) (?:body|bodů|bod|points?)(?: materiálu| of material)? (?:víc|up)\b")
+# Whom an exchange verdict (teaching.trade_verdict) says the trade helped: 1 the player, -1 the opponent.
+TRADE_HELPED = {"The trade helped you.": 1, "Výměna pomohla tobě.": 1,
+                "The trade helped your opponent.": -1, "Výměna pomohla soupeři.": -1}
+TRADE_PROSPECTS = ("your prospects after the trade are better", "máš po výměně lepší vyhlídky")
 
 
 def state(score: float) -> int:
@@ -46,6 +53,30 @@ def state(score: float) -> int:
     if score > .15:
         return WORSE
     return LOST
+
+
+# The words for a standing use finer bands of the same expected score than the five states: from BIG up to
+# won it is a big advantage, from SLIGHT up to better only slightly better, from equal up to SLIGHTLY_WORSE
+# only slightly worse; between SLIGHTLY_WORSE and SLIGHT the position is level.
+BIG, SLIGHT, SLIGHTLY_WORSE = .75, .57, .43
+
+
+def band(score: float) -> str:
+    if score >= .85:
+        return "won"
+    if score >= BIG:
+        return "big"
+    if score >= .65:
+        return "better"
+    if score >= SLIGHT:
+        return "slight"
+    if score > SLIGHTLY_WORSE:
+        return "level"
+    if score > .35:
+        return "slightly_worse"
+    if score > .15:
+        return "worse"
+    return "lost"
 
 
 @dataclass
@@ -66,8 +97,12 @@ class Moment:
     weight: float
 
 
+def _scores(analysis: dict, human: str) -> list[float]:
+    return [ep(p["eval"], human) for p in analysis["positions"]]
+
+
 def _states(analysis: dict, human: str) -> list[int]:
-    return [state(ep(p["eval"], human)) for p in analysis["positions"]]
+    return [state(s) for s in _scores(analysis, human)]
 
 
 def endgame(board: chess.Board) -> bool:
@@ -94,21 +129,44 @@ def _phase(analysis: dict, m: dict, en: bool) -> str:
     return ""
 
 
-def _standing(s: int, en: bool) -> str:
+def _standing(score: float, en: bool) -> str:
+    """The standing at one position, in the words of its band."""
     if en:
-        return {WON: "you were winning", BETTER: "you were better", EQUAL: "the position was level",
-                WORSE: "you were worse", LOST: "you were losing"}[s]
-    return {WON: "jsi měl vyhráno", BETTER: "jsi stál lépe", EQUAL: "byla pozice vyrovnaná",
-            WORSE: "jsi stál hůř", LOST: "jsi stál na prohru"}[s]
+        return {"won": "you were winning", "big": "you had a big advantage", "better": "you were better",
+                "slight": "you were slightly better", "level": "the position was level",
+                "slightly_worse": "you were slightly worse", "worse": "you were worse",
+                "lost": "you were losing"}[band(score)]
+    return {"won": "jsi měl vyhráno", "big": "jsi měl velkou výhodu", "better": "jsi stál lépe",
+            "slight": "jsi stál o něco lépe", "level": "byla pozice vyrovnaná", "slightly_worse": "jsi stál o něco hůř",
+            "worse": "jsi stál hůř", "lost": "jsi stál na prohru"}[band(score)]
 
 
-def _verdict(before: int, after: int, en: bool) -> str:
-    """The state after a turning point; "only better" when an advantage shrank but stayed."""
-    if after == BETTER and before == WON:
-        return "After that you were only better." if en else "Potom už jsi stál jen lépe."
-    if after == WORSE and before == LOST:
-        return "After that you were only worse." if en else "Potom už jsi stál jen hůř."
-    return ("After that " + _standing(after, en) + ".") if en else ("Potom už " + _standing(after, en) + ".")
+def _verdict(before: int, score: float, en: bool) -> str:
+    """The standing right after a turning point (``score``); "only" when an advantage shrank but stayed."""
+    b = band(score)
+    if before == WON and b == "big":
+        return "After that you still had a big advantage." if en else "Potom jsi měl pořád velkou výhodu."
+    shrank = ((before == WON and b == "better") or (before >= BETTER and b == "slight")
+              or (before == LOST and b == "worse") or (before <= WORSE and b == "slightly_worse"))
+    if shrank:
+        words = _standing(score, en)
+        return (words.replace("you were ", "After that you were only ") + ".") if en else (
+            "Potom už jsi stál jen " + words.split("jsi stál ")[1] + ".")
+    return ("After that " + _standing(score, en) + ".") if en else ("Potom už " + _standing(score, en) + ".")
+
+
+def _slipped(before: int, score: float, en: bool) -> str:
+    """How much of an advantage the player's own move gave away, judged right after it; empty if none."""
+    if state(score) >= before:
+        return ""
+    b = band(score)
+    if b in ("big", "better"):
+        return "This is where you gave away part of your advantage." if en else "Tady jsi o část výhody přišel."
+    if b == "slight":
+        if before == WON:
+            return "This is where you gave away most of your advantage." if en else "Tady jsi o většinu výhody přišel."
+        return "Your lead shrank." if en else "Tvůj náskok se zmenšil."
+    return "This is where you let the advantage slip." if en else "Tady ses o výhodu připravil."
 
 
 def _move_in(fullmove: int) -> str:
@@ -301,22 +359,122 @@ def _what(analysis: dict, m: dict, mine: bool, lang: str) -> str:
     return card
 
 
+def _plain(text: str) -> str:
+    return " ".join(text.lower().replace("’", "'").split()).rstrip(".")
+
+
+def _better(sentence: str) -> bool:
+    return sentence.startswith(("Lepší", "Better"))
+
+
+def _reasons(analysis: dict, m: dict, lang: str, what: str) -> tuple[str, list[str]]:
+    """The player's error explained further: what the moved piece stopped doing and the concrete better move with
+    its verified why, each when the coach can prove it and the decision text does not say it yet.
+
+    Returns the decision text and the sentences to add after it. The cause goes before the alternative; a verified
+    better move replaces the card's plainer alternative and the line after it; with neither alternative in the
+    text, the card's alternative is added.
+    """
+    said = _plain(what)
+    cause_fn, reason_fn = getattr(T, "decision_cause", None), getattr(T, "better_reason", None)
+    cause = (cause_fn(analysis, m["ply"], lang) or "") if cause_fn else ""
+    reason = (reason_fn(analysis, m["ply"], lang) or "") if reason_fn else ""
+    cause = cause if cause and _plain(cause) not in said else ""
+    parts = formulate.sentences(what)
+    alternative = next((i for i, s in enumerate(parts) if i and _better(s)), None)
+    head, tail = (parts[:alternative], parts[alternative:]) if alternative is not None else (parts, [])
+    if reason and _plain(reason) not in said:
+        tail = [reason]
+    elif not reason and not tail and not (parts and _better(parts[0])):
+        card = formulate.sentences(T._lesson(analysis, m["ply"], lang).point)
+        extra = next((s for s in card if _better(s) and _plain(s) not in said), "")
+        if extra:
+            return (what, [cause, extra] if cause else [extra])
+    if not cause and tail == parts[alternative or len(parts):]:
+        return what, []
+    return " ".join(head), ([cause] if cause else []) + tail
+
+
 def _first_sentence(text: str) -> str:
     parts = formulate.sentences(text)
     return parts[0] if parts else text
 
 
-def _now(s: int, own: bool, en: bool) -> str:
-    """The standing an error led to, as the end of "... went wrong with X and ..."."""
+def _trade_way(text: str) -> int:
+    """Whom an exchange verdict says the trade helped: 1 the player, -1 the opponent, 0 neither."""
+    sentences = formulate.sentences(text)
+    helped = next((TRADE_HELPED[s] for s in sentences if s in TRADE_HELPED), 0)
+    return helped or (1 if any(p in text for p in TRADE_PROSPECTS) else 0)
+
+
+def _trade(analysis: dict, ply: int, human: str, en: bool, said: str = "") -> list[str]:
+    """The verified verdict on the played exchange move ``ply`` belongs to (the same for every move of it), as
+    sentences, without those ``said`` already has; [] when there is none.
+
+    The story repeats it only when the exchange was a turning point: the player's state after its last move
+    differs from the state before its first move in the direction the verdict gives (helped the player: better,
+    helped the opponent: worse). Otherwise the verdict stays on the card alone."""
+    verdict = getattr(T, "trade_verdict", None)
+    span = getattr(T, "_exchange_span", None)
+    text = (verdict(analysis, ply, "en" if en else "cs") or "") if verdict and span else ""
+    way = _trade_way(text)
+    if not way:
+        return []
+    try:
+        bounds = span(analysis["moves"], analysis["positions"], ply)
+    except (KeyError, IndexError):
+        return []
+    if not bounds:
+        return []
+    scores = _scores(analysis, human)
+    if (state(scores[bounds[1] + 1]) - state(scores[bounds[0]])) * way <= 0:
+        return []
+    known = _plain(said)
+    return [s for s in formulate.sentences(text) if _plain(s) not in known]
+
+
+def _with_trades(analysis: dict, told: list[tuple[str, int | None]], human: str, en: bool,
+                 said: str = "") -> list[str]:
+    """Sentences naming moves (with the ply each names), each exchange verdict after the last sentence naming a
+    move of that exchange, once."""
+    verdicts = [_trade(analysis, ply, human, en, said) if ply is not None else [] for _, ply in told]
+    out: list[str] = []
+    for i, (sentence, _) in enumerate(told):
+        out.append(sentence)
+        if verdicts[i] and verdicts[i] not in verdicts[i + 1:] and verdicts[i][0] not in out:
+            out += verdicts[i]
+    return out
+
+
+def _consequence(before: int, score: float, own: bool, en: bool, again: bool = False) -> str:
+    """The standing right after a named error (``score``), as the end of "... went wrong with X and ..."."""
+    after, b = state(score), band(score)
     if own:
-        return ({BETTER: "only a smaller edge was left", EQUAL: "the position was level", WORSE: "you were worse",
-                 LOST: "you were losing", WON: "you were still winning"} if en else
-                {BETTER: "zbyla ti jen menší výhoda", EQUAL: "pozice se vyrovnala", WORSE: "stál jsi hůř",
-                 LOST: "stál jsi na prohru", WON: "dál jsi měl vyhráno"})[s]
-    return ({WON: "you were winning", BETTER: "you were better", EQUAL: "the position was level again",
-             WORSE: "you were only worse", LOST: "you were still losing"} if en else
-            {WON: "měl jsi vyhráno", BETTER: "stál jsi lépe", EQUAL: "pozice se vyrovnala",
-             WORSE: "stál jsi už jen hůř", LOST: "dál jsi stál na prohru"})[s]
+        if before >= BETTER and after <= WORSE:
+            return "the game turned" if en else "hra se obrátila"
+        return ({"won": "you were still winning", "big": "you still had a big advantage",
+                 "better": "only a smaller edge was left", "slight": "only a slight edge was left",
+                 "level": "the position was level", "slightly_worse": "you were slightly worse",
+                 "worse": "you were worse", "lost": "you were losing"} if en else
+                {"won": "dál jsi měl vyhráno", "big": "zbyla ti pořád velká výhoda",
+                 "better": "zbyla ti jen menší výhoda", "slight": "zbyla ti jen malá výhoda",
+                 "level": "pozice se vyrovnala", "slightly_worse": "stál jsi o něco hůř",
+                 "worse": "stál jsi hůř", "lost": "stál jsi na prohru"})[b]
+    if again and after >= BETTER:
+        return ({"won": "you were winning again", "big": "you had a big advantage again",
+                 "better": "you were better again"} if en else
+                {"won": "zase jsi měl vyhráno", "big": "zase jsi měl velkou výhodu",
+                 "better": "zase jsi stál lépe"})[b]
+    if before <= WORSE and after >= BETTER:
+        return "the game turned" if en else "hra se obrátila"
+    return ({"won": "you were winning", "big": "you had a big advantage", "better": "you were better",
+             "slight": "you were slightly better", "level": "the position was level",
+             "slightly_worse": "you were only slightly worse", "worse": "you were only worse",
+             "lost": "you were still losing"} if en else
+            {"won": "měl jsi vyhráno", "big": "měl jsi velkou výhodu", "better": "stál jsi lépe",
+             "slight": "stál jsi o něco lépe", "level": "pozice se vyrovnala",
+             "slightly_worse": "stál jsi už jen o něco hůř", "worse": "stál jsi už jen hůř",
+             "lost": "dál jsi stál na prohru"})[b]
 
 
 def _drift(origin: int, before: int, then: str, en: bool) -> str:
@@ -341,53 +499,101 @@ def _drift(origin: int, before: int, then: str, en: bool) -> str:
 
 
 def _link(analysis: dict, states: list[int], human: str, start: int, end: int, told: int | None,
-          en: bool) -> tuple[str, int | None]:
-    """One sentence on how the standing got from the last told state to the moment at ``end``, and the ply of
-    the move it names (None when it names none)."""
+          en: bool, said: str = "") -> tuple[str, int | None]:
+    """How the standing got from the last told state to the moment at ``end``, and the ply of the last move it
+    names (None when it names none).
+
+    Every named error is followed by the standing right after it, never by a later one. The last error named is
+    the last one that changed the state before ``end``; the error before it is named too when it started from
+    the told state, otherwise the text says the position changed several times in between. "Did not make use
+    of it" is said only when the state came back within two plies. A named move that belongs to a played
+    exchange brings the exchange's verdict, unless ``said`` (the story so far) already has it.
+    """
     moves = analysis["moves"]
-    before = states[end]
+    scores = _scores(analysis, human)
+    target = states[end]
     first = told is None
     then = ("Before that," if first else "Then") if en else ("Předtím" if first else "Pak")
-    if first and all(s == before for s in states[start:end + 1]):
-        return (("Until then " + _standing(before, en) + ".") if en else
-                ("Do té chvíle " + _standing(before, en) + ".")), None
+    if first and all(s == target for s in states[start:end + 1]):
+        return (("Until then " + _standing(scores[end], en) + ".") if en else
+                ("Do té chvíle " + _standing(scores[end], en) + ".")), None
     origin = states[start] if first else told
     errs = [m for m in moves[start:end] if m["cls"] in BAD and states[m["ply"]] != states[m["ply"] + 1]]
 
     def named(m: dict) -> str:
         return T._numbered(chess.Board(analysis["positions"][m["ply"]]["fen"]), [m["uci"]], en, 1)
 
-    if origin == before:
-        if not errs:
+    def wrong(m: dict, opener: str, second: str = "", again: bool = False) -> str:
+        """``second``: "again" when the same side erred twice in a row, "but" when the other side answered."""
+        own = m["color"] == human
+        tail = _consequence(states[m["ply"]], scores[m["ply"] + 1], own, en, again)
+        if en:
+            who = "you" if own else "your opponent"
+            opener = "Later, though," if second == "but" else opener
+            return f"{opener} {who} {'again ' if second == 'again' else ''}went wrong with {named(m)} and {tail}."
+        word = {"again": "znovu ", "but": "ale "}.get(second, "")
+        subject = f"jsi {word}chyboval" if own else ("ale soupeř chyboval" if second == "but" else
+                                                    f"soupeř {word}chyboval")
+        return f"{opener} {subject} tahem {named(m)} a {tail}."
+
+    def unused(m: dict) -> str:
+        if m["color"] == human:
+            return (f"{then} you went wrong with {named(m)}, but your opponent did not make use of it." if en else
+                    f"{then} jsi chyboval tahem {named(m)}, ale soupeř to nevyužil.")
+        return (f"{then} your opponent went wrong with {named(m)}, but you did not make use of it." if en else
+                f"{then} soupeř chyboval tahem {named(m)}, ale ty jsi to nevyužil.")
+
+    def came_back(k: int) -> bool:
+        """The state before move ``k`` was back within two plies and stayed until the moment."""
+        back = next((j for j in (k + 2, k + 3) if j <= end and states[j] == states[k]), None)
+        return back is not None and all(s == states[k] for s in states[back:end + 1])
+
+    def later(k: int) -> list[tuple[str, None]]:
+        """A change no error caused between the last named error and the moment, told on its own."""
+        return [] if states[k + 1] == target else [
+            (_drift(states[k + 1], target, "After that" if en else "Potom", en), None)]
+
+    def say(*told: tuple[str, int | None]) -> str:
+        return " ".join(_with_trades(analysis, list(told), human, en, said))
+
+    if not errs:
+        if origin == target:
             if not first:
                 return "", None
-            return (("Before this move " + _standing(before, en) + ".") if en else
-                    ("Před tímto tahem " + _standing(before, en) + ".")), None
-        e = errs[0]
-        if e["color"] == human:
-            return (f"{then} you went wrong with {named(e)}, but your opponent did not make use of it." if en else
-                    f"{then} jsi chyboval tahem {named(e)}, ale soupeř to nevyužil."), e["ply"]
-        return (f"{then} your opponent went wrong with {named(e)}, but you did not make use of it." if en else
-                f"{then} soupeř chyboval tahem {named(e)}, ale ty jsi to nevyužil."), e["ply"]
-    up = before > origin
-    errs = [m for m in errs if (m["color"] != human) == up
-            and (states[m["ply"] + 1] - states[m["ply"]]) * (1 if up else -1) > 0]
-    if not errs:
-        return _drift(origin, before, then, en), None
-    e = max(errs, key=lambda m: (abs(states[m["ply"] + 1] - states[m["ply"]]), m["ply"]))
-    own = e["color"] == human
-    flipped = (origin - EQUAL) * (before - EQUAL) < 0
-    if en:
-        who = "you" if own else "your opponent"
-        tail = "the game turned" if flipped else _now(before, own, en)
-        return f"{then} {who} went wrong with {named(e)} and {tail}.", e["ply"]
-    tail = "hra se obrátila" if flipped else _now(before, own, en)
-    return (f"{then} jsi chyboval tahem {named(e)} a {tail}." if own else
-            f"{then} soupeř chyboval tahem {named(e)} a {tail}."), e["ply"]
+            return (("Before this move " + _standing(scores[end], en) + ".") if en else
+                    ("Před tímto tahem " + _standing(scores[end], en) + ".")), None
+        return _drift(origin, target, then, en), None
+    last = errs[-1]
+    k = last["ply"]
+    if states[k] == origin:
+        if target == origin and came_back(k):
+            return say((unused(last), k)), k
+        return say((wrong(last, then), k), *later(k)), k
+    if len(errs) >= 2 and states[errs[-2]["ply"]] == origin:
+        e = errs[-2]
+        if target == origin and e["color"] != last["color"] and came_back(e["ply"]):
+            return say((unused(e), e["ply"])), e["ply"]
+        same = e["color"] == last["color"]
+        again = last["color"] != human and origin >= BETTER
+        return say((wrong(e, then), e["ply"]),
+                   (wrong(last, "Then" if en else "Potom", "again" if same else "but", again), k), *later(k)), k
+    if len(errs) == 1:
+        return say((_drift(origin, states[k], then, en), None), (wrong(last, "Then" if en else "Potom"), k),
+                   *later(k)), k
+    if len(_sides(states[start:k + 1])) > 2:
+        several = ("Before that, the lead changed hands several times." if first else
+                   "The lead changed hands several times in between.") if en else (
+            "Předtím se vedení několikrát změnilo." if first else "Vedení se mezitím několikrát změnilo.")
+    else:
+        several = ("Before that, your position changed several times." if first else
+                   "Your position changed several times in between.") if en else (
+            "Předtím se tvoje pozice několikrát změnila." if first else "Tvoje pozice se mezitím několikrát změnila.")
+    return say((several, None), (wrong(last, "Then" if en else "Pak"), k), *later(k)), k
 
 
-def _lead(analysis: dict, moment: Moment, m: dict, en: bool, told_phase: str = "") -> str:
-    """``told_phase``: the phase the previous moment already named; the same phase is not repeated."""
+def _lead(analysis: dict, moment: Moment, m: dict, en: bool, told_phase: str = "", biggest: bool = True) -> str:
+    """``told_phase``: the phase the previous moment already named; the same phase is not repeated.
+    ``biggest``: a missed chance is the player's largest loss of the game, so it may be called the biggest."""
     phase = _phase(analysis, m, en)
     if phase == told_phase:
         phase = ""
@@ -406,6 +612,8 @@ def _lead(analysis: dict, moment: Moment, m: dict, en: bool, told_phase: str = "
         return f"{phase[0].upper() + phase[1:]} jsi u tahu {number} přehlédl mat." if phase else (
             f"U tahu {number} jsi přehlédl mat.")
     if moment.kind == "missed":
+        if not biggest:
+            return f"You had a good chance{at}, at {number}." if en else f"Dobrou příležitost jsi měl{at} u tahu {number}."
         return f"Your biggest chance came{at}, at {number}." if en else f"Největší šanci jsi měl{at} u tahu {number}."
     if moment.kind == "good":
         return f"Your best moment came{at} with {number}." if en else f"Nejlepší chvíli jsi měl{at} tahem {number}."
@@ -424,7 +632,9 @@ def _moment_texts(analysis: dict, chosen: list[Moment], human: str,
     en = lang == "en"
     moves = analysis["moves"]
     states = _states(analysis, human)
+    scores = _scores(analysis, human)
     mates = _mate_group(analysis, human)
+    top = max((x["loss"] for x in _mine(analysis, human)), default=0.0)
     told: int | None = None
     told_phase = ""
     start = 0
@@ -433,11 +643,12 @@ def _moment_texts(analysis: dict, chosen: list[Moment], human: str,
         m = moves[moment.ply]
         mine = m["by"] == "human"
         before, after = states[m["ply"]], states[m["ply"] + 1]
+        score = scores[m["ply"] + 1]
         number = T._numbered(chess.Board(analysis["positions"][m["ply"]]["fen"]), [m["uci"]], en, 1)
-        lead = _lead(analysis, moment, m, en, told_phase)
+        lead = _lead(analysis, moment, m, en, told_phase, biggest=m["loss"] >= top - 1e-9)
         told_phase = _phase(analysis, m, en)
         link, named = ("", None) if (told is None and moment.kind == "good") else _link(
-            analysis, states, human, start, m["ply"], told, en)
+            analysis, states, human, start, m["ply"], told, en, " ".join(t for t, *_ in out))
         parts = [lead, link] if told is None else [link, lead]
         must = [lead, link]
         if not mine and m["cls"] in BAD and moment.kind == "decisive":
@@ -446,28 +657,40 @@ def _moment_texts(analysis: dict, chosen: list[Moment], human: str,
             parts.append(blame)
             must.append(blame)
         if moment.kind == "slip":
-            settled = _settled(states, m["ply"])
-            slip = (("This is where you let the advantage slip." if settled <= EQUAL else
-                     "This is where you gave away part of your advantage.") if en else
-                    ("Tady ses o výhodu připravil." if settled <= EQUAL else "Tady jsi o část výhody přišel."))
+            slip = _slipped(before, score, en)
             parts.append(slip)
             must.append(slip)
         what = _what(analysis, m, mine, lang)
-        parts.append(what)
-        must.append(_first_sentence(what))
+        reasons: list[str] = []
+        own_error = mine and m["cls"] in BAD and moment.kind in ("slip", "decisive", "instructive")
+        if own_error:
+            what, reasons = _reasons(analysis, m, lang, what)
+        # For the player's own error the sentences that say what went wrong are kept, not just the move.
+        must += formulate.sentences(what)[:3] if own_error else [_first_sentence(what)]
+        body = formulate.sentences(what) + reasons
+        trade = [] if moment.kind == "mate" or m["missedMate"] else _trade(
+            analysis, m["ply"], human, en, " ".join([*(t for t, *_ in out), link, *body]))
+        if trade:
+            # The exchange this move belongs to is judged once, before the better move like on its card.
+            at = next((i for i, s in enumerate(body) if i and _better(s)), len(body))
+            body[at:at] = trade
+        parts += body
+        must += reasons + trade
         if m["missedMate"] and mates and m["ply"] == mates[0]["ply"]:
             count = _mate_count(analysis, mates, en)
             parts.append(count)
             must.append(count)
         told, start = after, m["ply"] + 1
         if moment.kind != "good" and after != before:
-            verdict = _verdict(before, after, en)
+            verdict = _verdict(before, score, en)
             parts.append(verdict)
             must.append(verdict)
             nxt = m["ply"] + 1
             if nxt < len(moves) and moves[nxt]["cls"] in BAD and (states[nxt + 1] - after) * (before - after) > 0:
-                parts.append(("Your opponent did not make use of it." if mine else "You did not make use of it.") if en else
-                             ("Soupeř to ale nevyužil." if mine else "Ty jsi to ale nevyužil."))
+                unused = (("Your opponent did not make use of it." if mine else "You did not make use of it.") if en else
+                          ("Soupeř to ale nevyužil." if mine else "Ty jsi to ale nevyužil."))
+                parts.append(unused)
+                must.append(unused)  # the next moment's link starts from the standing this sentence tells
                 told, start = states[nxt + 1], nxt + 1
         out.append((" ".join(p for p in parts if p), [s for s in must if s], link, named))
     return out
@@ -549,9 +772,18 @@ def _intro(analysis: dict, human: str, result: dict, lang: str) -> str:
             "Vyrovnaná partie, která skončila remízou.")
     own = [m for m in moves if m["color"] == human and not m["forced"]]
     quality = T._quality(analysis["accuracy"][human], True, en, len(own))
-    if quality and _mate_group(analysis, human) and (analysis["accuracy"][human] or 0) >= 80:
+    accuracy = analysis["accuracy"][human] or 0
+    decisive = _decisive(analysis, states, human, result) if winner and winner != human else None
+    if quality and _mate_group(analysis, human) and accuracy >= 80:
         # High accuracy and an overlooked mate in the same game: say both, never "very accurately" alone.
         quality = "You played accurately, but you overlooked a mate." if en else "Hrál jsi přesně, jen jsi přehlédl mat."
+    elif quality and accuracy >= 80 and decisive is not None and moves[decisive]["color"] == human \
+            and moves[decisive]["cls"] in BAD:
+        # A lost game the player's own error decided is never "played accurately" alone.
+        m = moves[decisive]
+        number = T._numbered(chess.Board(analysis["positions"][m["ply"]]["fen"]), [m["uci"]], en, 1)
+        quality = (f"You played accurately for most of the game, but {number} decided it." if en else
+                   f"Většinu partie jsi hrál přesně, ale rozhodl tah {number}.")
     return " ".join(filter(None, [text, quality]))
 
 
@@ -686,7 +918,10 @@ def _plans(analysis: dict, human: str, lang: str) -> tuple[str, int | None]:
                           f"{'Ty jsi měl' if balance > 0 else 'Soupeř měl'} o {abs(balance)} bodů materiálu víc."))
     if not sentences:
         return "", None
-    lead = "After the opening: " if en else "Po zahájení: "
+    if ply % 2 == 0:
+        lead = f"After move {ply // 2}: " if en else f"Po {ply // 2}. tahu: "
+    else:
+        lead = "After the opening: " if en else "Po zahájení: "
     first = sentences[0]
     first = first[0].lower() + first[1:]
     return lead + " ".join([first] + sentences[1:3]), ply - 1
@@ -766,20 +1001,30 @@ def story(game: dict, analysis: dict, lang: str) -> list[Paragraph]:
     for (_, _, group), (_, _, following) in zip(narrative, narrative[1:]):
         p, nxt = group[0], following[0]
         link, named = links.get(nxt.key, ("", None))
-        if p.key == "plans" and p.ply is not None and named is not None and named < p.ply and nxt.text.startswith(link + " "):
-            # The change happened before the position the plans describe: tell it there, in game order.
-            p.text, p.must = f"{link} {p.text}", [link, *p.must]
+        if p.key == "plans" and p.ply is not None and named is not None and named <= p.ply and nxt.text.startswith(link + " "):
+            # The change happened by the position the plans describe: tell it there, in game order.
+            counted = set(MATERIAL_UP.findall(link))
+            plans_text = formulate.sentences(p.text)
+            plans_text = plans_text[:1] + [s for s in plans_text[1:] if not set(MATERIAL_UP.findall(s)) & counted]
+            p.text, p.must = " ".join([link, *plans_text]), [link, *p.must]
             nxt.text, nxt.must = nxt.text[len(link) + 1:], [s for s in nxt.must if s != link]
     for _, _, paragraphs in narrative:
         out.extend(paragraphs)
-    out.append(Paragraph("end", T._finish(result, human, analysis, en)))
     attached = {p.key for p in out if p.attach}
+    # A lesson read anywhere but under its own move names the move it is about.
+    elsewhere = {p.key: p.ply for p in lessons if p.ply is not None and (p.ply not in plies or p.key not in attached)}
+    # A lesson without its own moment still comes before the final result, never after the mate.
     out.extend(Paragraph(p.key, p.text) for p in lessons if p.key not in attached)
+    out.append(Paragraph("end", T._finish(result, human, analysis, en)))
     first = True
     for p in out:
         if p.key.startswith("lesson"):
-            label = ("Next time: " if en else "Pro příště: ") if first else ("Also: " if en else "A ještě: ")
-            p.text, first = label + p.text, False
+            label = ("Next time" if en else "Pro příště") if first else ("Also" if en else "A ještě")
+            if (at := elsewhere.get(p.key)) is not None and at < len(moves):
+                m = moves[at]
+                number = T._numbered(chess.Board(analysis["positions"][at]["fen"]), [m["uci"]], en, 1)
+                label += f" (at {number})" if en else f" (k tahu {number})"
+            p.text, first = f"{label}: {p.text}", False
     if not lessons and (plain := _no_lesson(analysis, human, en)):
         out.append(plain)
     return [p for p in out if p.text]

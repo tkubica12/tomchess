@@ -32,8 +32,8 @@ import { useGame } from "./useGame";
 import { GameOverCard } from "./GameOverCard";
 import { CoachCard, type PromptView } from "./CoachCard";
 import { useLiveCoach } from "./useLiveCoach";
-import { badgeTarget, gradeBadge } from "./liveCoach";
-import { promptPosition } from "./promptView";
+import { badgeTarget, gradeBadge, gradeLook } from "./liveCoach";
+import { hintShapes, previewOf, previewStatus, promptPosition, shownCheck } from "./promptView";
 import { samePosition } from "../review/branch";
 import { opponentHint, opponentName } from "../i18n/labels";
 
@@ -68,21 +68,24 @@ export function GameScreen({ gameId }: { gameId: string }) {
   const myTurn = Boolean(state && active && state.turn === myColor && !pending);
   const dests = useMemo(() => (state && myTurn && live ? legalDests(state.fen) : undefined), [state, myTurn, live]);
 
-  // The grade of the player's latest move sits on its square; a revealed solution shows its first move.
+  // The grade of the player's latest move sits on its square; a revealed hint marks the squares it names and a
+  // revealed solution shows its first move.
   const training = Boolean(state && active && state.mode === "training" && !pending);
   const graded = training && state ? badgeTarget(state.moves, coach.comments) : null;
-  const solution = graded && coach.enabled && coach.revealed.solution ? graded.comment.prompt?.solution : undefined;
+  const prompt = graded && coach.enabled && gradeLook(graded.comment) !== "pending" ? graded.comment.prompt : undefined;
+  const solution = prompt && coach.revealed.solution ? prompt.solution : undefined;
+  const hinted = prompt && coach.revealed.hint && !coach.revealed.solution ? prompt : undefined;
   const shapes = useMemo(() => {
-    const list: DrawShape[] = [];
+    const list: DrawShape[] = [...hintShapes(hinted, shownFen)];
     const first = solution?.moves[0];
     if (solution && first && samePosition(solution.fen, shownFen)) {
       list.push({ orig: first.slice(0, 2) as Key, dest: first.slice(2, 4) as Key, brush: "best" });
     }
     if (graded?.comment.cls && (live || (viewPly !== null && viewPly === graded.ply + 1))) {
-      list.push(gradeBadge(graded.uci.slice(2, 4) as Key, graded.comment.cls, graded.comment.tentative));
+      list.push(gradeBadge(graded.uci.slice(2, 4) as Key, graded.comment.cls, gradeLook(graded.comment)));
     }
     return list;
-  }, [graded, solution, shownFen, live, viewPly]);
+  }, [graded, solution, hinted, shownFen, live, viewPly]);
 
   const now = useNow(Boolean(state?.clock?.running) && active && !pending);
   const clock = state ? clockAt(state.clock, game.receivedAt, pending ? pending.at : now) : null;
@@ -225,6 +228,8 @@ export function GameScreen({ gameId }: { gameId: string }) {
     if (game.reconnecting) return t("game.reconnecting");
     if (pending) return t("game.sending");
     if (!active) return "";
+    // Another position on the board (a hint, a solution, the score sheet): its own side to move and check.
+    if (!live) return previewStatus(shownFen, previewOf(shownPly, state.moves));
     if (state.paused) return t("game.paused");
     if (state.turn === myColor) return state.check ? `${t("game.check")} · ${t("game.yourTurn")}` : t("game.yourTurn");
     return t("game.theirTurn");
@@ -260,9 +265,11 @@ export function GameScreen({ gameId }: { gameId: string }) {
   };
 
   const modeLabel = t(`game.mode.${state.mode}`);
+  // While a hint or solution is open, a phone keeps the board in view as the card scrolls (screens.css).
+  const promptOpen = Boolean(prompt && (coach.revealed.hint || coach.revealed.solution));
 
   return (
-    <div className={`game${active ? " game--active" : " game--over"}`}>
+    <div className={`game${active ? " game--active" : " game--over"}${promptOpen ? " game--prompt" : ""}`}>
       <header className="game__bar">
         <a className="btn btn--quiet btn--icon" aria-label={t("game.home")} {...linkProps(paths.home())}>
           <IconBack />
@@ -286,7 +293,7 @@ export function GameScreen({ gameId }: { gameId: string }) {
             movableColor={active && live && !pending ? myColor : undefined}
             dests={dests}
             lastMove={lastMoveKeys(lastUci)}
-            check={live ? state.check && !pending : false}
+            check={live ? state.check && !pending : shownCheck(shownFen)}
             premove={active && live}
             onMove={onBoardMove}
             syncKey={syncKey}

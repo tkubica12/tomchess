@@ -1,6 +1,6 @@
 import type { DrawShape } from "chessground/draw";
 import type { Key } from "chessground/types";
-import type { GameState, MoveClass, MoveRecord } from "../api/types";
+import type { GameState, LiveComment, MoveClass, MoveRecord } from "../api/types";
 import { figurine } from "../lib/chess";
 import { CLASS_ICON, CLASS_MARK } from "../review/classes";
 
@@ -70,29 +70,53 @@ export function badgeTarget<T extends CoachedMove>(moves: Moves, comments: reado
 }
 
 /**
+ * How a grade is shown: the review's own grade ("final"), an estimate whose sign is clear ("preliminary": the word,
+ * marked as such) or an estimate too close to call ("pending": "…", no word, no colour and no text yet).
+ */
+export type GradeLook = "final" | "preliminary" | "pending";
+
+type Settled = Pick<LiveComment, "final" | "preliminary" | "pending" | "tentative" | "unconfirmed">;
+
+export function gradeLook(comment: Settled): GradeLook {
+  if (comment.pending ?? comment.tentative) return "pending";
+  if (comment.preliminary || comment.unconfirmed || comment.final === false) return "preliminary";
+  return "final";
+}
+
+/**
+ * The comment shown once a confirmation answers (``next``) or fails (``null``): only a confirmed answer replaces the
+ * estimate as final; otherwise the estimate stays an estimate, never final.
+ */
+export function afterConfirm(shown: LiveComment, next: LiveComment | null): LiveComment {
+  if (next && next.final !== false && !next.unconfirmed) return next;
+  return { ...(next ?? shown), final: false, unconfirmed: true };
+}
+
+/**
  * A chess.com-style grade badge at the top-right corner of ``square``, drawn by chessground over the pieces
  * (its custom layer ignores the pointer). The square spans 0–100; the inks come from CSS (board.css).
  * It stays in the corner, clear of the square's centre where an arrow ends, and the rank numbers sit at
- * the foot of the edge squares, so neither hides under it.
+ * the foot of the edge squares, so neither hides under it. A pending grade is a neutral "…", a preliminary one
+ * has a dashed rim.
  */
-export function gradeBadge(square: Key, cls: MoveClass, tentative = false): DrawShape {
+export function gradeBadge(square: Key, cls: MoveClass, look: GradeLook = "final"): DrawShape {
   const [cx, cy, r] = [78, 22, 20.5];
-  const mark = CLASS_MARK[cls];
-  const icon = CLASS_ICON[cls];
+  const mark = look === "pending" ? "…" : CLASS_MARK[cls];
+  const icon = look === "pending" ? undefined : CLASS_ICON[cls];
   let ink = "";
   if (mark) {
     ink = `<text class="grade-badge__mark" x="${cx}" y="${cy}" dy="0.35em" text-anchor="middle" font-size="${mark.length > 1 ? 25 : 29}">${mark}</text>`;
   } else if (icon) {
     // A touch bolder than in the text glyph: the badge is small on a phone.
-    const look = icon.solid ? `class="grade-badge__solid"` : `class="grade-badge__icon" stroke-width="${(icon.weight ?? 2.6) + 0.4}"`;
-    ink = `<svg x="${cx - 12}" y="${cy - 12}" width="24" height="24" viewBox="0 0 24 24" overflow="visible"><path ${look} d="${icon.d}"/></svg>`;
+    const paint = icon.solid ? `class="grade-badge__solid"` : `class="grade-badge__icon" stroke-width="${(icon.weight ?? 2.6) + 0.4}"`;
+    ink = `<svg x="${cx - 12}" y="${cy - 12}" width="24" height="24" viewBox="0 0 24 24" overflow="visible"><path ${paint} d="${icon.d}"/></svg>`;
   }
-  const tone = tentative ? " grade-badge--tentative" : "";
+  const tone = look === "pending" ? "grade-badge--pending" : `grade-badge--${cls}${look === "preliminary" ? " grade-badge--preliminary" : ""}`;
   return {
     orig: square,
     customSvg: {
       html:
-        `<g class="grade-badge grade-badge--${cls}${tone}">` +
+        `<g class="grade-badge ${tone}">` +
         `<circle class="grade-badge__shadow" cx="${cx}" cy="${cy + 2.5}" r="${r}"/>` +
         `<circle class="grade-badge__disc" cx="${cx}" cy="${cy}" r="${r}"/>${ink}</g>`,
     },

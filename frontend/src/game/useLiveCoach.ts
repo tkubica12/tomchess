@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, api } from "../api/client";
 import type { GameState, LiveComment } from "../api/types";
 import { t } from "../i18n";
-import { coachedAt, commentTarget, gradesWanted, keepPlayed, latestHumanPly, stillPlayed, type Asked, type CoachedMove } from "./liveCoach";
+import { afterConfirm, coachedAt, commentTarget, gradesWanted, keepPlayed, latestHumanPly, stillPlayed, type Asked, type CoachedMove } from "./liveCoach";
 
 export interface ShownComment extends CoachedMove {
   comment: LiveComment;
@@ -26,6 +26,8 @@ export interface LiveCoach {
 }
 
 const KEEP = 3;
+/** One more try of a failed confirmation, a little later. */
+const RETRY_MS = 4000;
 const SILENT = new Set(["coach_comments_off", "not_training", "game_not_active", "invalid_ply"]);
 const HIDDEN: Revealed = { hint: false, solution: false };
 
@@ -54,6 +56,7 @@ export function useLiveCoach(state: GameState | null, applyState: (next: GameSta
   const inflight = useRef<AbortController | null>(null);
   // Confirmations run on beside the next move's grade: a new move does not cancel them.
   const confirming = useRef(new Set<AbortController>());
+  const retries = useRef(new Set<number>());
   const latest = useRef(state?.moves ?? []);
 
   const enabled = Boolean(training && (override ?? state?.coachComments));
@@ -67,19 +70,37 @@ export function useLiveCoach(state: GameState | null, applyState: (next: GameSta
     setThinking(null);
   };
 
-  // A quick grade the review's deeper search could still change is confirmed by it and replaced in place, so a
-  // training grade never turns from good to bad (or back) in the review. Failures keep the quick grade.
-  const confirm = (gameId: string, target: CoachedMove) => {
+  // A quick grade is an estimate: the review's own search confirms it in the background and the answer replaces it
+  // in place. Its values are saved with the game and the review reuses them, so the confirmed grade is the review's.
+  // A confirmation that fails (or is not saved) keeps the estimate, never final, and is asked once more later.
+  const confirm = (gameId: string, target: CoachedMove, retry = true) => {
     const controller = new AbortController();
     confirming.current.add(controller);
+    const settle = (next: LiveComment | null) =>
+      setComments((list) =>
+        list.map((c) => (c.ply === target.ply && c.uci === target.uci && c.line === target.line ? { ...c, comment: afterConfirm(c.comment, next) } : c)),
+      );
+    const again = () => {
+      if (!retry) return;
+      const timer = window.setTimeout(() => {
+        retries.current.delete(timer);
+        if (stillPlayed(latest.current, target)) confirm(gameId, target, false);
+      }, RETRY_MS);
+      retries.current.add(timer);
+    };
     api
       .liveComment(gameId, target.ply, controller.signal, true)
       .then((comment) => {
         if (controller.signal.aborted || (comment.uci && comment.uci !== target.uci)) return;
         if (!stillPlayed(latest.current, target)) return;
-        setComments((list) => list.map((c) => (c.ply === target.ply && c.uci === target.uci ? { ...c, comment } : c)));
+        settle(comment);
+        if (comment.final === false || comment.unconfirmed) again();
       })
-      .catch(() => undefined)
+      .catch(() => {
+        if (controller.signal.aborted || !stillPlayed(latest.current, target)) return;
+        settle(null);
+        again();
+      })
       .finally(() => confirming.current.delete(controller));
   };
 
@@ -130,6 +151,7 @@ export function useLiveCoach(state: GameState | null, applyState: (next: GameSta
     () => () => {
       inflight.current?.abort();
       confirming.current.forEach((controller) => controller.abort());
+      retries.current.forEach((timer) => window.clearTimeout(timer));
     },
     [],
   );

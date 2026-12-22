@@ -222,7 +222,12 @@ PHRASES = {
     "Lopez Countergambit": "Lópezův protigambit",
     "Modern Gambit": "moderní gambit",
     "Queen's Knight": "varianta s dámským jezdcem",
-    "Slav Invitation": "slovanské pozvání",
+    "Slav Invitation": "s možným přechodem do slovanské obrany",
+    "Sicilian Invitation": "s možným přechodem do sicilské obrany",
+    "Pirc Invitation": "s možným přechodem do Pircovy obrany",
+    "Queen's Gambit Invitation": "s možným přechodem do dámského gambitu",
+    "Scotch Invitation Declined": "odmítnutý přechod do skotské hry",
+    "Bird Invitation": "varianta 2. Sb5",
     "Small Center Defense": "obrana malým středem",
     "Three Knights Game": "hra tří jezdců",
 }

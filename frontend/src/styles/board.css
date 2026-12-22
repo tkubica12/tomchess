@@ -130,9 +130,13 @@
   fill: var(--card);
 }
 
-/* A borderline grade is an estimate: neutral ink instead of the class colour. */
-.board .grade-badge--tentative .grade-badge__disc {
+/* A grade still being checked is a neutral "…"; a preliminary one keeps its colour with a dashed rim. */
+.board .grade-badge--pending .grade-badge__disc {
   fill: var(--card-ink-2);
+}
+
+.board .grade-badge--preliminary .grade-badge__disc {
+  stroke-dasharray: 6 4;
 }
 
 @keyframes grade-pop {

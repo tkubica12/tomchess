@@ -385,9 +385,13 @@ export interface ImportResult {
 
 // ------------------------------------------------------ live comments (stage 3)
 
-/** The answer to a live prompt: ``moves`` (UCI) and ``san`` are played from ``fen``. */
+/**
+ * The answer to a live prompt, in words about the pieces where they stand on ``fen`` (the prompt's board);
+ * ``line`` is the same in notation, shown small under the words. ``moves`` (UCI) and ``san`` are played from ``fen``.
+ */
 export interface LiveSolution {
   text: string;
+  line?: string;
   moves: string[];
   san: string[];
   fen: string;
@@ -397,6 +401,8 @@ export interface LiveSolution {
 export interface LivePrompt {
   question: string;
   hint?: string;
+  /** Squares the hint names on the prompt's board: marked there (the arrow comes only with the solution). */
+  hintSquares?: string[];
   solution?: LiveSolution;
 }
 
@@ -405,14 +411,22 @@ export interface LiveComment {
   ply: number;
   uci: string;
   san: string;
+  /** The grade; while ``pending`` only the server's guess, never shown. */
   cls: MoveClass | null;
-  /** Borderline grade: shown neutrally as an estimate, not in its class colour. */
-  tentative?: boolean;
   /**
-   * False for a quick grade that the review's own deeper search could still change: the client asks again with
-   * ``confirm`` and replaces it, so training and the review agree. Missing on older cached answers (= final).
+   * False for a quick estimate: the client asks again with ``confirm`` and the review's own search, saved with the
+   * game and reused by the review, replaces it in place, so the confirmed grade is the review's grade. Missing on
+   * older cached answers (= final).
    */
   final?: boolean;
+  /** An estimate whose sign is clear: its word is shown, marked as preliminary until it is confirmed. */
+  preliminary?: boolean;
+  /** An estimate too close to call: no word, no colour and no text until the confirmation comes ("…"). */
+  pending?: boolean;
+  /** Older name of ``pending``. */
+  tentative?: boolean;
+  /** The confirmation failed or could not be saved: the answer stays an estimate (the client retries once). */
+  unconfirmed?: boolean;
   /** 0–2 short sentences; empty for routine moves and whenever coach comments are off. */
   text: string;
   prompt?: LivePrompt;

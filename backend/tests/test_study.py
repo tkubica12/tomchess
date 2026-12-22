@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import re
 
 import chess
 import pytest
@@ -9,8 +10,10 @@ import pytest
 from tomchess.analysis.classify import refresh_review_grades, summarise
 from tomchess.analysis.grade import grade_move
 from tomchess.analysis.motifs import forks
+from tomchess.coach import story as story_module
 from tomchess.coach import teaching
 from tomchess.coach.service import Coach
+from tomchess.coach.story import BETTER, WORSE, Moment, _intro, _link, _moment_texts, _scores, _states, band, state
 from tomchess.coach.story import story as story_paragraphs
 from tomchess.coach.study import _BETTER, MAX_FORMULATED, story_groups, summary_text
 from tomchess.storage import MemoryRepository
@@ -511,6 +514,44 @@ def anchored(paragraphs):
     return plies
 
 
+CLAIMS = {"en": (("winning", "won"), ("big advantage", "big"), ("slightly better", "slight"), ("slight edge", "slight"),
+                 ("better", "better"), ("smaller edge", "better"), ("level", "level"),
+                 ("slightly worse", "slightly_worse"), ("worse", "worse"), ("losing", "lost"), ("turned", "turned")),
+          "cs": (("vyhráno", "won"), ("velk", "big"), ("o něco lépe", "slight"), ("malá výhoda", "slight"),
+                 ("lépe", "better"), ("menší výhoda", "better"), ("vyrovna", "level"),
+                 ("o něco hůř", "slightly_worse"), ("hůř", "worse"), ("prohru", "lost"), ("obrátila", "turned"))}
+
+
+def assert_named_states(text, a, human, lang, ply=None):
+    """Every move the story names with a standing ("went wrong with X and ...") and the verdict of the moment at
+    ``ply`` must say the standing right after that move, never a later one; "did not make use of it" needs the
+    standing back within two plies. Returns how many claims were checked."""
+    en = lang == "en"
+    scores, states = _scores(a, human), _states(a, human)
+    labels = {teaching._numbered(chess.Board(a["positions"][m["ply"]]["fen"]), [m["uci"]], en, 1).replace("\xa0", " "):
+              m["ply"] for m in a["moves"]}
+    text = text.replace("\xa0", " ")
+    named = (r"went wrong with (\d+(?:\.|…) \S+?)(?: and ([^.]+)|(, but [^.]+))\." if en else
+             r"chyboval tahem (\d+(?:\.|…) \S+?)(?: a ([^.]+)|(, ale [^.]+))\.")
+    claims = [(labels[x], tail) for x, tail, _ in re.findall(named, text) if tail]
+    unused = [labels[x] for x, _, gone in re.findall(named, text) if gone]
+    if ply is not None:
+        verdict = re.search(r"After that ((?:you|the position) [^.]+)\." if en else r"Potom ((?:už|jsi měl pořád) [^.]+)\.",
+                            text)
+        if verdict:
+            claims.append((ply, verdict.group(1)))
+    for k, tail in claims:
+        claim = next(b for word, b in CLAIMS[lang] if word in tail)
+        before, after = states[k], state(scores[k + 1])
+        if claim == "turned":
+            assert (before >= BETTER and after <= WORSE) or (before <= WORSE and after >= BETTER), (k, tail)
+        else:
+            assert band(scores[k + 1]) == claim, (k, tail, round(scores[k + 1], 3))
+    for k in unused:
+        assert states[k] in states[k + 2:k + 4], (k, "the standing did not come back within two plies")
+    return len(claims) + len(unused)
+
+
 def qa_game():
     """1.e4 e5 2.Bc4 c6 3.Qh5 Nf6?? 4.Qh3?? (Qxf7# was mate) h6 5.Qe6+??"""
     g, a = study_data("e4 e5 Bc4 c6 Qh5 Nf6 Qh3 h6 Qe6+", winner="black", reason="resign")
@@ -581,6 +622,8 @@ def test_intro_and_turning_points_follow_every_change_of_lead(lang):
             "Then your opponent went wrong with 4… Ng8 and the game turned.") in text
     assert ("Největší šanci" if cs else "biggest chance") not in text
     assert anchored(paragraphs) == [4, 10]
+    assert sum(assert_named_states(p.text, a, "white", lang, p.ply if p.key.startswith("moment") else None)
+               for p in paragraphs) >= 3
 
     g, a = study_data(line, winner="black", reason="resign")
     rescore(a, [0, 0, -300, -300, -300, 0, 0, 0, 0, 0, -300, -300, -600, -600, -600, -700, -800])
@@ -654,3 +697,246 @@ def test_a_phase_the_previous_moment_named_is_not_repeated(lang):
     assert phase == ("after the queen trade" if en else "po výměně dam")
     assert phase in _lead(a, Moment("instructive", 0, 0.1), first, en)
     assert phase not in _lead(a, Moment("instructive", 1, 0.1), second, en, phase)
+
+
+SHUFFLE = ("Nf3 Nf6 Ng1 Ng8 " * 3).strip()
+
+
+def norm(text):
+    return text.replace("\xa0", " ")
+
+
+@pytest.mark.parametrize("lang", ["cs", "en"])
+def test_a_named_error_gets_the_standing_right_after_it_and_a_later_return_its_own_cause(lang):
+    """Game 23: 22…Ne5 left the player (Black) slightly worse; only the opponent's later error gave the edge back."""
+    g, a = study_data(SHUFFLE, color="black", winner="black", reason="resign")
+    rescore(a, [0, 0, -700, -700, -700, -700, 146, 150, 150, -234, -234, -234, -234], "black")
+    states = _states(a, "black")
+    link, named = _link(a, states, "black", 2, 10, states[2], lang == "en")
+    assert norm(link) == ("Pak jsi chyboval tahem 3… Jf6 a stál jsi o něco hůř. "
+                          "Potom ale soupeř chyboval tahem 5. Jf3 a zase jsi stál lépe." if lang == "cs" else
+                          "Then you went wrong with 3… Nf6 and you were slightly worse. "
+                          "Later, though, your opponent went wrong with 5. Nf3 and you were better again.")
+    assert named == 8 and assert_named_states(link, a, "black", lang) == 2
+
+
+@pytest.mark.parametrize("lang", ["cs", "en"])
+@pytest.mark.parametrize("back", [6, 8])
+def test_did_not_make_use_of_it_only_when_the_standing_came_back_within_two_plies(lang, back):
+    """Game 47: 22.Be5 lost a level position; the opponent's return is told as its own error, not as 22.Be5's result."""
+    cs = lang == "cs"
+    g, a = study_data(SHUFFLE, winner="black", reason="resign")
+    rescore(a, [0, 0, 0, 0, 5] + [-477] * (back - 5) + [0] * (13 - back))
+    states = _states(a, "white")
+    link, _ = _link(a, states, "white", 2, 10, states[2], not cs)
+    if back == 6:
+        expected = ("Pak jsi chyboval tahem 3. Jf3, ale soupeř to nevyužil." if cs else
+                    "Then you went wrong with 3. Nf3, but your opponent did not make use of it.")
+    else:
+        expected = ("Pak jsi chyboval tahem 3. Jf3 a stál jsi na prohru. "
+                    "Potom ale soupeř chyboval tahem 4… Jg8 a pozice se vyrovnala." if cs else
+                    "Then you went wrong with 3. Nf3 and you were losing. "
+                    "Later, though, your opponent went wrong with 4… Ng8 and the position was level.")
+    assert norm(link) == expected and assert_named_states(link, a, "white", lang)
+
+
+@pytest.mark.parametrize("lang", ["cs", "en"])
+@pytest.mark.parametrize("own", [3, 7])
+def test_an_early_opponent_error_is_unused_only_when_it_was_given_straight_back(lang, own):
+    """Game 10: 7.Nf3 gave the player (Black) a won game he kept for a long time; 20…Qg6 threw it away later."""
+    cs = lang == "cs"
+    g, a = study_data(SHUFFLE, color="black", winner="black", reason="resign")
+    rescore(a, [0, 0, 0] + [-700] * (own - 2) + [0] * (12 - own), "black")
+    link, named = _link(a, _states(a, "black"), "black", 0, 10, None, not cs)
+    if own == 3:
+        expected = ("Předtím soupeř chyboval tahem 2. Jg1, ale ty jsi to nevyužil." if cs else
+                    "Before that, your opponent went wrong with 2. Ng1, but you did not make use of it.")
+    else:
+        expected = ("Předtím soupeř chyboval tahem 2. Jg1 a měl jsi vyhráno. "
+                    "Potom jsi ale chyboval tahem 4… Jg8 a pozice se vyrovnala." if cs else
+                    "Before that, your opponent went wrong with 2. Ng1 and you were winning. "
+                    "Later, though, you went wrong with 4… Ng8 and the position was level.")
+    assert norm(link) == expected and assert_named_states(link, a, "black", lang)
+
+
+@pytest.mark.parametrize("lang", ["cs", "en"])
+def test_slip_and_verdict_of_one_move_tell_the_same_moment(lang):
+    """Game 30: after 9…Be6 the player (Black) was still slightly better, and 10.b4 gave more back at once."""
+    cs = lang == "cs"
+    g, a = study_data(SHUFFLE, color="black", winner="black", reason="resign")
+    rescore(a, [-700] * 4 + [-100] + [-289] * 8, "black")
+    [(text, must, _, _)] = _moment_texts(a, [Moment("slip", 3, .3)], "black", lang)
+    for sentence in (("Tady jsi o většinu výhody přišel.", "Potom už jsi stál jen o něco lépe.",
+                      "Soupeř to ale nevyužil.") if cs else
+                     ("This is where you gave away most of your advantage.", "After that you were only slightly better.",
+                      "Your opponent did not make use of it.")):
+        assert sentence in text and sentence in must
+    assert ("vyrovnan" if cs else "level") not in text and ("o část" if cs else "part of") not in text
+    assert assert_named_states(text, a, "black", lang, 3)
+
+
+@pytest.mark.parametrize("lang", ["cs", "en"])
+@pytest.mark.parametrize("before, after, cs_text, en_text", [
+    (220, 120, ("Tvůj náskok se zmenšil.", "Potom už jsi stál jen o něco lépe."),
+     ("Your lead shrank.", "After that you were only slightly better.")),
+    (220, 0, ("Tady ses o výhodu připravil.", "Potom už byla pozice vyrovnaná."),
+     ("This is where you let the advantage slip.", "After that the position was level.")),
+    (700, 450, ("Tady jsi o část výhody přišel.", "Potom jsi měl pořád velkou výhodu."),
+     ("This is where you gave away part of your advantage.", "After that you still had a big advantage.")),
+])
+def test_a_slip_is_worded_by_how_much_of_the_lead_is_left(lang, before, after, cs_text, en_text):
+    """Games 09 and 21: a small drop near the threshold only shrank the lead; game 02: +4.5 is still a big advantage."""
+    g, a = study_data(SHUFFLE, winner="white", reason="resign")
+    rescore(a, [before] * 3 + [after] * 10)
+    [(text, _, _, _)] = _moment_texts(a, [Moment("slip", 2, .2)], "white", lang)
+    assert all(s in text for s in (cs_text if lang == "cs" else en_text))
+    assert assert_named_states(text, a, "white", lang, 2)
+
+
+@pytest.mark.parametrize("lang", ["cs", "en"])
+@pytest.mark.parametrize("later, biggest", [(-700, False), (-100, True)])
+def test_only_the_largest_missed_gain_is_the_biggest_chance(lang, later, biggest):
+    g, a = study_data(SHUFFLE, winner="black", reason="resign")
+    rescore(a, [300, 0, 0] + [later] * 10)
+    [(text, _, _, _)] = _moment_texts(a, [Moment("missed", 0, .3)], "white", lang)
+    assert text.startswith(("Největší šanci jsi měl" if lang == "cs" else "Your biggest chance came") if biggest else
+                           ("Dobrou příležitost jsi měl" if lang == "cs" else "You had a good chance"))
+
+
+@pytest.mark.parametrize("lang", ["cs", "en"])
+def test_a_lesson_read_away_from_its_move_names_the_move(lang, monkeypatch):
+    """Games 26 and 28: a tip about another move must not read as if it were about the moment above it."""
+    cs = lang == "cs"
+    g, a = study_data(SHUFFLE, winner="black", reason="resign")
+    rescore(a, [300] * 5 + [-300] * 8)
+    monkeypatch.setattr(story_module, "moments", lambda *args: [Moment("decisive", 4, .5)])
+    monkeypatch.setattr(teaching, "_plan", lambda *args: {4: ("x", "Habit A."), 5: ("y", "Habit B."),
+                                                          10: ("z", "Habit C.")})
+    paragraphs = story_paragraphs(g, a, lang)
+    lessons = {p.key: (norm(p.text), p.attach) for p in paragraphs if p.key.startswith("lesson")}
+    assert lessons == {"lesson0": ("Pro příště: Habit A." if cs else "Next time: Habit A.", "moment0"),
+                       "lesson1": ("A ještě (k tahu 3… Jf6): Habit B." if cs else "Also (at 3… Nf6): Habit B.", "moment0"),
+                       "lesson2": ("A ještě (k tahu 6. Jg1): Habit C." if cs else "Also (at 6. Ng1): Habit C.", None)}
+    # Games 30, 40, 44 and 46: a lesson without its own moment is read before the result, not after the mate.
+    assert paragraphs[-1].key == "end"
+
+
+@pytest.mark.parametrize("lang", ["cs", "en"])
+def test_a_lost_game_decided_by_the_players_blunder_is_not_very_accurate(lang):
+    """Games 36 and 45: high accuracy, yet the player's own move decided the loss."""
+    g, a = study_data(SHUFFLE, winner="black", reason="resign")
+    rescore(a, [0] * 5 + [-700] * 8)
+    a["accuracy"]["white"] = 92
+    intro = norm(_intro(a, "white", g["result"], lang))
+    assert ("Většinu partie jsi hrál přesně, ale rozhodl tah 3. Jf3." if lang == "cs" else
+            "You played accurately for most of the game, but 3. Nf3 decided it.") in intro
+    assert ("velmi přesně" if lang == "cs" else "very accurately") not in intro
+
+
+@pytest.mark.parametrize("lang", ["cs", "en"])
+@pytest.mark.parametrize("verified", [True, False])
+def test_own_error_brings_its_cause_and_the_verified_better_move_and_the_rewrite_keeps_them(lang, verified,
+                                                                                            monkeypatch):
+    """Game 06 (14.b4, 38.a8=Q): what the move stopped doing and the concrete alternative with its reason."""
+    cs = lang == "cs"
+    cause = "Jezdec z g1 přestal krýt pole e2." if cs else "The knight on g1 stopped guarding e2."
+    reason = ("Lepší bylo zahrát d4, protože pěšec by kryl e5." if cs else
+              "Better was d4, because the pawn would cover e5.")
+    plain_better = "Lepší bylo zahrát Jc3." if cs else "Better was Nc3."
+    went = "Tvůj jezdec z g1 táhl na f3." if cs else "Your knight from g1 went to f3."
+    g, a = study_data(SHUFFLE, winner="black", reason="resign")
+    rescore(a, [0] * 5 + [-700] * 8)
+    monkeypatch.setattr(story_module, "moments", lambda *args: [Moment("decisive", 4, .5)])
+    monkeypatch.setattr(teaching, "_decision", lambda *args: f"{went} {plain_better}")
+    monkeypatch.setattr(teaching, "decision_cause", lambda _a, ply, _l: cause if verified and ply == 4 else "",
+                        raising=False)
+    monkeypatch.setattr(teaching, "better_reason", lambda _a, ply, _l: reason if verified and ply == 4 else "",
+                        raising=False)
+    paragraphs = story_paragraphs(g, a, lang)
+    moment = next(p for p in paragraphs if p.key == "moment0")
+    text = norm(moment.text)
+    if not verified:
+        assert f"{went} {plain_better}" in text and cause not in text and reason not in text
+        return
+    assert text.count(went) == 1 and plain_better not in text
+    assert text.index(went) < text.index(cause) < text.index(reason) < text.index("Potom" if cs else "After that")
+    group = next(x for x in story_groups(paragraphs) if x.key == "moment0")
+    kept = norm(" ".join(group.facts[f].text for f in group.must))
+    for sentence in (("Rozhodující zlom přišel", "tahem 3. Jf3.", went, cause, reason, "Potom už jsi stál na prohru.")
+                     if cs else ("The decisive turn came", "with 3. Nf3.", went, cause, reason, "After that you were losing.")):
+        assert sentence in kept
+    assert group.max_sentences == len(group.must)
+
+
+def fake_trade(monkeypatch, plies, verdict):
+    """teaching.trade_verdict and the played exchange it judges: ``plies`` are the moves of that exchange."""
+    plies = sorted(plies)
+    monkeypatch.setattr(teaching, "trade_verdict", lambda _a, ply, _l: verdict if ply in plies else "", raising=False)
+    monkeypatch.setattr(teaching, "_exchange_span", lambda _m, _p, ply: (plies[0], plies[-1]) if ply in plies else None)
+
+
+TRADE_VERDICTS = {
+    "opponent": ("Za střelce a jezdce jsi dostal věž a pěšce. Výměna pomohla soupeři.",
+                 "You gave a bishop and a knight for a rook and a pawn. The trade helped your opponent."),
+    "you": ("Za jezdce jsi dostal střelce. Výměna pomohla tobě.", "You gave a knight for a bishop. The trade helped you."),
+    "prospects": ("Přišel jsi o pěšce, přesto máš po výměně lepší vyhlídky než před ní.",
+                  "You gave up a pawn, yet your prospects after the trade are better than before it."),
+}
+
+
+@pytest.mark.parametrize("lang", ["cs", "en"])
+@pytest.mark.parametrize("span, helped, after", [
+    (range(4, 6), "opponent", "own"),  # level -> losing, and the verdict says it helped the opponent
+    (range(4, 6), "you", None),  # the state got worse, but the verdict says it helped the player
+    (range(4, 8), "opponent", None),  # game 02: the state was back where it started when the exchange ended
+    (range(6, 8), "prospects", "back"),  # losing -> level, and the player's prospects got better
+])
+def test_the_story_repeats_an_exchange_verdict_only_when_the_exchange_turned_the_game_its_way(
+        lang, span, helped, after, monkeypatch):
+    """Game 02 (8.Bxf7+ … 9…Kxf7 kept a won game won): the story judges an exchange only when the player's state
+    after its last move differs from the state before its first move in the verdict's direction, once, after the
+    last named move that belongs to it; otherwise the verdict stays on the card."""
+    cs = lang == "cs"
+    verdict = TRADE_VERDICTS[helped][0 if cs else 1]
+    fake_trade(monkeypatch, span, verdict)
+    g, a = study_data(SHUFFLE, winner="black", reason="resign")
+    rescore(a, [0, 0, 0, 0, 5, -477, -477, -477, 0, 0, 0, 0, 0])
+    states = _states(a, "white")
+    link, _ = _link(a, states, "white", 2, 10, states[2], not cs)
+    own = "Pak jsi chyboval tahem 3. Jf3 a stál jsi na prohru." if cs else "Then you went wrong with 3. Nf3 and you were losing."
+    back = ("Potom ale soupeř chyboval tahem 4… Jg8 a pozice se vyrovnala." if cs else
+            "Later, though, your opponent went wrong with 4… Ng8 and the position was level.")
+    expected = {"own": f"{own} {verdict} {back}", "back": f"{own} {back} {verdict}", None: f"{own} {back}"}[after]
+    assert norm(link) == expected
+    assert assert_named_states(link, a, "white", lang) == 2
+    told, _ = _link(a, states, "white", 2, 10, states[2], not cs, said=f"Dřív. {verdict}")
+    assert norm(told) == f"{own} {back}"
+
+
+@pytest.mark.parametrize("lang", ["cs", "en"])
+@pytest.mark.parametrize("on_card", [False, True])
+@pytest.mark.parametrize("turning", [True, False])
+def test_a_moment_in_an_exchange_judges_it_before_the_better_move_and_the_rewrite_keeps_it(
+        lang, on_card, turning, monkeypatch):
+    """Without a turning point (the opponent's recapture gave the advantage straight back) the verdict is only
+    where the card already has it."""
+    cs = lang == "cs"
+    verdict = "Výměna pomohla soupeři." if cs else "The trade helped your opponent."
+    went = "Tvůj jezdec z g1 táhl na f3." if cs else "Your knight from g1 went to f3."
+    better = "Lepší bylo zahrát Jc3." if cs else "Better was Nc3."
+    fake_trade(monkeypatch, {3, 4, 5}, verdict)
+    monkeypatch.setattr(teaching, "_decision",
+                        lambda *args: f"{went} {verdict} {better}" if on_card else f"{went} {better}")
+    monkeypatch.setattr(teaching, "decision_cause", lambda *args: "", raising=False)
+    monkeypatch.setattr(teaching, "better_reason", lambda *args: "", raising=False)
+    monkeypatch.setattr(story_module, "moments", lambda *args: [Moment("decisive", 4, .5)])
+    g, a = study_data(SHUFFLE, winner="black", reason="resign")
+    rescore(a, [0] * 5 + [-700] * 8 if turning else [0] * 5 + [-700] + [0] * 7)
+    paragraphs = story_paragraphs(g, a, lang)
+    text = norm(next(p for p in paragraphs if p.key == "moment0").text)
+    group = next(x for x in story_groups(paragraphs) if x.key == "moment0")
+    if not (turning or on_card):
+        assert verdict not in text and text.index(went) < text.index(better)
+        return
+    assert text.count(verdict) == 1 and text.index(went) < text.index(verdict) < text.index(better)
+    assert verdict in [norm(group.facts[f].text) for f in group.must]

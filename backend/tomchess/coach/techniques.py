@@ -34,7 +34,8 @@ FAMILIES = {
     "pawn_fork": re.compile(r"vidlič|fork|dvojí útok|double attack", re.I),
     "forced": re.compile(r"jinou možnost|no other|no choice|musel|must", re.I),
     "two": re.compile(r"dvě výhody|two jobs", re.I),
-    "abandoned": re.compile(r"\bkryl[ao]?\b|přestal\w* krýt|was guarding|stopped guarding|no longer guard", re.I),
+    "abandoned": re.compile(r"\bkryl[ao]?\b|přestal\w* krýt|\bguarded\b|was guarding|stopped guarding|no longer guard",
+                            re.I),
     "diagonal": re.compile(r"diagonál|diagonal", re.I),
     "unprepared": re.compile(r"vyloženě chyb|předčasn|not exactly a mistake|premature", re.I),
 }
@@ -546,6 +547,26 @@ def _diagonal(board: chess.Board, move: chess.Move, pv: list[str] | None, mover_
     return ""
 
 
+def _guard_told(board: chess.Board, move: chess.Move, after: chess.Board, reply: chess.Move, card: str,
+                en: bool) -> bool:
+    """The card already says that the moved unit guarded the piece the reply takes (``teaching.decision_cause``)."""
+    target = insight.capture_square(after, reply)
+    origin = chess.square_name(move.from_square)
+    name = re.escape(_name(after, target, en, True))
+    pattern = rf"\bon {origin} guarded {name}" if en else rf"\bz {origin} kryl[ao]? {name}"
+    return re.search(pattern, card) is not None
+
+
+def _capture_after_guard(abandoned: str, after: chess.Board, reply: chess.Move, card: str, en: bool) -> str:
+    """Only what happened to the guarded piece, when the card names the guard but not yet the capture."""
+    target = insight.capture_square(after, reply)
+    name = _name(after, target, en, True)
+    verbs = ("takes", "took", "can take", "could take") if en else ("bere", "vzal", "vzít", "sebral", "sebere")
+    if _san(after, reply, en) in card or any(f"{verb} {name}" in card for verb in verbs):
+        return ""
+    return abandoned.split(". ", 1)[1] if ". " in abandoned else ""
+
+
 def _usable(text: str, card: str, used: set[str], family: str) -> bool:
     pattern = FAMILIES.get(family.removeprefix("better-").removeprefix("reply-"))
     if not text or family in used or (pattern and pattern.search(card)):
@@ -726,7 +747,7 @@ def _sortie(analysis: dict, ply: int, en: bool, card: str = "") -> str:
             lead = ("Your opponent’s sortie is premature." if mistake else
                     "Not exactly a mistake, but your opponent’s sortie is premature.")
         if shown:
-            return f"{lead[:-1]}: in Stockfish’s line the {noun} then has to retreat ({back})."
+            return f"{lead[:-1]}: in Stockfish’s line the {noun} then retreats ({back})."
         dev = ", developing a piece at the same time" if develops else ""
         if mine:
             answer = (f"Your opponent answered {r_san}, attacking {target}{dev}" if actual else
@@ -739,7 +760,7 @@ def _sortie(analysis: dict, ply: int, en: bool, card: str = "") -> str:
     if not mine:
         lead = "Soupeřův výpad je předčasný." if mistake else "Není to vyloženě chyba, ale soupeřův výpad je předčasný."
     if shown:
-        return f"{lead[:-1]}: ve variantě Stockfishe pak {noun} musí ustoupit ({back})."
+        return f"{lead[:-1]}: ve variantě Stockfishe pak {noun} ustupuje ({back})."
     if mine:
         answer = (f"Soupeř odpověděl {r_san} a napadl {target}{' a přitom vyvinul figuru' if develops else ''}" if actual else
                   f"Soupeř může odpovědět {r_san} a napadnout {target}{' a přitom vyvinout figuru' if develops else ''}")
@@ -748,6 +769,41 @@ def _sortie(analysis: dict, ply: int, en: bool, card: str = "") -> str:
                   f"Mohl jsi odpovědět {r_san} a napadnout {target}{' a přitom vyvinout figuru' if develops else ''}")
     retreats = "ustupuje"
     return f"{lead} {answer}; ve variantě Stockfishe pak {noun} {retreats} ({back})."
+
+
+def _played_skewer(analysis: dict, ply: int, en: bool) -> str:
+    """A check with a piece behind the king that the game then won: the king stepped aside and the checking
+    piece took it. Only the game's own moves are told, so a block the engine also had is never ruled out."""
+    moves = analysis["moves"]
+    if ply + 2 >= len(moves):
+        return ""
+    board = chess.Board(analysis["positions"][ply]["fen"])
+    move = chess.Move.from_uci(moves[ply]["uci"])
+    after = board.copy(stack=False)
+    after.push(move)
+    if not after.is_check():
+        return ""
+    reply, take = (chess.Move.from_uci(moves[ply + i]["uci"]) for i in (1, 2))
+    for tech in insight.move_facts(board, move).techniques:
+        if tech.kind != "skewer" or after.piece_type_at(tech.targets[0]) != chess.KING:
+            continue
+        front, behind = tech.targets
+        if reply not in after.legal_moves or reply.from_square != front:
+            continue
+        middle = after.copy(stack=False)
+        middle.push(reply)
+        if (take not in middle.legal_moves or take.from_square != tech.piece or take.to_square != behind
+                or middle.piece_at(behind) != after.piece_at(behind)):
+            continue
+        rear = _name(after, behind, en)
+        field = chess.square_name(reply.to_square)
+        slider = C.EN[after.piece_type_at(tech.piece)] if en else C.CS[after.piece_type_at(tech.piece)][0]
+        if en:
+            return (f"Skewer: {rear} stood behind the king. In the game the king moved to {field} "
+                    f"and the {slider} took the {C.EN[after.piece_type_at(behind)]}.")
+        return (f"Napíchnutí: za králem {_past(after, behind, 'stál')} {rear}. V partii král uhnul na {field} "
+                f"a {slider} {'ho' if _male(after, behind) else 'ji'} {_past(after, tech.piece, 'vzal')}.")
+    return ""
 
 
 def extras(analysis: dict, ply: int, lang: str, card: str, limit: int = 2) -> list[str]:
@@ -779,10 +835,13 @@ def extras(analysis: dict, ply: int, lang: str, card: str, limit: int = 2) -> li
         played = (following.get("played") or {}).get("uci")
         for family, sentence in _facts_sentences(board, move, human, en, line, played=played):
             take(family, sentence)
+        skewer = _played_skewer(analysis, ply, en)
+        take("skewer", skewer)
         take("diagonal", _diagonal(board, move, (line or {}).get("pv"), human, en))
         take("forced", _forced(board, move, False, human, en))
         jobs = _jobs(board, move, insight.move_facts(board, move), human, en, line)
-        if "castling" not in used or not FAMILIES["castling"].search(jobs):
+        # A skewer told from the game already says what the check did.
+        if ("castling" not in used or not FAMILIES["castling"].search(jobs)) and skewer not in out:
             take("two", jobs)
         return out
     if line and line.get("pv"):
@@ -790,7 +849,11 @@ def extras(analysis: dict, ply: int, lang: str, card: str, limit: int = 2) -> li
         if reply in after.legal_moves:
             played = (following.get("played") or {}).get("uci")
             actual = played == reply.uci()
-            take("abandoned", _abandoned(board, move, line["pv"], human, en, actual, played is not None))
+            abandoned = _abandoned(board, move, line["pv"], human, en, actual, played is not None)
+            if abandoned and _guard_told(board, move, after, reply, card, en):
+                take("abandoned-capture", _capture_after_guard(abandoned, after, reply, card, en))
+            else:
+                take("abandoned", abandoned)
             follow = {"pv": line["pv"][1:]} if len(line["pv"]) > 1 else None
             for family, sentence in _facts_sentences(after, reply, not human, en, follow, "reply", actual):
                 take("reply-" + family, sentence)
