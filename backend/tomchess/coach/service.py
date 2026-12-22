@@ -62,14 +62,6 @@ Pravidla:
 ASK_TASK = ("Odpověz přímo na každou část otázky. Začni všemi citacemi z povinnéCitace, bez přeformulování. "
             "Je-li uveden seznam možnéDůvody, přidej z něj aspoň jednu citaci jako konkrétní důvod. "
             "Neodbočuj k jiným tahům ani k procentům.")
-STUDY_CS = ("Jsi šachový trenér začátečníka. Pro každý klíč vyber z jeho ověřených výkladů jediný, který nejlépe "
-            "učí proč tah funguje, jeho důsledky a jak poznat stejný vzor příště. Upřednostni konkrétní radu před "
-            "notací. V souhrnu propoj začátek, hru obou stran, konec a poučení. Neopakuj stejné rady. "
-            'Vrať jen JSON se všemi původními klíči a jediným odkazem z dané skupiny, např. {"0":"[T1]"}.')
-STUDY_EN = ("You coach a chess beginner. For each key select one of its verified readings that best explains why "
-            "the decision matters, what it allows and how to recognise that pattern again. Prefer a concrete habit "
-            "over notation. Connect the opening, both players, the ending and the lesson in the summary. Avoid "
-            'repeating advice. Return only JSON mapping every input key to one ID from that key, e.g. {"0":"[T1]"}.')
 # Only facts with percentages need the rule about them.
 OUTLOOK = "\n- Vyhlídky jsou očekávané skóre podle enginu, ne šance na výhru. Použij pouze příslušnou citaci."
 OUTLOOK_EN = "\n- Outlook is the engine's expected score, not a win probability. Use only its corresponding citation."
@@ -545,17 +537,13 @@ class Coach:
         if not self.enabled:
             raise CoachError(503, "coach_unavailable")
         english = lang == "en"
-        if task == "review":
-            system = STUDY_EN if english else STUDY_CS
-            prompt = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
-        else:
-            prompt = ((TASKS_EN if english else TASKS_CS)[task] + ("\n\nFacts (JSON):\n" if english else "\n\nFakta (JSON):\n")
-                      + json.dumps(facts_for(data, lang), ensure_ascii=False))
-            if retry is not None:
-                prompt += _retry_note(retry, lang)
-            system = SYSTEM_EN if english else SYSTEM
-            if '%"' in prompt:
-                system += OUTLOOK_EN if english else OUTLOOK
+        prompt = ((TASKS_EN if english else TASKS_CS)[task] + ("\n\nFacts (JSON):\n" if english else "\n\nFakta (JSON):\n")
+                  + json.dumps(facts_for(data, lang), ensure_ascii=False))
+        if retry is not None:
+            prompt += _retry_note(retry, lang)
+        system = SYSTEM_EN if english else SYSTEM
+        if '%"' in prompt:
+            system += OUTLOOK_EN if english else OUTLOOK
         try:
             return await self.llm.complete(system, prompt, tier=tier,
                                            max_output_tokens=max_tokens, purpose=task + ("-retry" if retry else ""))

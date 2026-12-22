@@ -29,11 +29,11 @@ On Android, open the site in Chrome and choose **Add to Home screen** or **Insta
 Choose a colour and one of eight difficulty levels. Levels 1–7 are Maia-3, which plays like a person; level 8 is a limited Stockfish. The levels describe how the bot plays, not an equivalent rating on another site.
 
 - **Rated:** The default is **10+5**: ten minutes each, plus five seconds per move. No hints or evaluations appear during play.
-- **Training:** There's no clock, you can take moves back, and you can switch brief coach comments on or off. These live assessments are quick estimates; the post-game review looks deeper.
+- **Training:** There's no clock and you can take moves back. Right after each of your moves you see the same kind of grade the review uses. The coach speaks only when it matters: a capture you missed, a mate in up to three moves, or an attack that wasn't ready yet. It asks a question first and reveals a hint and an example solution when you tap. Switch comments off to keep just the grades. Live grades are quick estimates; the post-game review looks deeper.
 
-TomChess reviews every finished game, even if you close the app. Start replaying as soon as Stockfish finishes. The coach prepares explanations for key decisions by **both players** in the background. Select any move for one clear explanation and a **Next time** tip. When the opening matches a known trap, the coach names it and shows how the bait worked.
+TomChess reviews every finished game, even if you close the app. Start replaying as soon as Stockfish finishes. Select any move, by **either player**, to see what it changed: material, the centre, open files, pawn structure, development, king safety and the right to castle. The coach names techniques such as forks (including pawn forks), pins, skewers, discovered attacks and removing a defender, and says how you could have prevented your opponent's trick. After a trade it says who gained and why, but only when Stockfish agrees. A winning move that skipped a short forced mate is graded **missed win**. **Next time** tips are kept for the game's main lesson and at most two more, so each one counts. When the opening matches a known trap, the coach names it and shows how the bait worked.
 
-The **game summary** follows the opening plans, what each player did well or missed, and where the advantage changed hands. It separates the final position from the result: you can win on time while standing worse, or resign with the better position.
+The **game summary** tells the story in plain words: the plans after the opening, up to three turning points with a **Show on the board** button, how the game was decided and what to take away. It separates the final position from the result: you can win on time while standing worse, or resign with the better position.
 
 The board shows the position **after** the selected move. **Material** counts the pieces. **Outlook** shows your side of the Stockfish evaluation, just like the bar and graph. At 50% the position is level; higher is better for you. It isn't a forecast of your result. Both numbers follow the board even when you flip it or explore a variation. A separate dot tracks the variation on the original game graph. Tap **?** for a short guide to the arrows and piece values.
 
@@ -66,7 +66,7 @@ Suppose you played Black and the game began **1. e4 c5 2. d4 Nc6 3. d5**. The wh
 | --- | --- |
 | [Maia-3](https://github.com/CSSLab/maia3) | Predicts moves people might play at a given skill level. It chooses your opponent's moves and provides a human comparison in reviews. |
 | [Stockfish 19](https://github.com/official-stockfish/Stockfish) | Evaluates positions, compares candidate moves and calculates continuations, including moves you ask about. A limited Stockfish is also the strongest opponent. |
-| [Coach](backend/tomchess/coach) | Code verifies board facts and engine lines. Azure AI Foundry selects complete explanations and practice tips from those facts. Invalid selections fall back to a verified lesson. Free-form questions and training comments are checked separately. |
+| [Coach](backend/tomchess/coach) | Code checks board facts, engine lines and forced mates, and decides every grade and lesson. Azure AI Foundry only turns those facts into natural sentences and cites the facts behind each one. A sentence that adds anything is rejected, and the verified wording is used instead. Training comments come from the engine alone. |
 
 The React and TypeScript client runs in the browser. The FastAPI server owns the position, clocks and result, and runs both chess engines. In Azure, Static Web Apps serves the client and Container Apps runs the API. A queue-triggered job uses the same server image to review games in the background. Cosmos DB stores games and progress.
 
@@ -111,7 +111,7 @@ Open [localhost:5173](http://localhost:5173). The client defaults to `http://loc
 ### 3. Enable real analysis and coaching
 
 - **Chess engines:** For `ENGINE_MODE=real`, install CPU PyTorch separately, point `STOCKFISH_PATH` at the Stockfish executable and set `MAIA_CHECKPOINT` to the Maia-3 5M weights, or leave it empty for the pinned download. The [Dockerfile](backend/Dockerfile) packages both engines and the weights.
-- **Coach:** Set `AZURE_OPENAI_ENDPOINT` and `AZURE_OPENAI_DEPLOYMENT` (default `gpt-6.2-sol`) and provide an authorised Microsoft Entra identity through `DefaultAzureCredential`. Without the endpoint, engine reviews work without AI commentary.
+- **Coach:** Set `AZURE_OPENAI_ENDPOINT` and `AZURE_OPENAI_DEPLOYMENT` (default `gpt-6.2-sol`) and provide an authorised Microsoft Entra identity through `DefaultAzureCredential`. Optionally set `AZURE_OPENAI_REVIEW_DEPLOYMENT` to write review explanations with a different deployment. Without the endpoint, reviews use the verified wording without AI phrasing.
 - **Storage:** With `COSMOS_ENDPOINT` and `STORAGE_ACCOUNT_URL` unset, the API processes reviews in-process. The example uses `LOCAL_DATA_FILE` for local persistence; clear it to keep data only in memory. You don't need a separate worker for local development.
 
 ## Testing and documentation

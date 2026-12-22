@@ -19,7 +19,9 @@ log = logging.getLogger(__name__)
 
 TIMEOUT_S = 45
 
-_SENTENCE = re.compile(r"(?<!\d\.)(?<=[.!?])\s+(?=[A-ZÁČĎÉĚÍŇÓŘŠŤÚŮÝŽ])")
+_SENTENCE = re.compile(r"(?<=[.!?])\s+(?=[A-ZÁČĎÉĚÍŇÓŘŠŤÚŮÝŽ])")
+# A move number such as "12. Jf3" does not end a sentence; a square such as "na e5." does.
+_MOVE_NUMBER = re.compile(r"(?:^|[\s(])\d+\.+$")
 _SQUARE = re.compile(r"(?<![A-Za-z])[a-h][1-8](?![0-9])")
 _SAN = re.compile(r"O-O(?:-O)?|(?<![A-Za-z])[KQRBNDVSJ][a-h1-8]?x?[a-h][1-8](?:=[QRBNDVSJ])?|(?<![A-Za-z])[a-h]x[a-h][1-8]")
 _NUMBER = re.compile(r"(?<![a-h\d])\d+(?!\d)")
@@ -140,7 +142,16 @@ class Group:
 
 
 def sentences(text: str) -> list[str]:
-    return [s.strip() for s in _SENTENCE.split(" ".join(text.split())) if s.strip()]
+    out: list[str] = []
+    for part in _SENTENCE.split(" ".join(text.split())):
+        part = part.strip()
+        if not part:
+            continue
+        if out and _MOVE_NUMBER.search(out[-1]):
+            out[-1] += " " + part
+        else:
+            out.append(part)
+    return out
 
 
 def _scan(text: str) -> Fact:
