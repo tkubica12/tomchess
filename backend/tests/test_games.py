@@ -289,12 +289,23 @@ def test_calibrated_ladder_is_ordered_and_retired_levels_still_resolve(player):
 
     config = player.client.get("/api/config").json()
     ids = [level["id"] for level in config["levels"]]
-    assert ids == ["maia-400", "maia-500", "maia-600", "maia-700", "maia-800", "maia-1000", "maia-1500", "maia-1800"]
+    assert ids == ["maia-400", "maia-800", "maia-1500", "maia-1300-t07", "maia-1500-t05", "maia-2000-t05",
+                   "maia-2500-t03", "stockfish-skill6"]
     assert config["defaultLevel"] == "maia-800"
     ratings = [opponents.get_level(i)["provisionalRating"] for i in ids]
     assert ratings == sorted(ratings) and opponents.get_level("maia-800")["provisionalRating"] == 600
-    assert opponents.get_level("maia-200")["id"] == "maia-400"
-    assert opponents.get_level("maia-1200")["id"] == "maia-1000"
+    replaced = config["replacedLevels"]
+    assert replaced["maia-0"] == "maia-400" and replaced["maia-1000"] == "maia-800"
+    assert replaced["maia-1200"] == "maia-1500" and replaced["maia-1800"] == "maia-1300-t07"
+    assert set(replaced.values()) <= set(ids) and "stockfish-sparring" not in replaced
     assert opponents.get_level("stockfish-sparring") is None and opponents.get_level("nope") is None
-    game = player.new_game(levelId="maia-0")
-    assert game["opponent"]["id"] == "maia-400"
+    game = player.new_game(levelId="maia-1000")
+    assert game["opponent"]["id"] == "maia-800"
+
+
+def test_sharpened_levels_open_with_the_plain_model():
+    from tomchess.engines import opponents
+
+    level = opponents.get_level("maia-1500-t05")
+    assert opponents.sampling(level, 0) == (1.0, 1.0) and opponents.sampling(level, 3) == (1.0, 1.0)
+    assert opponents.sampling(level, 4) == (0.5, 0.9)

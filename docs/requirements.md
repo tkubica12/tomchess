@@ -61,8 +61,8 @@ TomChess je osobní šachová aplikace pro hru a výuku na webu a na Androidu. I
 | ID | Požadavek | Priorita |
 |---|---|---|
 | BOT-1 | Hlavním soupeřem je [Maia-3](https://github.com/CSSLab/maia3). Je trénovaná na předpovídání tahů lidí dané úrovně, a proto hraje přirozeněji než oslabený klasický engine. | MVP |
-| BOT-2 | Stockfish jako alternativní soupeř, pokud ho lze oslabit na úroveň začátečníků bez nepřirozených tahů. Pokud ne, nabídne se jen Maia. | Podmíněně: rozhodne kalibrace |
-| BOT-3 | Stupnice obtížnosti s malými kroky od úrovně úplného začátečníka. Každý stupeň má změřený odhad síly s nejistotou. Mapování stupňů na nastavení enginů určí průzkum kalibrace. | MVP |
+| BOT-2 | Stockfish jako alternativní soupeř, pokud ho lze oslabit na úroveň začátečníků bez nepřirozených tahů. Kalibrace ukázala, že to nejde, proto začátečníkům hraje jen Maia. Omezený Stockfish je nejvyšší stupeň pro hráče, kteří chtějí přesnějšího soupeře. | MVP: jen nejvyšší stupeň |
+| BOT-3 | Stupnice obtížnosti od úrovně úplného začátečníka po soupeře, který je výzvou i pro mírně pokročilé hráče. Každý vyšší stupeň je znatelně silnější. Každý stupeň má změřený odhad síly s nejistotou. Mapování stupňů na nastavení enginů určí průzkum kalibrace. | MVP |
 | BOT-4 | Obtížnost se během partie nemění. Po partii smí aplikace navrhnout posun o stupeň, rozhoduje hráč. | MVP |
 | BOT-5 | Soupeři s osobností: jméno, avatar, herní styl, odemykání. | F4 |
 

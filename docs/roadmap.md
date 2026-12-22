@@ -17,7 +17,7 @@ Průzkumy z F0 mohou běžet souběžně se začátkem F1. Do produkce se ale MV
 
 | Průzkum | Výstup |
 |---|---|
-| Kalibrace obtížnosti | Hotovo (`spikes/engine-calibration/` ve větvi kalibrace). Žebříček Maia-3 5M `SelfElo` 400–1800 je v `opponents.json`; Stockfish zůstává hlavně analytikem, protože nejde dost nízko (BOT-2). |
+| Kalibrace obtížnosti | Hotovo (`spikes/engine-calibration/`). Žebříček v2 v `opponents.json`: Maia-3 5M (`SelfElo` 400–2500, vyšší stupně s nižší `Temperature` a `TopP`) a nahoře omezený Stockfish. Na úroveň začátečníků Stockfish nejde (BOT-2). Po zhruba pěti partiích na stupeň ověřit odhady na skutečných hráčích. |
 | Studený start ACA | Doba od prvního požadavku do připravenosti soupeře pro obraz s Maia-3 a Stockfishem. Porovnání PyTorch a ONNX Runtime a velikosti obrazu. Cíl je méně než 30 s (NF-2). |
 | Škálování na nulu | Změřené chování nastavení `cooldownPeriod: 1200` a heartbeatu ve scénářích níže. |
 | Google OAuth klient | Ověřit GIS v režimu `redirect` bez Google client secretu. V Google Console má být mezi **Authorized JavaScript origins** také `https://api.sachy.tomasonline.net`, odkud se načítá tlačítko. Do **Authorized redirect URIs** patří přesně `https://api.sachy.tomasonline.net/auth/google/callback`. Při formulářovém `POST /auth/google/callback` ověřit dostupnost cookie `g_csrf_token` i návrat do instalované PWA. |

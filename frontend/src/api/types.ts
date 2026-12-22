@@ -110,6 +110,8 @@ export interface AppConfig {
   levels: Level[];
   defaultLevel: string;
   ladderVersion: string;
+  /** Retired level id -> the enabled level it now resolves to (older saved setups). */
+  replacedLevels?: Record<string, string>;
   timeControls: string[];
   defaultTimeControl: string;
 }

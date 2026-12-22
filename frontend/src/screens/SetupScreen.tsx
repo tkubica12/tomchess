@@ -4,6 +4,7 @@ import type { Color, SetupChoice } from "../api/types";
 import { useApp } from "../app/context";
 import { Tempo } from "../app/Tempo";
 import { navigate, paths } from "../lib/router";
+import { availableLevelId } from "../lib/levels";
 import { t, tCode } from "../i18n";
 import { defaultSetup, rememberSetup, startGame } from "./HomeScreen";
 import { opponentHint, opponentName } from "../i18n/labels";
@@ -22,18 +23,19 @@ export function SetupScreen({ mode }: { mode?: "rated" | "training" }) {
   const [choice, setChoice] = useState<SetupChoice>({
     ...base,
     mode: mode ?? base.mode,
-    levelId: levels.some((l) => l.id === base.levelId) ? base.levelId : app.config?.defaultLevel ?? base.levelId,
     timeControl: base.timeControl === "untimed" ? "10+5" : base.timeControl,
   });
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const levelIndex = Math.max(0, levels.findIndex((l) => l.id === choice.levelId));
+  // The config can arrive after the first render, so a retired or unknown id is resolved on every render.
+  const levelId = availableLevelId(app.config, choice.levelId) ?? app.config?.defaultLevel ?? choice.levelId;
+  const levelIndex = Math.max(0, levels.findIndex((l) => l.id === levelId));
   const level = levels[levelIndex];
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
-    const request: SetupChoice = { ...choice, timeControl: choice.mode === "training" ? "untimed" : choice.timeControl };
+    const request: SetupChoice = { ...choice, levelId, timeControl: choice.mode === "training" ? "untimed" : choice.timeControl };
     setStarting(true);
     setError(null);
     try {
@@ -102,7 +104,7 @@ export function SetupScreen({ mode }: { mode?: "rated" | "training" }) {
                       type="radio"
                       name="level"
                       value={l.id}
-                      checked={choice.levelId === l.id}
+                      checked={levelId === l.id}
                       onChange={() => setChoice({ ...choice, levelId: l.id })}
                       aria-label={opponentName(l)}
                     />

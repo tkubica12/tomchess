@@ -1,0 +1,59 @@
+{
+  "samples_per_position": 4,
+  "settings": {
+    "sf_skill0_t10ms": {
+      "config": {
+        "id": "sf_skill0_t10ms",
+        "label": "SF Skill 0, movetime 10 ms",
+        "skill": 0,
+        "movetime": 0.01
+      },
+      "mean_ms_per_move": 23.3,
+      "mean_distinct_moves": 2.48,
+      "blunder_per_100": 6.12,
+      "blunder_per_100_ci90": [
+        4.8,
+        7.3
+      ],
+      "mistake_per_100": 4.53,
+      "acpl": 66.9,
+      "positions": 756
+    },
+    "sf_skill0_t100ms": {
+      "config": {
+        "id": "sf_skill0_t100ms",
+        "label": "SF Skill 0, movetime 100 ms",
+        "skill": 0,
+        "movetime": 0.1
+      },
+      "mean_ms_per_move": 112.2,
+      "mean_distinct_moves": 2.5,
+      "blunder_per_100": 6.38,
+      "blunder_per_100_ci90": [
+        5.0,
+        7.8
+      ],
+      "mistake_per_100": 4.17,
+      "acpl": 67.8,
+      "positions": 756
+    },
+    "sf_elo1320_t100ms": {
+      "config": {
+        "id": "sf_elo1320_t100ms",
+        "label": "SF UCI_Elo 1320, movetime 100 ms",
+        "uci_elo": 1320,
+        "movetime": 0.1
+      },
+      "mean_ms_per_move": 112.6,
+      "mean_distinct_moves": 2.58,
+      "blunder_per_100": 5.85,
+      "blunder_per_100_ci90": [
+        4.6,
+        7.2
+      ],
+      "mistake_per_100": 4.2,
+      "acpl": 64.6,
+      "positions": 756
+    }
+  }
+}

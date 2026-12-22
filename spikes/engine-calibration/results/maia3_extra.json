@@ -1,0 +1,950 @@
+{
+  "settings": {
+    "oppo_elo_same_positions": 800,
+    "temperature": 1.0,
+    "top_p": 1.0,
+    "likelihood": "OppoElo = SelfElo",
+    "grid": [
+      0,
+      2500,
+      100
+    ]
+  },
+  "79m": {
+    "same_positions": {
+      "0": {
+        "all": {
+          "blunder_per_100": 25.13,
+          "mistake_per_100": 7.61,
+          "acpl": 221.1,
+          "positions": 756
+        },
+        "A·chesscom": {
+          "blunder_per_100": 32.42,
+          "mistake_per_100": 10.68,
+          "acpl": 290.6,
+          "positions": 266
+        },
+        "A·chesscom·10+5": {
+          "blunder_per_100": 32.35,
+          "mistake_per_100": 11.1,
+          "acpl": 293.8,
+          "positions": 190
+        },
+        "B·chesscom": {
+          "blunder_per_100": 20.76,
+          "mistake_per_100": 6.39,
+          "acpl": 189.2,
+          "positions": 361
+        },
+        "B·chesscom·10+5": {
+          "blunder_per_100": 25.63,
+          "mistake_per_100": 9.04,
+          "acpl": 206.0,
+          "positions": 64
+        },
+        "B·chesscom·2026": {
+          "blunder_per_100": 23.82,
+          "mistake_per_100": 7.05,
+          "acpl": 201.9,
+          "positions": 163
+        },
+        "B·chesscom·do 2025": {
+          "blunder_per_100": 18.25,
+          "mistake_per_100": 5.85,
+          "acpl": 178.7,
+          "positions": 198
+        },
+        "B·lichess": {
+          "blunder_per_100": 22.33,
+          "mistake_per_100": 4.69,
+          "acpl": 166.9,
+          "positions": 129
+        }
+      },
+      "400": {
+        "all": {
+          "blunder_per_100": 18.75,
+          "mistake_per_100": 7.15,
+          "acpl": 165.2,
+          "positions": 756
+        },
+        "A·chesscom": {
+          "blunder_per_100": 24.37,
+          "mistake_per_100": 10.06,
+          "acpl": 218.7,
+          "positions": 266
+        },
+        "A·chesscom·10+5": {
+          "blunder_per_100": 24.97,
+          "mistake_per_100": 10.76,
+          "acpl": 222.9,
+          "positions": 190
+        },
+        "B·chesscom": {
+          "blunder_per_100": 15.53,
+          "mistake_per_100": 5.91,
+          "acpl": 141.2,
+          "positions": 361
+        },
+        "B·chesscom·10+5": {
+          "blunder_per_100": 17.82,
+          "mistake_per_100": 7.83,
+          "acpl": 144.6,
+          "positions": 64
+        },
+        "B·chesscom·2026": {
+          "blunder_per_100": 17.04,
+          "mistake_per_100": 6.45,
+          "acpl": 142.4,
+          "positions": 163
+        },
+        "B·chesscom·do 2025": {
+          "blunder_per_100": 14.29,
+          "mistake_per_100": 5.47,
+          "acpl": 140.3,
+          "positions": 198
+        },
+        "B·lichess": {
+          "blunder_per_100": 16.19,
+          "mistake_per_100": 4.63,
+          "acpl": 121.7,
+          "positions": 129
+        }
+      },
+      "600": {
+        "all": {
+          "blunder_per_100": 14.22,
+          "mistake_per_100": 6.57,
+          "acpl": 126.7,
+          "positions": 756
+        },
+        "A·chesscom": {
+          "blunder_per_100": 18.89,
+          "mistake_per_100": 9.2,
+          "acpl": 171.8,
+          "positions": 266
+        },
+        "A·chesscom·10+5": {
+          "blunder_per_100": 19.9,
+          "mistake_per_100": 10.03,
+          "acpl": 177.6,
+          "positions": 190
+        },
+        "B·chesscom": {
+          "blunder_per_100": 11.68,
+          "mistake_per_100": 5.27,
+          "acpl": 107.0,
+          "positions": 361
+        },
+        "B·chesscom·10+5": {
+          "blunder_per_100": 13.05,
+          "mistake_per_100": 6.59,
+          "acpl": 109.6,
+          "positions": 64
+        },
+        "B·chesscom·2026": {
+          "blunder_per_100": 12.58,
+          "mistake_per_100": 5.89,
+          "acpl": 105.1,
+          "positions": 163
+        },
+        "B·chesscom·do 2025": {
+          "blunder_per_100": 10.93,
+          "mistake_per_100": 4.77,
+          "acpl": 108.7,
+          "positions": 198
+        },
+        "B·lichess": {
+          "blunder_per_100": 11.69,
+          "mistake_per_100": 4.75,
+          "acpl": 88.4,
+          "positions": 129
+        }
+      },
+      "800": {
+        "all": {
+          "blunder_per_100": 11.5,
+          "mistake_per_100": 5.94,
+          "acpl": 103.0,
+          "positions": 756
+        },
+        "A·chesscom": {
+          "blunder_per_100": 15.54,
+          "mistake_per_100": 8.33,
+          "acpl": 142.4,
+          "positions": 266
+        },
+        "A·chesscom·10+5": {
+          "blunder_per_100": 16.92,
+          "mistake_per_100": 9.25,
+          "acpl": 150.3,
+          "positions": 190
+        },
+        "B·chesscom": {
+          "blunder_per_100": 9.35,
+          "mistake_per_100": 4.69,
+          "acpl": 85.9,
+          "positions": 361
+        },
+        "B·chesscom·10+5": {
+          "blunder_per_100": 10.36,
+          "mistake_per_100": 5.77,
+          "acpl": 89.0,
+          "positions": 64
+        },
+        "B·chesscom·2026": {
+          "blunder_per_100": 10.05,
+          "mistake_per_100": 5.37,
+          "acpl": 83.0,
+          "positions": 163
+        },
+        "B·chesscom·do 2025": {
+          "blunder_per_100": 8.76,
+          "mistake_per_100": 4.13,
+          "acpl": 88.3,
+          "positions": 198
+        },
+        "B·lichess": {
+          "blunder_per_100": 9.21,
+          "mistake_per_100": 4.49,
+          "acpl": 69.7,
+          "positions": 129
+        }
+      },
+      "1000": {
+        "all": {
+          "blunder_per_100": 10.63,
+          "mistake_per_100": 5.61,
+          "acpl": 96.2,
+          "positions": 756
+        },
+        "A·chesscom": {
+          "blunder_per_100": 13.96,
+          "mistake_per_100": 7.82,
+          "acpl": 129.3,
+          "positions": 266
+        },
+        "A·chesscom·10+5": {
+          "blunder_per_100": 15.24,
+          "mistake_per_100": 8.74,
+          "acpl": 136.0,
+          "positions": 190
+        },
+        "B·chesscom": {
+          "blunder_per_100": 9.01,
+          "mistake_per_100": 4.5,
+          "acpl": 83.4,
+          "positions": 361
+        },
+        "B·chesscom·10+5": {
+          "blunder_per_100": 8.84,
+          "mistake_per_100": 5.43,
+          "acpl": 78.7,
+          "positions": 64
+        },
+        "B·chesscom·2026": {
+          "blunder_per_100": 9.13,
+          "mistake_per_100": 4.99,
+          "acpl": 74.9,
+          "positions": 163
+        },
+        "B·chesscom·do 2025": {
+          "blunder_per_100": 8.91,
+          "mistake_per_100": 4.09,
+          "acpl": 90.4,
+          "positions": 198
+        },
+        "B·lichess": {
+          "blunder_per_100": 8.31,
+          "mistake_per_100": 4.17,
+          "acpl": 63.6,
+          "positions": 129
+        }
+      },
+      "1500": {
+        "all": {
+          "blunder_per_100": 9.02,
+          "mistake_per_100": 4.99,
+          "acpl": 85.0,
+          "positions": 756
+        },
+        "A·chesscom": {
+          "blunder_per_100": 11.21,
+          "mistake_per_100": 6.99,
+          "acpl": 108.6,
+          "positions": 266
+        },
+        "A·chesscom·10+5": {
+          "blunder_per_100": 12.29,
+          "mistake_per_100": 7.95,
+          "acpl": 113.7,
+          "positions": 190
+        },
+        "B·chesscom": {
+          "blunder_per_100": 8.17,
+          "mistake_per_100": 4.04,
+          "acpl": 78.4,
+          "positions": 361
+        },
+        "B·chesscom·10+5": {
+          "blunder_per_100": 6.01,
+          "mistake_per_100": 5.27,
+          "acpl": 63.0,
+          "positions": 64
+        },
+        "B·chesscom·2026": {
+          "blunder_per_100": 7.39,
+          "mistake_per_100": 4.44,
+          "acpl": 63.3,
+          "positions": 163
+        },
+        "B·chesscom·do 2025": {
+          "blunder_per_100": 8.81,
+          "mistake_per_100": 3.71,
+          "acpl": 90.9,
+          "positions": 198
+        },
+        "B·lichess": {
+          "blunder_per_100": 6.87,
+          "mistake_per_100": 3.5,
+          "acpl": 54.8,
+          "positions": 129
+        }
+      },
+      "1800": {
+        "all": {
+          "blunder_per_100": 7.97,
+          "mistake_per_100": 4.57,
+          "acpl": 77.3,
+          "positions": 756
+        },
+        "A·chesscom": {
+          "blunder_per_100": 9.43,
+          "mistake_per_100": 6.48,
+          "acpl": 94.8,
+          "positions": 266
+        },
+        "A·chesscom·10+5": {
+          "blunder_per_100": 10.31,
+          "mistake_per_100": 7.39,
+          "acpl": 98.8,
+          "positions": 190
+        },
+        "B·chesscom": {
+          "blunder_per_100": 7.56,
+          "mistake_per_100": 3.74,
+          "acpl": 74.4,
+          "positions": 361
+        },
+        "B·chesscom·10+5": {
+          "blunder_per_100": 4.3,
+          "mistake_per_100": 4.87,
+          "acpl": 52.6,
+          "positions": 64
+        },
+        "B·chesscom·2026": {
+          "blunder_per_100": 6.12,
+          "mistake_per_100": 4.09,
+          "acpl": 55.3,
+          "positions": 163
+        },
+        "B·chesscom·do 2025": {
+          "blunder_per_100": 8.75,
+          "mistake_per_100": 3.45,
+          "acpl": 90.2,
+          "positions": 198
+        },
+        "B·lichess": {
+          "blunder_per_100": 6.07,
+          "mistake_per_100": 2.96,
+          "acpl": 49.2,
+          "positions": 129
+        }
+      }
+    },
+    "likelihood": {
+      "A·chesscom": {
+        "games": 8,
+        "moves": 266,
+        "mle_elo": 1000,
+        "mle_elo_ci90": [
+          900,
+          1000
+        ],
+        "mle_elo_older_games": 900,
+        "mle_elo_newer_games": 1000,
+        "top1_at_mle": 0.583,
+        "top1_max": 0.583,
+        "top1_max_elo": 900
+      },
+      "A·chesscom·10+5": {
+        "games": 6,
+        "moves": 190,
+        "mle_elo": 1000,
+        "mle_elo_ci90": [
+          900,
+          1000
+        ],
+        "mle_elo_older_games": 900,
+        "mle_elo_newer_games": 1000,
+        "top1_at_mle": 0.574,
+        "top1_max": 0.579,
+        "top1_max_elo": 1400
+      },
+      "B·chesscom": {
+        "games": 82,
+        "moves": 2099,
+        "mle_elo": 600,
+        "mle_elo_ci90": [
+          600,
+          600
+        ],
+        "mle_elo_older_games": 500,
+        "mle_elo_newer_games": 800,
+        "top1_at_mle": 0.459,
+        "top1_max": 0.463,
+        "top1_max_elo": 500
+      },
+      "B·chesscom·10+5": {
+        "games": 9,
+        "moves": 381,
+        "mle_elo": 800,
+        "mle_elo_ci90": [
+          700,
+          900
+        ],
+        "mle_elo_older_games": 800,
+        "mle_elo_newer_games": 900,
+        "top1_at_mle": 0.554,
+        "top1_max": 0.554,
+        "top1_max_elo": 800
+      },
+      "B·chesscom·10+0": {
+        "games": 72,
+        "moves": 1679,
+        "mle_elo": 600,
+        "mle_elo_ci90": [
+          500,
+          600
+        ],
+        "mle_elo_older_games": 500,
+        "mle_elo_newer_games": 700,
+        "top1_at_mle": 0.442,
+        "top1_max": 0.448,
+        "top1_max_elo": 500
+      },
+      "B·chesscom·2026": {
+        "games": 29,
+        "moves": 970,
+        "mle_elo": 800,
+        "mle_elo_ci90": [
+          700,
+          800
+        ],
+        "mle_elo_older_games": 700,
+        "mle_elo_newer_games": 800,
+        "top1_at_mle": 0.551,
+        "top1_max": 0.551,
+        "top1_max_elo": 800
+      },
+      "B·chesscom·do 2025": {
+        "games": 53,
+        "moves": 1129,
+        "mle_elo": 500,
+        "mle_elo_ci90": [
+          500,
+          500
+        ],
+        "mle_elo_older_games": 500,
+        "mle_elo_newer_games": 500,
+        "top1_at_mle": 0.408,
+        "top1_max": 0.408,
+        "top1_max_elo": 500
+      },
+      "B·lichess": {
+        "games": 5,
+        "moves": 129,
+        "mle_elo": 700,
+        "mle_elo_ci90": [
+          600,
+          800
+        ],
+        "mle_elo_older_games": 700,
+        "mle_elo_newer_games": 700,
+        "top1_at_mle": 0.481,
+        "top1_max": 0.481,
+        "top1_max_elo": 500
+      }
+    },
+    "seconds": 3501
+  },
+  "5m_no_history": {
+    "same_positions": {
+      "0": {
+        "all": {
+          "blunder_per_100": 29.37,
+          "mistake_per_100": 7.73,
+          "acpl": 251.2,
+          "positions": 756
+        },
+        "A·chesscom": {
+          "blunder_per_100": 37.21,
+          "mistake_per_100": 10.67,
+          "acpl": 324.9,
+          "positions": 266
+        },
+        "A·chesscom·10+5": {
+          "blunder_per_100": 35.32,
+          "mistake_per_100": 11.15,
+          "acpl": 315.0,
+          "positions": 190
+        },
+        "B·chesscom": {
+          "blunder_per_100": 24.07,
+          "mistake_per_100": 6.57,
+          "acpl": 217.0,
+          "positions": 361
+        },
+        "B·chesscom·10+5": {
+          "blunder_per_100": 30.1,
+          "mistake_per_100": 9.74,
+          "acpl": 241.9,
+          "positions": 64
+        },
+        "B·chesscom·2026": {
+          "blunder_per_100": 27.82,
+          "mistake_per_100": 7.51,
+          "acpl": 240.7,
+          "positions": 163
+        },
+        "B·chesscom·do 2025": {
+          "blunder_per_100": 20.99,
+          "mistake_per_100": 5.79,
+          "acpl": 197.4,
+          "positions": 198
+        },
+        "B·lichess": {
+          "blunder_per_100": 28.03,
+          "mistake_per_100": 4.9,
+          "acpl": 195.2,
+          "positions": 129
+        }
+      },
+      "400": {
+        "all": {
+          "blunder_per_100": 22.59,
+          "mistake_per_100": 7.31,
+          "acpl": 193.5,
+          "positions": 756
+        },
+        "A·chesscom": {
+          "blunder_per_100": 28.69,
+          "mistake_per_100": 10.19,
+          "acpl": 252.2,
+          "positions": 266
+        },
+        "A·chesscom·10+5": {
+          "blunder_per_100": 28.03,
+          "mistake_per_100": 10.7,
+          "acpl": 249.1,
+          "positions": 190
+        },
+        "B·chesscom": {
+          "blunder_per_100": 18.58,
+          "mistake_per_100": 6.02,
+          "acpl": 167.1,
+          "positions": 361
+        },
+        "B·chesscom·10+5": {
+          "blunder_per_100": 22.46,
+          "mistake_per_100": 8.5,
+          "acpl": 182.8,
+          "positions": 64
+        },
+        "B·chesscom·2026": {
+          "blunder_per_100": 21.23,
+          "mistake_per_100": 6.8,
+          "acpl": 181.5,
+          "positions": 163
+        },
+        "B·chesscom·do 2025": {
+          "blunder_per_100": 16.41,
+          "mistake_per_100": 5.39,
+          "acpl": 155.2,
+          "positions": 198
+        },
+        "B·lichess": {
+          "blunder_per_100": 21.25,
+          "mistake_per_100": 4.96,
+          "acpl": 146.4,
+          "positions": 129
+        }
+      },
+      "600": {
+        "all": {
+          "blunder_per_100": 16.14,
+          "mistake_per_100": 6.51,
+          "acpl": 140.6,
+          "positions": 756
+        },
+        "A·chesscom": {
+          "blunder_per_100": 21.09,
+          "mistake_per_100": 9.18,
+          "acpl": 189.4,
+          "positions": 266
+        },
+        "A·chesscom·10+5": {
+          "blunder_per_100": 21.53,
+          "mistake_per_100": 9.88,
+          "acpl": 191.7,
+          "positions": 190
+        },
+        "B·chesscom": {
+          "blunder_per_100": 12.97,
+          "mistake_per_100": 5.1,
+          "acpl": 118.4,
+          "positions": 361
+        },
+        "B·chesscom·10+5": {
+          "blunder_per_100": 14.82,
+          "mistake_per_100": 6.88,
+          "acpl": 127.7,
+          "positions": 64
+        },
+        "B·chesscom·2026": {
+          "blunder_per_100": 14.67,
+          "mistake_per_100": 5.86,
+          "acpl": 126.1,
+          "positions": 163
+        },
+        "B·chesscom·do 2025": {
+          "blunder_per_100": 11.58,
+          "mistake_per_100": 4.47,
+          "acpl": 112.0,
+          "positions": 198
+        },
+        "B·lichess": {
+          "blunder_per_100": 14.76,
+          "mistake_per_100": 4.97,
+          "acpl": 102.1,
+          "positions": 129
+        }
+      },
+      "800": {
+        "all": {
+          "blunder_per_100": 12.17,
+          "mistake_per_100": 5.71,
+          "acpl": 107.3,
+          "positions": 756
+        },
+        "A·chesscom": {
+          "blunder_per_100": 16.14,
+          "mistake_per_100": 8.19,
+          "acpl": 147.2,
+          "positions": 266
+        },
+        "A·chesscom·10+5": {
+          "blunder_per_100": 17.13,
+          "mistake_per_100": 9.0,
+          "acpl": 152.5,
+          "positions": 190
+        },
+        "B·chesscom": {
+          "blunder_per_100": 9.68,
+          "mistake_per_100": 4.35,
+          "acpl": 88.4,
+          "positions": 361
+        },
+        "B·chesscom·10+5": {
+          "blunder_per_100": 10.76,
+          "mistake_per_100": 5.71,
+          "acpl": 96.4,
+          "positions": 64
+        },
+        "B·chesscom·2026": {
+          "blunder_per_100": 11.08,
+          "mistake_per_100": 5.14,
+          "acpl": 94.1,
+          "positions": 163
+        },
+        "B·chesscom·do 2025": {
+          "blunder_per_100": 8.52,
+          "mistake_per_100": 3.7,
+          "acpl": 83.7,
+          "positions": 198
+        },
+        "B·lichess": {
+          "blunder_per_100": 10.93,
+          "mistake_per_100": 4.38,
+          "acpl": 78.2,
+          "positions": 129
+        }
+      },
+      "1000": {
+        "all": {
+          "blunder_per_100": 10.72,
+          "mistake_per_100": 5.37,
+          "acpl": 95.7,
+          "positions": 756
+        },
+        "A·chesscom": {
+          "blunder_per_100": 14.19,
+          "mistake_per_100": 7.68,
+          "acpl": 131.0,
+          "positions": 266
+        },
+        "A·chesscom·10+5": {
+          "blunder_per_100": 15.29,
+          "mistake_per_100": 8.51,
+          "acpl": 137.0,
+          "positions": 190
+        },
+        "B·chesscom": {
+          "blunder_per_100": 8.62,
+          "mistake_per_100": 4.19,
+          "acpl": 79.1,
+          "positions": 361
+        },
+        "B·chesscom·10+5": {
+          "blunder_per_100": 9.04,
+          "mistake_per_100": 5.45,
+          "acpl": 85.0,
+          "positions": 64
+        },
+        "B·chesscom·2026": {
+          "blunder_per_100": 9.73,
+          "mistake_per_100": 4.92,
+          "acpl": 82.9,
+          "positions": 163
+        },
+        "B·chesscom·do 2025": {
+          "blunder_per_100": 7.72,
+          "mistake_per_100": 3.58,
+          "acpl": 75.9,
+          "positions": 198
+        },
+        "B·lichess": {
+          "blunder_per_100": 9.41,
+          "mistake_per_100": 3.94,
+          "acpl": 69.3,
+          "positions": 129
+        }
+      },
+      "1500": {
+        "all": {
+          "blunder_per_100": 9.11,
+          "mistake_per_100": 4.96,
+          "acpl": 84.0,
+          "positions": 756
+        },
+        "A·chesscom": {
+          "blunder_per_100": 11.77,
+          "mistake_per_100": 6.98,
+          "acpl": 112.6,
+          "positions": 266
+        },
+        "A·chesscom·10+5": {
+          "blunder_per_100": 12.87,
+          "mistake_per_100": 7.87,
+          "acpl": 118.4,
+          "positions": 190
+        },
+        "B·chesscom": {
+          "blunder_per_100": 7.6,
+          "mistake_per_100": 4.13,
+          "acpl": 72.0,
+          "positions": 361
+        },
+        "B·chesscom·10+5": {
+          "blunder_per_100": 6.55,
+          "mistake_per_100": 5.36,
+          "acpl": 69.9,
+          "positions": 64
+        },
+        "B·chesscom·2026": {
+          "blunder_per_100": 7.72,
+          "mistake_per_100": 4.77,
+          "acpl": 69.2,
+          "positions": 163
+        },
+        "B·chesscom·do 2025": {
+          "blunder_per_100": 7.5,
+          "mistake_per_100": 3.59,
+          "acpl": 74.2,
+          "positions": 198
+        },
+        "B·lichess": {
+          "blunder_per_100": 7.85,
+          "mistake_per_100": 3.11,
+          "acpl": 59.0,
+          "positions": 129
+        }
+      },
+      "1800": {
+        "all": {
+          "blunder_per_100": 7.31,
+          "mistake_per_100": 4.43,
+          "acpl": 70.1,
+          "positions": 756
+        },
+        "A·chesscom": {
+          "blunder_per_100": 9.7,
+          "mistake_per_100": 6.33,
+          "acpl": 96.3,
+          "positions": 266
+        },
+        "A·chesscom·10+5": {
+          "blunder_per_100": 10.72,
+          "mistake_per_100": 7.22,
+          "acpl": 101.8,
+          "positions": 190
+        },
+        "B·chesscom": {
+          "blunder_per_100": 5.92,
+          "mistake_per_100": 3.72,
+          "acpl": 59.0,
+          "positions": 361
+        },
+        "B·chesscom·10+5": {
+          "blunder_per_100": 4.52,
+          "mistake_per_100": 4.82,
+          "acpl": 56.9,
+          "positions": 64
+        },
+        "B·chesscom·2026": {
+          "blunder_per_100": 5.74,
+          "mistake_per_100": 4.44,
+          "acpl": 56.3,
+          "positions": 163
+        },
+        "B·chesscom·do 2025": {
+          "blunder_per_100": 6.07,
+          "mistake_per_100": 3.13,
+          "acpl": 61.2,
+          "positions": 198
+        },
+        "B·lichess": {
+          "blunder_per_100": 6.29,
+          "mistake_per_100": 2.51,
+          "acpl": 47.5,
+          "positions": 129
+        }
+      }
+    },
+    "likelihood": {
+      "A·chesscom": {
+        "games": 8,
+        "moves": 266,
+        "mle_elo": 1000,
+        "mle_elo_ci90": [
+          1000,
+          1100
+        ],
+        "mle_elo_older_games": 1000,
+        "mle_elo_newer_games": 1000,
+        "top1_at_mle": 0.53,
+        "top1_max": 0.541,
+        "top1_max_elo": 1300
+      },
+      "A·chesscom·10+5": {
+        "games": 6,
+        "moves": 190,
+        "mle_elo": 1000,
+        "mle_elo_ci90": [
+          1000,
+          1000
+        ],
+        "mle_elo_older_games": 1000,
+        "mle_elo_newer_games": 1000,
+        "top1_at_mle": 0.542,
+        "top1_max": 0.553,
+        "top1_max_elo": 1300
+      },
+      "B·chesscom": {
+        "games": 82,
+        "moves": 2099,
+        "mle_elo": 600,
+        "mle_elo_ci90": [
+          500,
+          600
+        ],
+        "mle_elo_older_games": 500,
+        "mle_elo_newer_games": 800,
+        "top1_at_mle": 0.41,
+        "top1_max": 0.41,
+        "top1_max_elo": 600
+      },
+      "B·chesscom·10+5": {
+        "games": 9,
+        "moves": 381,
+        "mle_elo": 900,
+        "mle_elo_ci90": [
+          700,
+          1000
+        ],
+        "mle_elo_older_games": 800,
+        "mle_elo_newer_games": 1000,
+        "top1_at_mle": 0.486,
+        "top1_max": 0.509,
+        "top1_max_elo": 800
+      },
+      "B·chesscom·10+0": {
+        "games": 72,
+        "moves": 1679,
+        "mle_elo": 500,
+        "mle_elo_ci90": [
+          500,
+          600
+        ],
+        "mle_elo_older_games": 500,
+        "mle_elo_newer_games": 700,
+        "top1_at_mle": 0.386,
+        "top1_max": 0.392,
+        "top1_max_elo": 600
+      },
+      "B·chesscom·2026": {
+        "games": 29,
+        "moves": 970,
+        "mle_elo": 800,
+        "mle_elo_ci90": [
+          700,
+          900
+        ],
+        "mle_elo_older_games": 800,
+        "mle_elo_newer_games": 900,
+        "top1_at_mle": 0.501,
+        "top1_max": 0.501,
+        "top1_max_elo": 800
+      },
+      "B·chesscom·do 2025": {
+        "games": 53,
+        "moves": 1129,
+        "mle_elo": 500,
+        "mle_elo_ci90": [
+          500,
+          500
+        ],
+        "mle_elo_older_games": 500,
+        "mle_elo_newer_games": 500,
+        "top1_at_mle": 0.337,
+        "top1_max": 0.337,
+        "top1_max_elo": 500
+      },
+      "B·lichess": {
+        "games": 5,
+        "moves": 129,
+        "mle_elo": 800,
+        "mle_elo_ci90": [
+          700,
+          800
+        ],
+        "mle_elo_older_games": 800,
+        "mle_elo_newer_games": 700,
+        "top1_at_mle": 0.434,
+        "top1_max": 0.45,
+        "top1_max_elo": 900
+      }
+    }
+  }
+}

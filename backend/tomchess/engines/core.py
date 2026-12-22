@@ -277,10 +277,12 @@ class EngineManager:
         if level["engine"] == "maia":
             import numpy as np
 
+            from .opponents import sampling
+
+            temperature, top_p = sampling(level, board.ply())
             async with self._maia_lock:
                 return await asyncio.to_thread(
-                    self._maia.choose, board.copy(), int(level["selfElo"]), int(level["oppoElo"]),
-                    float(level.get("temperature", 1.0)), float(level.get("topP", 1.0)),
+                    self._maia.choose, board.copy(), int(level["selfElo"]), int(level["oppoElo"]), temperature, top_p,
                     np.random.default_rng(int.from_bytes(os.urandom(8), "little")),
                 )
         limit = chess.engine.Limit(nodes=int(level.get("nodes", 500)), time=2.0)

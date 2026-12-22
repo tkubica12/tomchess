@@ -1,0 +1,187 @@
+{
+  "machine": {
+    "cpu": "13th Gen Intel(R) Core(TM) i7-13800H",
+    "logical_cpus": 20,
+    "ram_gb": 64,
+    "os": "Windows 11",
+    "python": "3.13.17"
+  },
+  "positions": 120,
+  "maia_torch": {
+    "5m_threads1": {
+      "import_s": 4.23,
+      "load_and_first_move_s": 0.26,
+      "rss_mb_after_load": 258,
+      "rss_mb_after_moves": 260,
+      "ms_p50": 44.77,
+      "ms_p95": 71.81,
+      "positions": 120
+    },
+    "5m_threads2": {
+      "import_s": 3.69,
+      "load_and_first_move_s": 0.18,
+      "rss_mb_after_load": 258,
+      "rss_mb_after_moves": 261,
+      "ms_p50": 32.14,
+      "ms_p95": 51.45,
+      "positions": 120
+    },
+    "23m_threads1": {
+      "import_s": 3.75,
+      "load_and_first_move_s": 0.3,
+      "rss_mb_after_load": 394,
+      "rss_mb_after_moves": 319,
+      "ms_p50": 76.53,
+      "ms_p95": 143.52,
+      "positions": 120
+    },
+    "23m_threads2": {
+      "import_s": 3.18,
+      "load_and_first_move_s": 0.44,
+      "rss_mb_after_load": 395,
+      "rss_mb_after_moves": 319,
+      "ms_p50": 62.34,
+      "ms_p95": 95.17,
+      "positions": 120
+    },
+    "79m_threads1": {
+      "import_s": 3.28,
+      "load_and_first_move_s": 1.46,
+      "rss_mb_after_load": 827,
+      "rss_mb_after_moves": 527,
+      "ms_p50": 303.22,
+      "ms_p95": 485.21,
+      "positions": 120
+    },
+    "79m_threads2": {
+      "import_s": 4.06,
+      "load_and_first_move_s": 1.25,
+      "rss_mb_after_load": 827,
+      "rss_mb_after_moves": 528,
+      "ms_p50": 204.31,
+      "ms_p95": 301.39,
+      "positions": 120
+    }
+  },
+  "maia_onnx": {
+    "5m_file_mb": 20.0,
+    "5m_equivalence": {
+      "max_abs_logit_diff": 1.811981201171875e-05,
+      "same_argmax_share": 1.0
+    },
+    "5m_threads1": {
+      "import_s": 0.52,
+      "load_and_first_move_s": 0.41,
+      "rss_mb_after_load": 105,
+      "ms_p50": 18.06,
+      "ms_p95": 38.63,
+      "positions": 120,
+      "torch_loaded": false
+    },
+    "5m_threads2": {
+      "import_s": 0.52,
+      "load_and_first_move_s": 0.31,
+      "rss_mb_after_load": 105,
+      "ms_p50": 12.18,
+      "ms_p95": 13.52,
+      "positions": 120,
+      "torch_loaded": false
+    },
+    "23m_file_mb": 86.8,
+    "23m_equivalence": {
+      "max_abs_logit_diff": 2.288818359375e-05,
+      "same_argmax_share": 1.0
+    },
+    "23m_threads1": {
+      "import_s": 0.58,
+      "load_and_first_move_s": 0.69,
+      "rss_mb_after_load": 174,
+      "ms_p50": 96.15,
+      "ms_p95": 152.48,
+      "positions": 120,
+      "torch_loaded": false
+    },
+    "23m_threads2": {
+      "import_s": 0.6,
+      "load_and_first_move_s": 0.62,
+      "rss_mb_after_load": 174,
+      "ms_p50": 55.31,
+      "ms_p95": 95.96,
+      "positions": 120,
+      "torch_loaded": false
+    },
+    "79m_file_mb": 297.3,
+    "79m_equivalence": {
+      "max_abs_logit_diff": 5.7220458984375e-05,
+      "same_argmax_share": 1.0
+    },
+    "79m_threads1": {
+      "import_s": 0.47,
+      "load_and_first_move_s": 1.15,
+      "rss_mb_after_load": 386,
+      "ms_p50": 215.33,
+      "ms_p95": 362.65,
+      "positions": 120,
+      "torch_loaded": false
+    },
+    "79m_threads2": {
+      "import_s": 0.67,
+      "load_and_first_move_s": 1.09,
+      "rss_mb_after_load": 387,
+      "ms_p50": 161.57,
+      "ms_p95": 253.57,
+      "positions": 120,
+      "torch_loaded": false
+    }
+  },
+  "stockfish": {
+    "UCI_Elo 1320, 2000 uzlů": {
+      "start_s": 0.35,
+      "rss_mb": 216,
+      "ms_p50": 14.37,
+      "ms_p95": 21.93,
+      "positions": 120
+    },
+    "plná síla, 1 uzel": {
+      "start_s": 0.56,
+      "rss_mb": 183,
+      "ms_p50": 9.95,
+      "ms_p95": 17.81,
+      "positions": 120
+    },
+    "plná síla, hloubka 1": {
+      "start_s": 0.41,
+      "rss_mb": 183,
+      "ms_p50": 8.12,
+      "ms_p95": 15.48,
+      "positions": 120
+    },
+    "rozbor 200k uzlů": {
+      "start_s": 0.49,
+      "rss_mb": 247,
+      "ms_p50": 507.73,
+      "ms_p95": 802.06,
+      "positions": 120
+    },
+    "rozbor 1M uzlů": {
+      "start_s": 0.44,
+      "rss_mb": 249,
+      "ms_p50": 2721.51,
+      "ms_p95": 3652.34,
+      "positions": 120
+    }
+  },
+  "stockfish_binary_mb": 98.3,
+  "install_sizes_mb": {
+    "torch (Windows CPU wheel)": 477.2,
+    "onnxruntime": 48.3,
+    "numpy": 42.0,
+    "chess": 1.4,
+    "sympy+networkx+mpmath (torch deps)": 34.1
+  },
+  "checkpoint_mb": {
+    "5m": 20.0,
+    "23m": 87.5,
+    "79m": 301.0
+  }
+}

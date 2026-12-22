@@ -6,6 +6,7 @@ import { Tempo, tempoText } from "../app/Tempo";
 import { Board } from "../game/Board";
 import { lastMoveKeys } from "../lib/chess";
 import { linkProps, navigate, paths } from "../lib/router";
+import { availableLevelId } from "../lib/levels";
 import { t } from "../i18n";
 import { GameRow } from "./GameRow";
 import { RatingTeaser } from "./RatingTeaser";
@@ -57,8 +58,8 @@ export function HomeScreen() {
 
   const levels = app.config?.levels ?? [];
   const last = app.settings.lastSetup;
-  const rated: SetupChoice =
-    last && last.mode === "rated" && levels.some((l) => l.id === last.levelId) ? last : defaultSetup(app.config?.defaultLevel);
+  const lastLevel = last?.mode === "rated" ? availableLevelId(app.config, last.levelId) : undefined;
+  const rated: SetupChoice = last && lastLevel ? { ...last, levelId: lastLevel } : defaultSetup(app.config?.defaultLevel);
   const level = levels.find((l) => l.id === rated.levelId);
   const colorText = rated.color === "white" ? t("color.white") : rated.color === "black" ? t("color.black") : t("color.random");
 
