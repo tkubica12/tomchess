@@ -21,7 +21,7 @@ from .notation import to_czech
 
 log = logging.getLogger(__name__)
 
-VERSION = 5
+VERSION = 6
 BATCH_SIZE = 8
 MAX_BATCH_CALLS = 3
 MAX_FORMULATED = 12
