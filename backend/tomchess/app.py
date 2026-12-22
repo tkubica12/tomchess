@@ -357,6 +357,7 @@ def create_app(
             "levels": [opponents.public_level(level) for level in opponents.enabled_levels()],
             "defaultLevel": opponents.ladder()["default"],
             "ladderVersion": opponents.ladder()["version"],
+            "replacedLevels": opponents.replaced_levels(),
             "timeControls": list(TIME_CONTROLS.keys()),
             "defaultTimeControl": "10+5",
         }

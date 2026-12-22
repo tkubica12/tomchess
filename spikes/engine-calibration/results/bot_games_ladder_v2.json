@@ -1,0 +1,562 @@
+{
+  "anchor": "maia_e1000",
+  "oppo_elo_for_maia": 800,
+  "openings": 10,
+  "opening_plies": 4,
+  "games": 2400,
+  "players": {
+    "maia_e400": {
+      "label": "Maia-3 5M Elo 400",
+      "elo_vs_anchor": -409,
+      "ci90": [
+        -451,
+        -362
+      ],
+      "score": 0.003,
+      "games": 300,
+      "terminations": {
+        "checkmate": 298,
+        "threefold_repetition": 1,
+        "stalemate": 1
+      },
+      "median_plies": 39,
+      "vs": {
+        "maia_e800": 0.0,
+        "maia_e1000": 0.0,
+        "maia_e1500": 0.0,
+        "maia_e1800": 0.0,
+        "sf_elo1320": 0.025,
+        "maia_e1000_t07": 0.0,
+        "maia_e1300_t07_p09": 0.025,
+        "maia_e1500_t05_p09": 0.0,
+        "maia_e1800_t05_p09": 0.0,
+        "maia_e2000_t05_p09": 0.0,
+        "maia_e2200_t05_p09": 0.0,
+        "maia_e2500_t03_p09": 0.0,
+        "sf_skill2_n5000": 0.0,
+        "sf_skill4_n10000": 0.0,
+        "sf_skill6_n20000": 0.0
+      }
+    },
+    "maia_e800": {
+      "label": "Maia-3 5M Elo 800",
+      "elo_vs_anchor": -64,
+      "ci90": [
+        -111,
+        -11
+      ],
+      "score": 0.152,
+      "games": 300,
+      "terminations": {
+        "checkmate": 287,
+        "threefold_repetition": 4,
+        "stalemate": 7,
+        "insufficient_material": 1,
+        "fifty_moves": 1
+      },
+      "median_plies": 55,
+      "vs": {
+        "maia_e400": 1.0,
+        "maia_e1000": 0.35,
+        "maia_e1500": 0.425,
+        "maia_e1800": 0.15,
+        "sf_elo1320": 0.175,
+        "maia_e1000_t07": 0.0,
+        "maia_e1300_t07_p09": 0.075,
+        "maia_e1500_t05_p09": 0.0,
+        "maia_e1800_t05_p09": 0.0,
+        "maia_e2000_t05_p09": 0.05,
+        "maia_e2200_t05_p09": 0.0,
+        "maia_e2500_t03_p09": 0.0,
+        "sf_skill2_n5000": 0.05,
+        "sf_skill4_n10000": 0.0,
+        "sf_skill6_n20000": 0.0
+      }
+    },
+    "maia_e1000": {
+      "label": "Maia-3 5M Elo 1000",
+      "elo_vs_anchor": 0,
+      "ci90": [
+        0,
+        0
+      ],
+      "score": 0.197,
+      "games": 300,
+      "terminations": {
+        "stalemate": 4,
+        "checkmate": 288,
+        "threefold_repetition": 6,
+        "insufficient_material": 2
+      },
+      "median_plies": 56,
+      "vs": {
+        "maia_e400": 1.0,
+        "maia_e800": 0.65,
+        "maia_e1500": 0.425,
+        "maia_e1800": 0.075,
+        "sf_elo1320": 0.275,
+        "maia_e1000_t07": 0.3,
+        "maia_e1300_t07_p09": 0.075,
+        "maia_e1500_t05_p09": 0.075,
+        "maia_e1800_t05_p09": 0.05,
+        "maia_e2000_t05_p09": 0.0,
+        "maia_e2200_t05_p09": 0.0,
+        "maia_e2500_t03_p09": 0.0,
+        "sf_skill2_n5000": 0.025,
+        "sf_skill4_n10000": 0.0,
+        "sf_skill6_n20000": 0.0
+      }
+    },
+    "maia_e1500": {
+      "label": "Maia-3 5M Elo 1500",
+      "elo_vs_anchor": 119,
+      "ci90": [
+        64,
+        174
+      ],
+      "score": 0.297,
+      "games": 300,
+      "terminations": {
+        "checkmate": 276,
+        "stalemate": 7,
+        "threefold_repetition": 14,
+        "insufficient_material": 2,
+        "fifty_moves": 1
+      },
+      "median_plies": 63,
+      "vs": {
+        "maia_e400": 1.0,
+        "maia_e800": 0.575,
+        "maia_e1000": 0.575,
+        "maia_e1800": 0.325,
+        "sf_elo1320": 0.35,
+        "maia_e1000_t07": 0.4,
+        "maia_e1300_t07_p09": 0.275,
+        "maia_e1500_t05_p09": 0.225,
+        "maia_e1800_t05_p09": 0.125,
+        "maia_e2000_t05_p09": 0.05,
+        "maia_e2200_t05_p09": 0.075,
+        "maia_e2500_t03_p09": 0.075,
+        "sf_skill2_n5000": 0.2,
+        "sf_skill4_n10000": 0.175,
+        "sf_skill6_n20000": 0.025
+      }
+    },
+    "sf_elo1320": {
+      "label": "SF UCI_Elo 1320 (= Skill 0)",
+      "elo_vs_anchor": 161,
+      "ci90": [
+        110,
+        209
+      ],
+      "score": 0.337,
+      "games": 300,
+      "terminations": {
+        "checkmate": 270,
+        "threefold_repetition": 20,
+        "max_plies": 1,
+        "stalemate": 6,
+        "insufficient_material": 1,
+        "fifty_moves": 2
+      },
+      "median_plies": 66,
+      "vs": {
+        "maia_e400": 0.975,
+        "maia_e800": 0.825,
+        "maia_e1000": 0.725,
+        "maia_e1500": 0.65,
+        "maia_e1800": 0.25,
+        "maia_e1000_t07": 0.45,
+        "maia_e1300_t07_p09": 0.525,
+        "maia_e1500_t05_p09": 0.175,
+        "maia_e1800_t05_p09": 0.15,
+        "maia_e2000_t05_p09": 0.1,
+        "maia_e2200_t05_p09": 0.025,
+        "maia_e2500_t03_p09": 0.0,
+        "sf_skill2_n5000": 0.2,
+        "sf_skill4_n10000": 0.0,
+        "sf_skill6_n20000": 0.0
+      }
+    },
+    "maia_e1000_t07": {
+      "label": "Maia-3 5M Elo 1000, T 0,7",
+      "elo_vs_anchor": 176,
+      "ci90": [
+        125,
+        223
+      ],
+      "score": 0.352,
+      "games": 300,
+      "terminations": {
+        "threefold_repetition": 18,
+        "checkmate": 273,
+        "stalemate": 8,
+        "insufficient_material": 1
+      },
+      "median_plies": 59,
+      "vs": {
+        "maia_e400": 1.0,
+        "maia_e800": 1.0,
+        "maia_e1000": 0.7,
+        "maia_e1500": 0.6,
+        "maia_e1800": 0.325,
+        "sf_elo1320": 0.55,
+        "maia_e1300_t07_p09": 0.2,
+        "maia_e1500_t05_p09": 0.2,
+        "maia_e1800_t05_p09": 0.05,
+        "maia_e2000_t05_p09": 0.05,
+        "maia_e2200_t05_p09": 0.075,
+        "maia_e2500_t03_p09": 0.075,
+        "sf_skill2_n5000": 0.275,
+        "sf_skill4_n10000": 0.075,
+        "sf_skill6_n20000": 0.1
+      }
+    },
+    "maia_e1800": {
+      "label": "Maia-3 5M Elo 1800",
+      "elo_vs_anchor": 254,
+      "ci90": [
+        210,
+        306
+      ],
+      "score": 0.432,
+      "games": 300,
+      "terminations": {
+        "checkmate": 275,
+        "threefold_repetition": 13,
+        "stalemate": 11,
+        "insufficient_material": 1
+      },
+      "median_plies": 69,
+      "vs": {
+        "maia_e400": 1.0,
+        "maia_e800": 0.85,
+        "maia_e1000": 0.925,
+        "maia_e1500": 0.675,
+        "sf_elo1320": 0.75,
+        "maia_e1000_t07": 0.675,
+        "maia_e1300_t07_p09": 0.525,
+        "maia_e1500_t05_p09": 0.3,
+        "maia_e1800_t05_p09": 0.1,
+        "maia_e2000_t05_p09": 0.1,
+        "maia_e2200_t05_p09": 0.175,
+        "maia_e2500_t03_p09": 0.05,
+        "sf_skill2_n5000": 0.175,
+        "sf_skill4_n10000": 0.1,
+        "sf_skill6_n20000": 0.075
+      }
+    },
+    "maia_e1300_t07_p09": {
+      "label": "Maia-3 5M Elo 1300, T 0,7, TopP 0,9",
+      "elo_vs_anchor": 267,
+      "ci90": [
+        222,
+        312
+      ],
+      "score": 0.445,
+      "games": 300,
+      "terminations": {
+        "checkmate": 259,
+        "threefold_repetition": 26,
+        "insufficient_material": 3,
+        "stalemate": 12
+      },
+      "median_plies": 64,
+      "vs": {
+        "maia_e400": 0.975,
+        "maia_e800": 0.925,
+        "maia_e1000": 0.925,
+        "maia_e1500": 0.725,
+        "maia_e1800": 0.475,
+        "sf_elo1320": 0.475,
+        "maia_e1000_t07": 0.8,
+        "maia_e1500_t05_p09": 0.275,
+        "maia_e1800_t05_p09": 0.2,
+        "maia_e2000_t05_p09": 0.025,
+        "maia_e2200_t05_p09": 0.1,
+        "maia_e2500_t03_p09": 0.125,
+        "sf_skill2_n5000": 0.35,
+        "sf_skill4_n10000": 0.2,
+        "sf_skill6_n20000": 0.1
+      }
+    },
+    "sf_skill2_n5000": {
+      "label": "SF Skill 2, 5 000 uzlů",
+      "elo_vs_anchor": 386,
+      "ci90": [
+        339,
+        435
+      ],
+      "score": 0.573,
+      "games": 300,
+      "terminations": {
+        "checkmate": 256,
+        "stalemate": 7,
+        "threefold_repetition": 33,
+        "fifty_moves": 2,
+        "max_plies": 1,
+        "insufficient_material": 1
+      },
+      "median_plies": 79,
+      "vs": {
+        "maia_e400": 1.0,
+        "maia_e800": 0.95,
+        "maia_e1000": 0.975,
+        "maia_e1500": 0.8,
+        "maia_e1800": 0.825,
+        "sf_elo1320": 0.8,
+        "maia_e1000_t07": 0.725,
+        "maia_e1300_t07_p09": 0.65,
+        "maia_e1500_t05_p09": 0.35,
+        "maia_e1800_t05_p09": 0.425,
+        "maia_e2000_t05_p09": 0.45,
+        "maia_e2200_t05_p09": 0.4,
+        "maia_e2500_t03_p09": 0.15,
+        "sf_skill4_n10000": 0.05,
+        "sf_skill6_n20000": 0.05
+      }
+    },
+    "maia_e1500_t05_p09": {
+      "label": "Maia-3 5M Elo 1500, T 0,5, TopP 0,9",
+      "elo_vs_anchor": 394,
+      "ci90": [
+        348,
+        442
+      ],
+      "score": 0.582,
+      "games": 300,
+      "terminations": {
+        "checkmate": 257,
+        "threefold_repetition": 28,
+        "stalemate": 14,
+        "insufficient_material": 1
+      },
+      "median_plies": 64,
+      "vs": {
+        "maia_e400": 1.0,
+        "maia_e800": 1.0,
+        "maia_e1000": 0.925,
+        "maia_e1500": 0.775,
+        "maia_e1800": 0.7,
+        "sf_elo1320": 0.825,
+        "maia_e1000_t07": 0.8,
+        "maia_e1300_t07_p09": 0.725,
+        "maia_e1800_t05_p09": 0.2,
+        "maia_e2000_t05_p09": 0.25,
+        "maia_e2200_t05_p09": 0.15,
+        "maia_e2500_t03_p09": 0.125,
+        "sf_skill2_n5000": 0.65,
+        "sf_skill4_n10000": 0.375,
+        "sf_skill6_n20000": 0.225
+      }
+    },
+    "maia_e1800_t05_p09": {
+      "label": "Maia-3 5M Elo 1800, T 0,5, TopP 0,9",
+      "elo_vs_anchor": 480,
+      "ci90": [
+        427,
+        536
+      ],
+      "score": 0.673,
+      "games": 300,
+      "terminations": {
+        "checkmate": 272,
+        "threefold_repetition": 15,
+        "stalemate": 11,
+        "insufficient_material": 1,
+        "fifty_moves": 1
+      },
+      "median_plies": 69,
+      "vs": {
+        "maia_e400": 1.0,
+        "maia_e800": 1.0,
+        "maia_e1000": 0.95,
+        "maia_e1500": 0.875,
+        "maia_e1800": 0.9,
+        "sf_elo1320": 0.85,
+        "maia_e1000_t07": 0.95,
+        "maia_e1300_t07_p09": 0.8,
+        "maia_e1500_t05_p09": 0.8,
+        "maia_e2000_t05_p09": 0.4,
+        "maia_e2200_t05_p09": 0.4,
+        "maia_e2500_t03_p09": 0.175,
+        "sf_skill2_n5000": 0.575,
+        "sf_skill4_n10000": 0.35,
+        "sf_skill6_n20000": 0.075
+      }
+    },
+    "maia_e2000_t05_p09": {
+      "label": "Maia-3 5M Elo 2000, T 0,5, TopP 0,9",
+      "elo_vs_anchor": 519,
+      "ci90": [
+        469,
+        572
+      ],
+      "score": 0.713,
+      "games": 300,
+      "terminations": {
+        "checkmate": 264,
+        "insufficient_material": 4,
+        "threefold_repetition": 19,
+        "stalemate": 12,
+        "fifty_moves": 1
+      },
+      "median_plies": 72,
+      "vs": {
+        "maia_e400": 1.0,
+        "maia_e800": 0.95,
+        "maia_e1000": 1.0,
+        "maia_e1500": 0.95,
+        "maia_e1800": 0.9,
+        "sf_elo1320": 0.9,
+        "maia_e1000_t07": 0.95,
+        "maia_e1300_t07_p09": 0.975,
+        "maia_e1500_t05_p09": 0.75,
+        "maia_e1800_t05_p09": 0.6,
+        "maia_e2200_t05_p09": 0.275,
+        "maia_e2500_t03_p09": 0.325,
+        "sf_skill2_n5000": 0.55,
+        "sf_skill4_n10000": 0.3,
+        "sf_skill6_n20000": 0.275
+      }
+    },
+    "sf_skill4_n10000": {
+      "label": "SF Skill 4, 10 000 uzlů",
+      "elo_vs_anchor": 561,
+      "ci90": [
+        513,
+        616
+      ],
+      "score": 0.755,
+      "games": 300,
+      "terminations": {
+        "checkmate": 261,
+        "insufficient_material": 1,
+        "fifty_moves": 3,
+        "threefold_repetition": 32,
+        "stalemate": 3
+      },
+      "median_plies": 81,
+      "vs": {
+        "maia_e400": 1.0,
+        "maia_e800": 1.0,
+        "maia_e1000": 1.0,
+        "maia_e1500": 0.825,
+        "maia_e1800": 0.9,
+        "sf_elo1320": 1.0,
+        "maia_e1000_t07": 0.925,
+        "maia_e1300_t07_p09": 0.8,
+        "maia_e1500_t05_p09": 0.625,
+        "maia_e1800_t05_p09": 0.65,
+        "maia_e2000_t05_p09": 0.7,
+        "maia_e2200_t05_p09": 0.525,
+        "maia_e2500_t03_p09": 0.325,
+        "sf_skill2_n5000": 0.95,
+        "sf_skill6_n20000": 0.1
+      }
+    },
+    "maia_e2200_t05_p09": {
+      "label": "Maia-3 5M Elo 2200, T 0,5, TopP 0,9",
+      "elo_vs_anchor": 587,
+      "ci90": [
+        541,
+        644
+      ],
+      "score": 0.78,
+      "games": 300,
+      "terminations": {
+        "checkmate": 264,
+        "stalemate": 14,
+        "threefold_repetition": 16,
+        "insufficient_material": 5,
+        "fifty_moves": 1
+      },
+      "median_plies": 67,
+      "vs": {
+        "maia_e400": 1.0,
+        "maia_e800": 1.0,
+        "maia_e1000": 1.0,
+        "maia_e1500": 0.925,
+        "maia_e1800": 0.825,
+        "sf_elo1320": 0.975,
+        "maia_e1000_t07": 0.925,
+        "maia_e1300_t07_p09": 0.9,
+        "maia_e1500_t05_p09": 0.85,
+        "maia_e1800_t05_p09": 0.6,
+        "maia_e2000_t05_p09": 0.725,
+        "maia_e2500_t03_p09": 0.6,
+        "sf_skill2_n5000": 0.6,
+        "sf_skill4_n10000": 0.475,
+        "sf_skill6_n20000": 0.3
+      }
+    },
+    "maia_e2500_t03_p09": {
+      "label": "Maia-3 5M Elo 2500, T 0,3, TopP 0,9",
+      "elo_vs_anchor": 632,
+      "ci90": [
+        582,
+        692
+      ],
+      "score": 0.82,
+      "games": 300,
+      "terminations": {
+        "checkmate": 270,
+        "threefold_repetition": 19,
+        "stalemate": 7,
+        "insufficient_material": 4
+      },
+      "median_plies": 62,
+      "vs": {
+        "maia_e400": 1.0,
+        "maia_e800": 1.0,
+        "maia_e1000": 1.0,
+        "maia_e1500": 0.925,
+        "maia_e1800": 0.95,
+        "sf_elo1320": 1.0,
+        "maia_e1000_t07": 0.925,
+        "maia_e1300_t07_p09": 0.875,
+        "maia_e1500_t05_p09": 0.875,
+        "maia_e1800_t05_p09": 0.825,
+        "maia_e2000_t05_p09": 0.675,
+        "maia_e2200_t05_p09": 0.4,
+        "sf_skill2_n5000": 0.85,
+        "sf_skill4_n10000": 0.675,
+        "sf_skill6_n20000": 0.325
+      }
+    },
+    "sf_skill6_n20000": {
+      "label": "SF Skill 6, 20 000 uzlů",
+      "elo_vs_anchor": 723,
+      "ci90": [
+        671,
+        784
+      ],
+      "score": 0.89,
+      "games": 300,
+      "terminations": {
+        "checkmate": 258,
+        "threefold_repetition": 36,
+        "stalemate": 4,
+        "insufficient_material": 2
+      },
+      "median_plies": 80,
+      "vs": {
+        "maia_e400": 1.0,
+        "maia_e800": 1.0,
+        "maia_e1000": 1.0,
+        "maia_e1500": 0.975,
+        "maia_e1800": 0.925,
+        "sf_elo1320": 1.0,
+        "maia_e1000_t07": 0.9,
+        "maia_e1300_t07_p09": 0.9,
+        "maia_e1500_t05_p09": 0.775,
+        "maia_e1800_t05_p09": 0.925,
+        "maia_e2000_t05_p09": 0.725,
+        "maia_e2200_t05_p09": 0.7,
+        "maia_e2500_t03_p09": 0.675,
+        "sf_skill2_n5000": 0.95,
+        "sf_skill4_n10000": 0.9
+      }
+    }
+  }
+}

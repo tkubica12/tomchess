@@ -40,6 +40,34 @@ PLAYERS = {
     "sf_full_n1": {"kind": "sf", "opts": {"Skill Level": 20}, "limit": {"nodes": 1}, "label": "SF plná síla, 1 uzel"},
     "sf_full_d1": {"kind": "sf", "opts": {"Skill Level": 20}, "limit": {"depth": 1}, "label": "SF plná síla, hloubka 1"},
 }
+V1_PLAYERS = list(PLAYERS)
+
+# Steeper ladder (v2): higher SelfElo with lower temperature / top-p, and weakened Stockfish in the form the app uses
+# (Skill Level + node limit). The v1 bots stay in the field so the new scale is tied to the old one.
+PLAYERS |= {
+    "maia_e1000_t07": {"kind": "maia", "elo": 1000, "temperature": 0.7, "label": "Maia-3 5M Elo 1000, T 0,7"},
+    "maia_e1300_t07_p09": {"kind": "maia", "elo": 1300, "temperature": 0.7, "top_p": 0.9,
+                           "label": "Maia-3 5M Elo 1300, T 0,7, TopP 0,9"},
+    "maia_e1500_t05_p09": {"kind": "maia", "elo": 1500, "temperature": 0.5, "top_p": 0.9,
+                           "label": "Maia-3 5M Elo 1500, T 0,5, TopP 0,9"},
+    "maia_e1800_t05_p09": {"kind": "maia", "elo": 1800, "temperature": 0.5, "top_p": 0.9,
+                           "label": "Maia-3 5M Elo 1800, T 0,5, TopP 0,9"},
+    "maia_e2000_t05_p09": {"kind": "maia", "elo": 2000, "temperature": 0.5, "top_p": 0.9,
+                           "label": "Maia-3 5M Elo 2000, T 0,5, TopP 0,9"},
+    "maia_e2200_t05_p09": {"kind": "maia", "elo": 2200, "temperature": 0.5, "top_p": 0.9,
+                           "label": "Maia-3 5M Elo 2200, T 0,5, TopP 0,9"},
+    "maia_e2500_t03_p09": {"kind": "maia", "elo": 2500, "temperature": 0.3, "top_p": 0.9,
+                           "label": "Maia-3 5M Elo 2500, T 0,3, TopP 0,9"},
+    "sf_skill2_n5000": {"kind": "sf", "opts": {"Skill Level": 2}, "limit": {"nodes": 5000}, "label": "SF Skill 2, 5 000 uzlů"},
+    "sf_skill4_n10000": {"kind": "sf", "opts": {"Skill Level": 4}, "limit": {"nodes": 10000},
+                         "label": "SF Skill 4, 10 000 uzlů"},
+    "sf_skill6_n20000": {"kind": "sf", "opts": {"Skill Level": 6}, "limit": {"nodes": 20000},
+                         "label": "SF Skill 6, 20 000 uzlů"},
+}
+V2_PLAYERS = ["maia_e400", "maia_e800", "maia_e1000", "maia_e1500", "maia_e1800", "sf_elo1320",
+              "maia_e1000_t07", "maia_e1300_t07_p09", "maia_e1500_t05_p09", "maia_e1800_t05_p09", "maia_e2000_t05_p09",
+              "maia_e2200_t05_p09", "maia_e2500_t03_p09", "sf_skill2_n5000", "sf_skill4_n10000", "sf_skill6_n20000"]
+PRESETS = {"v1": V1_PLAYERS, "v2": V2_PLAYERS}
 ANCHOR = "maia_e1000"
 OPPO_ELO = 800
 MAX_PLIES = 400
@@ -79,7 +107,8 @@ def pick(name: str, board: chess.Board, game_id) -> chess.Move:
     if p["kind"] == "random":
         return list(board.legal_moves)[int(_rng.integers(board.legal_moves.count()))]
     if p["kind"] == "maia":
-        return _get_maia().choose(board, p["elo"], OPPO_ELO, p.get("temperature", 1.0), 1.0, _rng)
+        return _get_maia().choose(board, p["elo"], p.get("oppo", OPPO_ELO), p.get("temperature", 1.0),
+                                  p.get("top_p", 1.0), _rng)
     eng = _get_sf(name)
     return eng.play(board, chess.engine.Limit(**p["limit"]), game=game_id).move
 
@@ -158,10 +187,15 @@ def main():
     ap.add_argument("--openings", type=int, default=10)
     ap.add_argument("--opening-plies", type=int, default=4)
     ap.add_argument("--workers", type=int, default=12)
-    ap.add_argument("--players", nargs="+", default=list(PLAYERS))
+    ap.add_argument("--players", nargs="+", default=None, help="Player keys; default is the --preset field")
+    ap.add_argument("--preset", choices=list(PRESETS), default="v1")
+    ap.add_argument("--anchor", default=ANCHOR)
+    ap.add_argument("--tag", default="", help="Suffix of the output files, e.g. 'ladder_v2' -> results/bot_games_ladder_v2.json")
     ap.add_argument("--seed", type=int, default=2026)
     ap.add_argument("--bootstrap", type=int, default=300)
     args = ap.parse_args()
+    args.players = args.players or PRESETS[args.preset]
+    suffix = f"_{args.tag}" if args.tag else ""
 
     openings = make_openings(args.openings, args.opening_plies, args.seed)
     tasks = []
@@ -179,15 +213,15 @@ def main():
             games.append(g)
             if i % 200 == 0 or i == len(tasks):
                 print(f"  {i}/{len(tasks)} games ({time.time() - t0:.0f} s)", flush=True)
-    write_jsonl(DATA / "bot_games.jsonl", games)
+    write_jsonl(DATA / f"bot_games{suffix}.jsonl", games)
 
     names = list(args.players)
-    ratings = fit_elo(games, names, ANCHOR)
+    ratings = fit_elo(games, names, args.anchor)
     rng = random.Random(args.seed)
     boot = defaultdict(list)
     for _ in range(args.bootstrap):
         sample = [rng.choice(games) for _ in games]
-        for n, v in fit_elo(sample, names, ANCHOR).items():
+        for n, v in fit_elo(sample, names, args.anchor).items():
             boot[n].append(v)
 
     score = defaultdict(lambda: [0.0, 0])
@@ -203,7 +237,7 @@ def main():
             terms[side][g["termination"]] += 1
             plies[side].append(g["plies"])
 
-    out = {"anchor": ANCHOR, "oppo_elo_for_maia": OPPO_ELO, "openings": len(openings),
+    out = {"anchor": args.anchor, "oppo_elo_for_maia": OPPO_ELO, "openings": len(openings),
            "opening_plies": args.opening_plies, "games": len(games), "players": {}}
     for n in sorted(names, key=lambda x: ratings[x]):
         b = sorted(boot[n])
@@ -215,7 +249,7 @@ def main():
             "vs": {o: round(pair[(n, o)][0] / pair[(n, o)][1], 3) for o in names if pair[(n, o)][1]},
         }
         print(f"{n:14s} {ratings[n]:7.0f}  CI90 [{lo:6.0f}, {hi:6.0f}]  score={score[n][0] / score[n][1]:.3f}")
-    write_json(RESULTS / "bot_games.json", out)
+    write_json(RESULTS / f"bot_games{suffix}.json", out)
 
 
 if __name__ == "__main__":

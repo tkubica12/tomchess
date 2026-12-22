@@ -8,6 +8,10 @@ a odkazů. Hodnocení „Elo“ u enginů jsou **nastavení enginů**. Nejsou to
 
 ## Shrnutí
 
+- **Aktualizace 22. 12. 2026:** aplikace používá strmější [žebříček v2](#žebříček-v2-22-12-2026).
+  Stupně 1–3 jsou Maia 400 / 800 / 1500 s `T` = 1, stupně 4–7 Maia s nižší teplotou
+  a `TopP` 0,9, stupeň 8 Stockfish `Skill Level` 6. Tabulka „Doporučený žebříček“ níže
+  popisuje původní návrh.
 - **Maia‑3 jde níž než oba hráči.** Šlo o stejné pozice z jejich partií. Maia‑3 5M
   s teplotou 1 udělala při `SelfElo` 0 / 400 / 600 / 800 / 1000 průměrně
   27 / 20 / 15 / 12 / 10 hrubých chyb na 100 tahů. Hráči na stejných pozicích udělali 10,3.
@@ -110,6 +114,105 @@ Odhad bodového zisku hráče podle přímých zápasů botů, 20 partií na dvo
 Jde o odhad z partií botů, ne o výsledky proti lidem. Konečné nastavení je potřeba
 ověřit skutečnými partiemi 10+5. Pak sílu upravovat mezi partiemi tak, aby
 vyrovnaná úroveň dávala hráči 40–60 % bodů.
+
+## Žebříček v2 (22. 12. 2026)
+
+Výchozí stupeň 5 v0.2.0 (`maia-800`, „Vyrovnaná hra“) byl pro hráče na úrovni A moc snadný.
+Cíl v2: síle hráče A má odpovídat stupeň 2 nebo 3, vyšší stupně mají být výzvou a úroveň 1
+má zůstat mírná pro úplné začátečníky.
+
+### Proč byl stupeň 5 slabý
+
+S kalibrací to v rozporu není. Kalibrace odhadla, že A uhraje proti Maia 800 65–80 %
+bodů a vyrovnanou hru mu dá až `SelfElo` 1000–1500 (tabulka výše).
+Aplikace však udělala z Maia 800 výchozí „Vyrovnanou hru“, a to odpovídá hráči B.
+Druhý důvod je horní polovina žebříčku s `T` = 1. Je stlačená: mezi Maia 1000 a 1800 je
+jen 215 bodů Elo (společný fit níže). Vzorkování s `T` = 1 totiž nechá i Maiu 1800 udělat
+7 hrubých chyb na 100 tahů, lidé na stejných pozicích udělali 10,3. Nejsilnější stupeň
+v0.2.0 tak byl pro A jen o málo silnější než on.
+
+### Ovladače pro silnější stupně
+
+Stejných 756 pozic jako výše, `OppoElo` 800 (`ladder_v2_positions.py`). „Lidskost“ je
+průměrná pravděpodobnost tahu podle Maia‑3 5M na 1000, „nejčastější tah“ je průměrná
+pravděpodobnost nejpravděpodobnějšího tahu po teplotě a `TopP`.
+
+| Nastavení | Hrubé chyby na 100 tahů | ACPL | Lidskost | Nejčastější tah |
+|---|---:|---:|---:|---:|
+| Hráči (všechny partie) | 10,3 | 95,6 | 0,356 | – |
+| Maia 1000, `T` 1 | 10,3 | 92,4 | 0,363 | 0,50 |
+| Maia 1800, `T` 1 | 7,0 | 67,4 | 0,354 | 0,51 |
+| Maia 1300, `T` 0,7, `TopP` 0,9 | 6,2 | 60,0 | 0,459 | 0,73 |
+| Maia 1500, `T` 0,5, `TopP` 0,9 | 5,0 | 50,3 | 0,477 | 0,84 |
+| Maia 2000, `T` 0,5, `TopP` 0,9 | 3,3 | 34,5 | 0,440 | 0,85 |
+| Maia 2500, `T` 0,3, `TopP` 0,9 | 3,2 | 31,4 | 0,419 | 0,94 |
+| Maia 2500, `T` 0 | 3,2 | 31,5 | 0,424 | 1,00 |
+| Stockfish `Skill Level` 2, 5 000 uzlů | 4,8 | 52,8 | 0,223 | – |
+| Stockfish `Skill Level` 4, 10 000 uzlů | 2,7 | 38,4 | 0,234 | – |
+| Stockfish `Skill Level` 6, 20 000 uzlů | 1,4 | 32,2 | 0,235 | – |
+
+Nižší teplota a `TopP` 0,9 odstraní náhodné hrubé chyby a tahy jsou přitom lidštější
+než s `T` = 1. Maia‑3 se nad `SelfElo` 2000 zastaví zhruba na 3 hrubých chybách na 100 tahů.
+Silnějšího soupeře dá jen Stockfish.
+
+### Turnaj botů v2
+
+16 botů, každá dvojice 10 zahájení × 2 barvy, 2 400 partií (`bot_games.py --preset v2`).
+Zahájení tvoří čtyři půltahy Maia 1500 s `T` = 1. Šest nastavení hrálo i v prvním turnaji
+(1 820 partií), proto oba turnaje počítá jeden Bradley‑Terryho fit (`ladder_v2_fit.py`,
+4 220 partií, 300 bootstrapů). Maia 800 vyšla v obou turnajích samostatně stejně: −64 bodů
+vůči Maia 1000.
+
+| Bot | Elo vůči Maia 1000 | Škála TomChess (Maia 800 = 600) | 90% interval |
+|---|---:|---:|---|
+| Maia 400 | −400 | 265 | 229–295 |
+| Maia 800 | −65 | 600 | kotva |
+| Maia 1000 | 0 | 665 | 629–700 |
+| Maia 1500 | +103 | 768 | 732–803 |
+| Stockfish `UCI_Elo` 1320, 2 000 uzlů | +135 | 800 | 765–832 |
+| Maia 1000, `T` 0,7 | +157 | 822 | 783–865 |
+| Maia 1800 | +215 | 879 | 849–912 |
+| Maia 1300, `T` 0,7, `TopP` 0,9 | +247 | 911 | 868–951 |
+| Stockfish `Skill Level` 2, 5 000 uzlů | +365 | 1 029 | 983–1 069 |
+| Maia 1500, `T` 0,5, `TopP` 0,9 | +372 | 1 037 | 996–1 076 |
+| Maia 1800, `T` 0,5, `TopP` 0,9 | +458 | 1 123 | 1 084–1 168 |
+| Maia 2000, `T` 0,5, `TopP` 0,9 | +497 | 1 162 | 1 121–1 201 |
+| Stockfish `Skill Level` 4, 10 000 uzlů | +539 | 1 204 | 1 157–1 253 |
+| Maia 2200, `T` 0,5, `TopP` 0,9 | +566 | 1 230 | 1 182–1 276 |
+| Maia 2500, `T` 0,3, `TopP` 0,9 | +611 | 1 275 | 1 228–1 328 |
+| Stockfish `Skill Level` 6, 20 000 uzlů | +701 | 1 366 | 1 316–1 416 |
+
+### Nový žebříček
+
+![Žebříček před a po](results/ladder_v2.png)
+
+| Stupeň | v0.2.0 | Škála | v2 | Škála | Očekávané body A (775) |
+|---:|---|---:|---|---:|---:|
+| 1 | Maia 400 | 277 | Maia 400 | 265 | 95 % |
+| 2 | Maia 500 | 361 | Maia 800 (výchozí) | 600 | 73 % |
+| 3 | Maia 600 | 445 | Maia 1500 | 768 | 51 % |
+| 4 | Maia 700 | 522 | Maia 1300, `T` 0,7, `TopP` 0,9 | 911 | 31 % |
+| 5 | Maia 800 (výchozí) | 600 | Maia 1500, `T` 0,5, `TopP` 0,9 | 1 037 | 18 % |
+| 6 | Maia 1000 | 664 | Maia 2000, `T` 0,5, `TopP` 0,9 | 1 162 | 10 % |
+| 7 | Maia 1500 | 752 | Maia 2500, `T` 0,3, `TopP` 0,9 | 1 275 | 5 % |
+| 8 | Maia 1800 | 832 | Stockfish `Skill Level` 6, 20 000 uzlů | 1 366 | 3 % |
+
+- Kroky mezi stupni 2–8 jsou 168, 143, 126, 125, 113 a 91 bodů. Silnější stupeň tak čeká
+  62–73 % bodů, dříve nad stupněm 5 jen 59–62 %.
+- Mezi stupni 1 a 2 je skok 335 bodů. Za stupeň 2 pro hráče A a „vyrovnanou hru“ pro B
+  (Maia 800) se platí tím, že pro úplné začátečníky zbyl jen stupeň 1.
+- Stupně 4–7 hrají první čtyři půltahy s `T` = 1 a `TopP` 1 (`openingPlies`). Bez toho
+  odpovídaly na stejné zahájení pořád stejně, v ukázkové pozici 15 × z 15 stejným tahem.
+  S tím mají 4–6 různých odpovědí na 1. e4. Odpovídá to i podmínkám turnaje.
+- Stockfish nahoře je o 91 bodů silnější než nejsilnější Maia. Jeho chyby nevypadají lidsky
+  (lidskost 0,235), ale jako vrcholový stupeň to nevadí.
+- V aplikaci hrají všechny stupně za 40–70 ms (Maia), Stockfish za 70–115 ms (medián).
+
+Jistota: pořadí a velikost kroků mezi boty jsou spolehlivé (intervaly kolem ±40 bodů).
+Převod na lidskou sílu je nejistý. Síla A (775) je střed odhadu z kalibrace (65–80 % bodů
+proti Maia 800, tedy 710–840) a turnaje botů mohou škálu proti lidem stlačovat.
+Po zhruba pěti partiích na stupeň je potřeba žebříček
+ověřit.
 
 ## Data
 
@@ -673,6 +776,9 @@ $env:PYTHONIOENCODING = "utf-8"; $env:HF_HUB_DISABLE_SYMLINKS_WARNING = "1"
 .venv\Scripts\python maia3_extra.py           # model 79M a režim bez historie
 .venv\Scripts\python sf_movetime.py           # Stockfish s časovým limitem
 .venv\Scripts\python bot_games.py             # turnaj botů
+.venv\Scripts\python ladder_v2_positions.py   # žebříček v2: kandidáti na stejných pozicích
+.venv\Scripts\python bot_games.py --preset v2 --tag ladder_v2   # žebříček v2: turnaj 16 botů
+.venv\Scripts\python ladder_v2_fit.py         # společný fit obou turnajů, results/ladder_v2.png
 .venv\Scripts\python summarize.py
 .venv\Scripts\python maia_spot_check.py
 .venv\Scripts\python bench.py                 # spouštět na nevytíženém stroji
