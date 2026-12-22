@@ -55,6 +55,32 @@ def test_pins_and_skewers_need_a_real_loss():
     assert insight.skewers(chess.Board("6r1/8/8/3k4/2B5/1P6/8/4K3 b - - 0 1"), chess.C4)
 
 
+def test_removing_a_defender_counts_only_if_the_piece_stays_lost_after_taking_back():
+    # 1.Rxd8: the rook on h8 just takes back on d8.
+    assert insight.removes_defender(chess.Board("3r3r/k7/8/8/8/8/8/3R2K1 w - - 0 1"), chess.Move.from_uci("d1d8")) == []
+    # 1.Qxe7: after Bxe7 the bishop is taken on e7 instead.
+    assert insight.removes_defender(chess.Board("2k5/4q3/5b2/6B1/8/8/4Q3/6K1 w - - 0 1"),
+                                    chess.Move.from_uci("e2e7")) == [chess.F6]
+
+
+def test_a_running_mate_and_a_running_passed_pawn_are_not_repeated_word_for_word():
+    _, a = study_data("a4 Kg7 a5 Kf7 a6 Ke7", fen="7k/8/8/8/8/8/P7/7K w - - 0 1")
+    assert [lesson(a, i, "cs").point for i in (2, 4)] == ["Volný pěšec jde dál, k proměně mu zbývají 3 pole.",
+                                                          "Volný pěšec jde dál, k proměně mu zbývají 2 pole."]
+    assert "no enemy pawns ahead" in lesson(a, 0, "en").point
+    assert lesson(a, 4, "en").point == "The passed pawn keeps going: 2 squares left to promotion."
+    _, a = study_data("Kf2 Kh7 Ke3 Kh6 Kd4 Kh5", fen="7k/8/8/8/8/8/R7/1R4K1 w - - 0 1")
+    for i, p in enumerate(a["positions"]):
+        n = 6 - (i + 1) // 2
+        p["eval"] = {"cp": 1000, "mate": n, "wdl": [1000, 0, 0]}
+        for line in p["lines"]:
+            line.update(cp=1000, mate=n, wdl=[1000, 0, 0])
+    a.update(classify.summarise(a["positions"], "white"))
+    assert [lesson(a, i, "cs").point for i in (2, 4)] == ["Mat je dál vynucený, podle Stockfishe nejpozději za 4 tahy.",
+                                                          "Mat je dál vynucený, podle Stockfishe nejpozději za 3 tahy."]
+    assert lesson(a, 4, "en").point == "The mate is still forced: Stockfish mates in at most 3 more moves."
+
+
 @pytest.mark.parametrize("fen, uci, cs, en", [
     # A knight fork through the king is the same check, not a second job.
     ("3q3k/8/8/4N3/8/8/8/6K1 w - - 0 1", "e5f7", "", ""),

@@ -853,7 +853,8 @@ def _base_lesson(analysis: dict, ply: int, lang: str) -> Lesson:
     previous = chess.Move.from_uci(analysis["moves"][ply-1]["uci"]) if ply else None
     next_uci = analysis["moves"][ply+2]["uci"] if ply+2 < len(analysis["moves"]) else None
     card = _move_lesson(m, board, move, after, following, en, _name_at(analysis, ply, lang) if m["cls"] == "book" else None,
-                        previous, next_uci, exchange)
+                        previous, next_uci, exchange, bool(mate_for(pos["eval"], m["color"])),
+                        chess.Move.from_uci(analysis["moves"][ply-2]["uci"]) if ply >= 2 else None)
     if pattern:
         title = localize(pattern[1], lang)
         if not card.point.startswith(title):
@@ -936,7 +937,7 @@ def card(analysis: dict, ply: int, lang: str) -> Lesson:
 
 def _move_lesson(m: dict, board: chess.Board, move: chess.Move, after: chess.Board, following: dict,
                  en: bool, opening: str | None, previous: chess.Move | None, next_uci: str | None,
-                 exchange: Lesson | None) -> Lesson:
+                 exchange: Lesson | None, mating: bool = False, own_previous: chess.Move | None = None) -> Lesson:
     color = board.turn
     side = ("White" if color else "Black") if en else ("Bílý" if color else "Černý")
     piece = after.piece_type_at(move.to_square)
@@ -1217,6 +1218,11 @@ def _move_lesson(m: dict, board: chess.Board, move: chess.Move, after: chess.Boa
                       "Before promoting, check for stalemate and knight checks." if en else
                       "Před proměnou prověř pat a zkus i šach jezdcem.", theme="promotion")
     if mate_for(following["eval"], m["color"]):
+        if mating:
+            n = mate_for(following["eval"], m["color"])
+            return Lesson(f"The mate is still forced: Stockfish mates in at most {n} more move{'s' if n > 1 else ''}." if en else
+                          f"Mat je dál vynucený, podle Stockfishe nejpozději za {n} {'tah' if n == 1 else 'tahy' if n < 5 else 'tahů'}.",
+                          "")
         return Lesson(f"After this move {side} has a forced mate. Even the best defence will not stop it." if en else
                       f"Po tomto tahu má {side.lower()} vynucený mat. Ani nejlepší obrana ho neodvrátí.",
                       "Look for the king's escape squares. Which one do you need to cover before giving check?" if en else
@@ -1319,6 +1325,12 @@ def _move_lesson(m: dict, board: chess.Board, move: chess.Move, after: chess.Boa
     if m["phase"] == "opening":
         return _opening(board, move, after, None, en)
     if piece == chess.PAWN and chess.square_name(move.to_square) in C.structure(after, color)["passed"]:
+        if (own_previous is not None and own_previous.to_square == move.from_square and not board.is_capture(move)
+                and chess.square_name(move.from_square) in C.structure(board, color)["passed"]):
+            left = 7 - chess.square_rank(move.to_square) if color == chess.WHITE else chess.square_rank(move.to_square)
+            return Lesson(f"The passed pawn keeps going: {left} square{'s' if left > 1 else ''} left to promotion." if en else
+                          f"Volný pěšec jde dál, k proměně mu {'zbývá' if left == 1 or left > 4 else 'zbývají'} "
+                          f"{left} {'pole' if left < 5 else 'polí'}.", "")
         return Lesson("This pawn has no enemy pawns ahead on its file or either neighbouring file. A piece may have to stop it." if en else
                       "Tomuto pěšci už nestojí v cestě soupeřův pěšec ani na sousedních sloupcích. Zastavit ho proto může být úkol pro figuru.",
                       "Before pushing a passed pawn, check whether your king can escort it." if en else

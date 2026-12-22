@@ -350,7 +350,10 @@ def only_reply(board: chess.Board) -> chess.Move | None:
 
 
 def removes_defender(board: chess.Board, move: chess.Move) -> list[int]:
-    """Capturing a defender leaves a piece it guarded attacked and no longer safe."""
+    """Capturing a defender leaves a piece it guarded attacked and no longer safe.
+
+    When that piece can simply take the capturer back, it only counts if the piece is lost there as well.
+    """
     if not board.is_capture(move):
         return []
     color = board.turn
@@ -358,8 +361,19 @@ def removes_defender(board: chess.Board, move: chess.Move) -> list[int]:
     after = board.copy(stack=False)
     after.push(move)
     before = set(hanging(board, not color))
-    return [sq for sq in hanging(after, not color)
-            if sq not in before and sq != move.to_square and taken in board.attackers(not color, sq)]
+    out = []
+    for sq in hanging(after, not color):
+        if sq in before or sq == move.to_square or taken not in board.attackers(not color, sq):
+            continue
+        back = next((m for m in after.legal_moves if m.from_square == sq and m.to_square == move.to_square), None)
+        if back is not None:
+            after.push(back)
+            lost = move.to_square in hanging(after, not color)
+            after.pop()
+            if not lost:
+                continue
+        out.append(sq)
+    return out
 
 
 # ------------------------------------------------------------------ moves and lines
