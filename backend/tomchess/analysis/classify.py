@@ -13,7 +13,7 @@ import math
 
 import chess
 
-from . import motifs, openings
+from . import mates, motifs, openings
 
 INACCURACY, MISTAKE, BLUNDER = 0.05, 0.10, 0.15
 EXCELLENT = 0.02
@@ -22,8 +22,10 @@ ONLY_MOVE_GAP = 0.15
 BOOK_MAX_PLY = 40
 VARIANT_PLIES = 8
 
-CLASSES = ("brilliant", "great", "best", "excellent", "good", "book", "inaccuracy", "mistake", "blunder", "miss")
+CLASSES = ("brilliant", "great", "best", "excellent", "good", "book", "more", "inaccuracy", "mistake", "blunder", "miss")
 BAD = ("inaccuracy", "mistake", "blunder", "miss")
+# Bump when grading rules change so stored reviews are regraded from their saved engine lines.
+GRADING_VERSION = 2
 
 
 WIN_K = 0.00368208
@@ -123,6 +125,28 @@ def _played_line(positions: list[dict], ply: int) -> tuple[list[str], list[str]]
 CHANCE_MATE_MAX = 3  # a forced mate counts as a real chance for the player only when it is short
 
 
+def _missed_mate(board: chess.Board, after_board: chess.Board, best: dict, same: dict | None, after: dict,
+                 uci: str, color: str) -> int | None:
+    """A proven mate in at most ``CHANCE_MATE_MAX`` that the played move gave up or made longer.
+
+    A later search that does not find the mate again is no proof that a move lost it: the played move
+    keeps the mate whenever the engine or an exhaustive check of every defence says so.
+    """
+    k = mate_for(best, color)
+    if not k or k > CHANCE_MATE_MAX or best["uci"] == uci or after_board.is_checkmate():
+        return None
+    after_mate = mate_for(after["eval"], color)
+    same_mate = mate_for(same, color) if same else None
+    kept = [m for m in (after_mate, same_mate - 1 if same_mate else None) if m]
+    if kept and min(kept) <= k - 1:
+        return None
+    if k > 1 and mates.mated_within(after_board, k - 1, (same or {}).get("pv", [])[1:]):
+        return None
+    if not mates.mate_in(board, k, best.get("pv")):
+        return None
+    return k
+
+
 def phase_of(board: chess.Board, ply: int) -> str:
     """Opening / middlegame / endgame by the number of minor and major pieces (Lichess divider idea)."""
     pieces = sum(1 for p in board.piece_map().values() if p.piece_type not in (chess.PAWN, chess.KING))
@@ -157,8 +181,7 @@ def classify_move(positions: list[dict], ply: int, prev: dict | None, standard_s
     reasons: list[str] = []
     refutation_line = (after.get("lines") or [None])[0]
     best_mate = mate_for(best, color)
-    keeps_mate = after_board.is_checkmate() or mate_for(after["eval"], color) is not None
-    missed_mate = best_mate if best_mate and not keeps_mate else None
+    missed_mate = _missed_mate(board, after_board, best, same, after, played["uci"], color) if best_mate else None
     allowed_mate = mate_for(after["eval"], other(color))
     short_mate = avoidable_mate(after["eval"], best, color, played["uci"])
 
@@ -227,6 +250,10 @@ def classify_move(positions: list[dict], ply: int, prev: dict | None, standard_s
             cls = "excellent"
         else:
             cls = "good"
+        if missed_mate:
+            # Still winning, but a proven short mate was on the board: never "best".
+            cls = "more"
+            reasons.append("missed_mate")
 
     # Real opportunities in this position (what the best move achieves), used for the player's profile.
     chances: list[str] = []
@@ -242,7 +269,7 @@ def classify_move(positions: list[dict], ply: int, prev: dict | None, standard_s
     fen = before["fen"]
     mine_uci, mine_san = _played_line(positions, ply)
     better = None
-    if best is not None and (not is_best or short_mate) and not forced:
+    if best is not None and (not is_best or short_mate or missed_mate) and not forced:
         better = _line_variant(f"{ply}-better", "Lepší pokračování", fen, best)
     refutation = None
     if cls in BAD and refutation_line:
@@ -327,12 +354,16 @@ def summarise(positions: list[dict], human_color: str) -> dict:
         "counts": counts,
         "keyMoments": key_moments(moves, human_color),
         "opening": detect_opening(positions),
+        "grading": GRADING_VERSION,
     }
 
 
 def refresh_review_grades(analysis: dict, human_color: str) -> None:
     """Regrade stale mate, fork and sacrifice claims using saved MultiPV without an engine job."""
     positions = analysis["positions"]
+    if analysis.get("grading") != GRADING_VERSION and analysis.get("moves"):
+        analysis.update(summarise(positions, human_color))
+        return
     for m in analysis["moves"]:
         i = m["ply"]
         lines = positions[i]["lines"]
@@ -340,6 +371,9 @@ def refresh_review_grades(analysis: dict, human_color: str) -> None:
                  and avoidable_mate(positions[i+1]["eval"], lines[0], m["color"], m["uci"]))
         if m["cls"] == "brilliant":
             stale = stale or not motifs.offers_piece(chess.Board(positions[i]["fen"]), chess.Move.from_uci(m["uci"]), positions[i+1]["lines"])
+        if m["missedMate"] and lines and (lines[0]["uci"] == m["uci"] or any(
+                line["uci"] == m["uci"] and mate_for(line, m["color"]) for line in lines)):
+            stale = True
         for claim, at in (("missed_fork", i), ("allowed_fork", i+1)):
             if claim in m["reasons"]:
                 pos = positions[at]

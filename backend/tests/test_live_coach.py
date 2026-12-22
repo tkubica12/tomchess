@@ -1,0 +1,227 @@
+"""Live grade and short comment in training games: the review's rules on quick engine lines, no language model."""
+
+import asyncio
+
+import chess
+
+from tomchess.coach import live
+from tomchess.coach.service import Coach
+from tomchess.engines.core import EvalLine
+from tomchess.storage import MemoryRepository
+
+from .conftest import make_settings
+from .test_review import FakeLLM, cp_for
+
+QUEEN_TRAP = ["e4", "e5", "Qh5", "Nc6", "Qxe5"]
+SCHOLAR = ["e4", "e5", "Bc4", "Nc6", "Qh5", "Nf6", "Qf3"]
+BACK_RANK = "6k1/5ppp/8/r6Q/8/8/5PPP/3R2K1 w - - 0 1"
+PAWNS = "4k3/pppp4/8/8/8/8/PPPP4/4K3 w - - 0 1"
+
+
+class Lines:
+    """Engine lines (White's view, depth 20) for chosen positions as ``(pv, cp)`` or ``(pv, None, mate)``; any
+    other position gets a level line per legal move. A root move is answered from the position's lines."""
+
+    def __init__(self, table=None, depth=20):
+        self.table = table or {}
+        self.depth = depth
+
+    def _line(self, pv, cp, mate=None):
+        wdl = (0, 1000, 0) if mate is None else ((1000, 0, 0) if mate > 0 else (0, 0, 1000))
+        return EvalLine(pv=list(pv), cp=cp, mate=mate, wdl=wdl, depth=self.depth)
+
+    async def quick_eval(self, board, multipv=2, time_s=0.25, root_moves=None):
+        rows = self.table.get(board.fen())
+        if rows is None:
+            rows = [([m.uci()], 0) for m in sorted(board.legal_moves, key=lambda m: m.uci())]
+        if root_moves:
+            wanted = {m.uci() for m in root_moves}
+            rows = [r for r in rows if r[0][0] in wanted] or [([root_moves[0].uci()], 0)]
+        return [self._line(*row) for row in rows[:multipv]]
+
+
+def fen_after(sans, start=None):
+    board = chess.Board(start) if start else chess.Board()
+    for san in sans:
+        board.push_san(san)
+    return board.fen()
+
+
+def game_of(sans, start=None, comments=True, human="white", game_id="g-live"):
+    board = chess.Board(start) if start else chess.Board()
+    moves = []
+    for san in sans:
+        move = board.parse_san(san)
+        mine = (board.turn == chess.WHITE) == (human == "white")
+        moves.append({"uci": move.uci(), "san": san, "by": "human" if mine else "bot"})
+        board.push(move)
+    return {"gameId": game_id, "mode": "training", "status": "active", "coachComments": comments,
+            "humanColor": human, "initialFen": start, "setupMoves": [], "moves": moves}
+
+
+def comment(game, ply, engines=None, lang="cs", coach=None):
+    coach = coach or Coach(MemoryRepository(), FakeLLM(), engines or Lines(), make_settings())
+    return asyncio.run(coach.comment("user-1", game, ply, lang))
+
+
+def queen_trap_lines():
+    return Lines({
+        fen_after(QUEEN_TRAP[:4]): [(["f1c4", "g8f6"], 30), (["d2d3", "g8f6"], 20), (["b1c3", "g8f6"], 10),
+                                    (["h5e5", "c6e5"], -870)],
+        fen_after(QUEEN_TRAP): [(["c6e5", "f2f4"], -870), (["f8e7", "e5g7"], 120)],
+    })
+
+
+def test_a_book_move_is_graded_book_like_in_the_review():
+    coach = Coach(MemoryRepository(), FakeLLM(), Lines(), make_settings())
+    game = game_of(["e4", "e5", "Nc3"])
+    for ply in (0, 2):
+        result = comment(game, ply, coach=coach)
+        assert (result["cls"], result["tentative"], result["text"]) == ("book", False, "")
+        assert "prompt" not in result
+
+
+def test_a_hanging_queen_gets_a_question_then_a_hint_and_a_solution():
+    llm = FakeLLM()
+    coach = Coach(MemoryRepository(), llm, queen_trap_lines(), make_settings())
+    result = asyncio.run(coach.comment("user-1", game_of(QUEEN_TRAP), 4, "cs"))
+    assert (result["cls"], result["tentative"]) == ("blunder", False)
+    assert result["text"] == "Pozor, tímhle tahem jsi nechal figuru bez krytí.", "the reply itself stays hidden"
+    assert result["prompt"] == {
+        "question": "Najdeš, co teď soupeř může udělat?", "hint": "Podívej se na svou dámu na e5.",
+        "solution": {"text": "Například: 3… Jxe5 4. f4", "moves": ["c6e5", "f2f4"], "san": ["Nxe5", "f4"],
+                     "fen": fen_after(QUEEN_TRAP)}}
+    assert llm.calls == []
+    english = comment(game_of(QUEEN_TRAP), 4, queen_trap_lines(), "en")
+    assert english["text"] == "Careful, this move leaves a piece unprotected."
+    assert english["prompt"]["hint"] == "Look at your queen on e5."
+    assert english["prompt"]["solution"]["text"] == "For example: 3… Nxe5 4. f4"
+
+
+def test_a_missed_mate_is_a_question_with_an_example_solution():
+    lines = Lines({
+        fen_after(SCHOLAR[:6]): [(["h5f7"], None, 1), (["h5f3", "f8c5"], 30), (["h5e2", "f8c5"], 20)],
+        fen_after(SCHOLAR): [(["f8c5", "b1c3"], 30)],
+    })
+    result = comment(game_of(SCHOLAR), 6, lines)
+    assert result["cls"] == "miss" and result["text"] == "Tady jsi přehlédl silnější tah."
+    assert result["prompt"] == {
+        "question": "Tady šlo dát mat jedním tahem. Vidíš jak?", "hint": "Začni šachem dámou.",
+        "solution": {"text": "Například: 4. Dxf7#", "moves": ["h5f7"], "san": ["Qxf7#"], "fen": fen_after(SCHOLAR[:6])}}
+    english = comment(game_of(SCHOLAR), 6, lines, "en")["prompt"]
+    assert (english["question"], english["hint"]) == ("There was mate in one here. Can you see it?",
+                                                      "Start with a queen check.")
+
+
+def test_a_winning_move_that_misses_a_short_mate_is_graded_more():
+    lines = Lines({
+        BACK_RANK: [(["d1d8"], None, 1), (["h5a5", "h7h6", "d1d8"], None, 2)],
+        fen_after(["Qxa5"], BACK_RANK): [(["h7h6", "d1d8"], None, 1)],
+    })
+    result = comment(game_of(["Qxa5"], BACK_RANK), 0, lines, "en")
+    assert result["cls"] == "more" and result["text"] == "This still wins, but there was a faster way."
+    assert result["prompt"]["hint"] == "Start with a rook check."
+    assert result["prompt"]["solution"]["text"] == "For example: 1. Rd8#"
+
+
+def test_a_move_that_allows_mate_says_so_and_asks_for_the_reply():
+    lines = Lines({
+        fen_after(["f3", "e5"]): [(["b1c3", "d7d5"], -30), (["e2e4", "g8f6"], -20), (["d2d4", "e5d4"], -30),
+                                  (["g2g4", "d8h4"], None, -1)],
+        fen_after(["f3", "e5", "g4"]): [(["d8h4"], None, -1), (["d7d5", "b1c3"], -50)],
+    })
+    result = comment(game_of(["f3", "e5", "g4"]), 2, lines)
+    assert result["cls"] == "blunder" and result["text"] == "Tímhle tahem jsi soupeři dovolil mat."
+    assert result["prompt"]["hint"] == "Soupeř může začít šachem dámou."
+    assert result["prompt"]["solution"]["text"] == "Například: 2… Dh4#"
+
+
+def test_a_missed_free_piece_asks_how_to_win_material():
+    knight = "4k3/8/8/4n3/8/5N2/8/4K3 w - - 0 1"
+    lines = Lines({
+        knight: [(["f3e5", "e8e7"], 300), (["e1e2", "e5c6"], 0), (["e1d1", "e5f3"], -300)],
+        fen_after(["Ke2"], knight): [(["e5c6", "e2e3"], 0), (["e8e7"], 0)],
+    })
+    result = comment(game_of(["Ke2"], knight), 0, lines)
+    assert result["prompt"]["question"] == "Šlo tu získat materiál. Najdeš jak?"
+    assert result["prompt"]["hint"] == "Podívej se na jezdce na e5."
+    assert result["prompt"]["solution"]["text"] == "Například: 1. Jxe5 Ke7"
+    assert "Jxe5" not in result["text"]
+
+
+def pawn_lines(loss, depth=20):
+    """A quiet 1. a3 that loses ``loss`` expected points against the best 1. Ke2."""
+    def cp(e):
+        return round(cp_for([round(e * 1000), 0, 1000 - round(e * 1000)]))
+    return Lines({
+        PAWNS: [(["e1e2"], 0), (["e1f2"], cp(0.49)), (["a2a3"], cp(0.5 - loss))],
+        fen_after(["a3"], PAWNS): [(["e8e7"], cp(0.5 - loss))],
+    }, depth=depth)
+
+
+def test_a_grade_near_a_boundary_or_from_a_shallow_search_is_tentative():
+    edge = comment(game_of(["a3"], PAWNS), 0, pawn_lines(0.10))
+    firm = comment(game_of(["a3"], PAWNS), 0, pawn_lines(0.075))
+    shallow = comment(game_of(["a3"], PAWNS), 0, pawn_lines(0.075, depth=6))
+    assert edge["tentative"] is True and edge["cls"] in ("inaccuracy", "mistake")
+    assert (firm["cls"], firm["tentative"]) == ("inaccuracy", False)
+    assert (shallow["cls"], shallow["tentative"]) == ("inaccuracy", True)
+
+
+def test_light_comments_wait_three_own_moves_and_a_theme_is_not_repeated():
+    light, praise = live.Moment("light", False, "x", None, "fork"), live.Moment("light", False, "x", None, "great")
+    history = [live.Spoken(0, "light", "great")]
+    assert [live.speaks(light, own, history) for own in (1, 2, 3)] == [False, False, True]
+    major = live.Moment("major", False, "x", None, "great")
+    assert not live.speaks(major, 1, history), "the same situation is not described again right away"
+    assert live.speaks(live.Moment("major", True, "x", None, "great"), 1, history), "urgent moments always speak"
+    assert live.speaks(live.Moment("major", False, "x", None, "missed_mate"), 1, history)
+    assert not live.speaks(praise, 4, [live.Spoken(0, "light", "fork"), live.Spoken(3, "major", "great")])
+
+    # Two found only-moves in a row: praise once, then the grade alone (also after a reload).
+    coach = Coach(MemoryRepository(), FakeLLM(), Lines({
+        PAWNS: [(["e1e2", "e8e7"], 0), (["e1f2"], -400), (["a2a3"], -400)],
+        fen_after(["Ke2", "Ke7"], PAWNS): [(["e2e3", "e7e6"], 0), (["e2f2"], -400), (["a2a3"], -400)],
+    }), make_settings())
+    game = game_of(["Ke2", "Ke7", "Ke3"], PAWNS)
+    first, second = comment(game, 0, coach=coach), comment(game, 2, coach=coach)
+    assert first["cls"] == second["cls"] == "great"
+    assert first["text"].startswith("Dobře nalezeno.") and second["text"] == ""
+
+
+def test_without_the_engine_the_move_simply_has_no_grade_yet():
+    class Broken:
+        async def quick_eval(self, *_a, **_kw):
+            raise RuntimeError("engine down")
+
+    coach = Coach(MemoryRepository(), None, Broken(), make_settings())
+    game = game_of(QUEEN_TRAP)
+    assert comment(game, 4, coach=coach) == {"ply": 4, "uci": "h5e5", "san": "Qxe5", "cls": None,
+                                              "tentative": False, "text": "", "tier": "engine"}
+    coach.engines = queen_trap_lines()
+    assert comment(game, 4, coach=coach)["cls"] == "blunder", "a failed grade is not cached"
+
+
+def test_comment_sentences_keep_move_numbers_and_checks_whole():
+    text = "Po 3. Jxd5 vyhráváš pěšce. Hraj Jxf7+. Pak 4... Dxd8 a konec. Ještě něco."
+    assert live.sentences(text) == "Po 3. Jxd5 vyhráváš pěšce. Hraj Jxf7+."
+    assert live.sentences(text, 3) == "Po 3. Jxd5 vyhráváš pěšce. Hraj Jxf7+. Pak 4... Dxd8 a konec."
+
+
+def test_a_lost_pawn_is_asked_about_and_an_ignored_threat_is_told_apart():
+    start = "4k3/8/8/2p5/3P4/4P3/8/4K3 w - - 0 1"
+    unguarded = comment(game_of(["e4"], start), 0, Lines({
+        start: [(["d4c5", "e8d7"], 50), (["e1d2", "e8d7"], 30), (["e3e4", "c5d4"], -100)],
+        fen_after(["e4"], start): [(["c5d4", "e1d2"], -100), (["e8d7"], 40)],
+    }))
+    assert unguarded["cls"] == "mistake" and unguarded["text"] == "Pozor, tímhle tahem jsi nechal pěšce bez krytí."
+    assert unguarded["prompt"]["hint"] == "Podívej se na svého pěšce na d4."
+    assert unguarded["prompt"]["solution"]["text"] == "Například: 1… cxd4 2. Kd2"
+
+    seq = ["e4", "d5", "a3"]
+    ignored = comment(game_of(seq), 2, Lines({
+        fen_after(seq[:2]): [(["e4d5", "d8d5"], 50), (["b1c3", "d5e4"], 30), (["a2a3", "d5e4"], -100)],
+        fen_after(seq): [(["d5e4", "b1c3"], -100), (["g8f6"], 40)],
+    }), "en")
+    assert ignored["text"] == "Your opponent was already threatening something and this move doesn't deal with it."
+    assert "exd" not in ignored["text"] and ignored["prompt"]["solution"]["san"] == ["dxe4", "Nc3"]

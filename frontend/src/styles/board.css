@@ -91,6 +91,57 @@
   filter: drop-shadow(0 10px 8px rgba(0, 0, 0, 0.35));
 }
 
+/* The live grade of the player's move (training games): a round badge on the top-right corner of the
+   square the piece went to. Chessground draws it in its custom layer, over the pieces and pointer-free,
+   in square units, so it scales with the board. Class glyph in card ink on the class colour. */
+.board .grade-badge {
+  pointer-events: none;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: grade-pop 260ms var(--ease-out);
+}
+
+.board .grade-badge__shadow {
+  fill: rgba(0, 0, 0, 0.3);
+}
+
+.board .grade-badge__disc {
+  fill: var(--cls);
+  stroke: var(--card);
+  stroke-width: 3;
+}
+
+.board .grade-badge__mark {
+  fill: var(--card);
+  font-family: var(--font-display);
+  font-weight: 860;
+  font-stretch: 72%;
+  letter-spacing: -0.03em;
+}
+
+.board .grade-badge__icon {
+  fill: none;
+  stroke: var(--card);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.board .grade-badge__solid {
+  fill: var(--card);
+}
+
+/* A borderline grade is an estimate: neutral ink instead of the class colour. */
+.board .grade-badge--tentative .grade-badge__disc {
+  fill: var(--card-ink-2);
+}
+
+@keyframes grade-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+}
+
 /* Small and tucked into the corner of the edge squares, clear of the pieces. */
 .board .cg-wrap coords {
   font-family: var(--font-display);

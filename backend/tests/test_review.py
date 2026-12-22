@@ -8,8 +8,11 @@ import chess
 import pytest
 
 from tomchess.analysis.classify import CLASSES, WIN_K, ep, move_accuracy, summarise
+from tomchess.analysis.evaluate import line_dict
+from tomchess.coach import claims as C
 from tomchess.coach import notation
-from tomchess.coach.service import Coach
+from tomchess.coach.service import (CLASS_CZ, Coach, _before, _forced, _grade_claim, _mates, _move_label,
+                                    _numbered)
 from tomchess.engines.core import EvalLine
 from tomchess.storage import MemoryRepository
 from tomchess.analysis.recovery import QUEUED_STALE_MS
@@ -239,21 +242,56 @@ class Replies:
         return self.texts.pop(0) if len(self.texts) > 1 else self.texts[0]
 
 
+def move_prose(board, uci, grade, lines, llm, lang, engines=None):
+    """The model's checked prose about the move ``uci`` from the facts of its quick lines (best first, the
+    played move's own line last); ``text`` is None when no attempt passed the check."""
+    move = chess.Move.from_uci(uci)
+    best, *_others, same = lines
+    played_cz = notation.to_czech(board.san(move))
+    facts = Facts(you=board.turn, topic=(board.fen(), uci))
+    facts.root(board, _before(board, move), full=False)
+    facts.add_line([played_cz], board, detail=True)
+    data = {"zahranýTah": {"tah": _move_label(board, played_cz), "známka": CLASS_CZ[grade],
+                           "hráčHraje": "bílými" if board.turn == chess.WHITE else "černými"}}
+    facts.grade(played_cz, grade, board)
+    _grade_claim(facts, board, move, CLASS_CZ[grade])
+    reply = notation.czech_line(board, same["pv"][:3])
+    facts.add_line(reply, board, endorse_from=1)
+    if len(reply) > 1:
+        data["zahranýTah"]["pravděpodobnéPokračování"] = _numbered(board, reply)
+    if best["uci"] != uci:
+        better = notation.czech_line(board, best["pv"][:3])
+        facts.add_line(better, board, endorse_from=0)
+        data["lepšíTah"] = _numbered(board, better[:1])
+        facts.add_claim(f"lepší bylo {data['lepšíTah']}", f"{notation.english_text(data['lepšíTah'])} was better")
+        data["lepšíPokračování"] = _numbered(board, better)
+        for peer in lines[1:-1]:
+            alt = notation.czech_line(board, peer["pv"][:1])
+            facts.add_line(alt, board, endorse_from=0)
+            data["stejněDobrýJeTaké"] = _numbered(board, alt)
+            options = [C.label(board, chess.Move.from_uci(ln["uci"])) for ln in (best, peer)]
+            facts.add_claim(f"lepší byly jiné tahy, například {options[0]} nebo {options[1]}",
+                            f"other moves were better, for example {notation.english_text(options[0])} or "
+                            f"{notation.english_text(options[1])}")
+    _mates(facts, board, [best, same])
+    _forced(facts, board, lines[:-1])
+    coach = Coach(MemoryRepository(), llm, engines, make_settings())
+    text = asyncio.run(coach._answer("ask", data, facts, "fast", 300, lang, retries=1))
+    return {"text": text, "prompts": llm.prompts}
+
+
 def comment_on_nc6(replies, lang, d5_after_e6=40):
-    """The live comment on 2… Nc6: 2… cxd4 is best, 2… e6 as good, and the engine's reply to 2… e6 is 3. d5."""
-    after_e6 = chess.Board(SICILIAN)
+    """Prose about 2… Nc6: 2… cxd4 is best, 2… e6 as good, and the engine's reply to 2… e6 is 3. d5."""
+    board = chess.Board(SICILIAN)
+    after_e6 = board.copy()
     after_e6.push_san("e6")
-    lines = {(SICILIAN, None): [(["c5d4", "g1f3", "b8c6"], 30), (["e7e6", "g1f3"], 40)],
-             (SICILIAN, "b8c6"): [(["b8c6", "d4d5", "c6e5"], 120)],
-             (after_e6.fen(), None): [(["d4d5", "e6d5"], 40)] if d5_after_e6 == 40 else [(["g1f3", "d7d5"], 40)],
-             (after_e6.fen(), "d4d5"): [(["d4d5", "e6d5"], d5_after_e6)]}
-    game = {"gameId": "g-sicilian", "mode": "training", "status": "active", "coachComments": True,
-            "moves": [{"by": "bot", "uci": "e2e4", "san": "e4"}, {"by": "human", "uci": "c7c5", "san": "c5"},
-                      {"by": "bot", "uci": "d2d4", "san": "d4"}, {"by": "human", "uci": "b8c6", "san": "Nc6"}]}
+    engines = ScriptedEngines({
+        (after_e6.fen(), None): [(["d4d5", "e6d5"], 40)] if d5_after_e6 == 40 else [(["g1f3", "d7d5"], 40)],
+        (after_e6.fen(), "d4d5"): [(["d4d5", "e6d5"], d5_after_e6)]})
+    lines = [line_dict(board, EvalLine(pv=pv, cp=cp, mate=None, wdl=(0, 1000, 0)))
+             for pv, cp in ((["c5d4", "g1f3", "b8c6"], 30), (["e7e6", "g1f3"], 40), (["b8c6", "d4d5", "c6e5"], 120))]
     llm = Replies(*([replies] if isinstance(replies, str) else replies))
-    coach = Coach(MemoryRepository(), llm, ScriptedEngines(lines), make_settings())
-    result = asyncio.run(coach.comment("user-1", game, 3, lang))
-    return {**result, "prompts": llm.prompts, "systems": llm.systems}
+    return move_prose(board, "b8c6", "inaccuracy", lines, llm, lang, engines)
 
 
 def test_a_move_claimed_to_prevent_another_must_make_it_impossible_or_clearly_worse():
@@ -262,7 +300,6 @@ def test_a_move_claimed_to_prevent_another_must_make_it_impossible_or_clearly_wo
     fixed_en = "2… Nc6 lets White push 3. d5 and chase your knight. 2… cxd4 or 2… e6 was better."
     english = comment_on_nc6(["2… Nc6 lets White push 3. d5 and chase your knight. "
                               "2… cxd4 or 2… e6 was better; both avoid that push.", fixed_en], "en")
-    assert english["cls"] == "inaccuracy"
     assert plain(english["text"]) == fixed_en, "the claim is sent back and the answer written again, not cut"
     assert "both avoid that push" in english["prompts"][1] and "prevents or allows" in english["prompts"][1]
     fixed_cs = "2… Jc6 pustí bílého do 3. d5 a ten vyžene jezdce. Lepší bylo 2… cxd4 nebo 2… e6."
@@ -277,20 +314,20 @@ def test_a_move_claimed_to_prevent_another_must_make_it_impossible_or_clearly_wo
     true_cs = "2… Jc6 pustí bílého do 3. d5. Postupu 3. d5 zabrání jen 2… cxd4. Pěšce na d4 odstraní jen 2… cxd4."
     assert plain(comment_on_nc6(true_cs, "cs")["text"]) == true_cs
 
-    # Wrong both times: the player gets the verified grade and the better move, never a fragment.
+    # Wrong both times: no fragment reaches the player (the caller answers from the facts alone).
     wrong = comment_on_nc6("2… Nc6 lets White push 3. d5. 2… e6 takes the pawn. 2… e6 avoids 3. d5. "
                            "3. d5 attacks your bishop. 2… Nc6 was best.", "en")
-    assert plain(wrong["text"]) == "2… Nc6: inaccuracy. 2… cxd4 was better."
+    assert wrong["text"] is None
     retry = plain(wrong["prompts"][1])
     for fragment in ("2… e6 takes the pawn", "2… e6 avoids 3. d5", "3. d5 attacks your bishop", "2… Nc6 was best"):
         assert fragment in retry, fragment
     wrong_cs = comment_on_nc6("2… Jc6 pustí bílého do 3. d5. Pěšce odstraní 2… e6. Po 2… e6 už 3. d5 není možné. "
                               "2… cxd4 je chyba. Místo 2… cxd4 bylo lepší 2… Jc6.", "cs")
-    assert plain(wrong_cs["text"]) == "Tah 2… Jc6: nepřesnost. Lepší bylo 2… cxd4."
+    assert wrong_cs["text"] is None and len(wrong_cs["prompts"]) == 2
 
     # When the engine finds the push clearly worse after 2… e6, the same claim holds.
     held = comment_on_nc6("2… cxd4 or 2… e6 was better; both avoid that push.", "en", d5_after_e6=-150)
-    assert "both avoid" not in held["text"], "without the push named earlier there is nothing to check"
+    assert held["text"] is None, "without the push named earlier there is nothing to check"
     held = comment_on_nc6("2… Nc6 lets White push 3. d5. 2… cxd4 or 2… e6 was better; both avoid that push.", "en",
                           d5_after_e6=-150)
     assert held["text"].endswith("both avoid that push.")
@@ -318,12 +355,24 @@ class FakeLLM:
         if self.down:
             raise RuntimeError("model down")
         if prompt.startswith("{"):
-            return json.dumps({key: next(iter(options)) for key, options in json.loads(prompt).items()})
+            return json.dumps(echo_formulation(prompt))
         reply = self.replies.pop(0) if self.replies else "Dobrý tah."
         return reply(prompt) if callable(reply) else reply
 
     async def close(self):
         return None
+
+
+def echo_formulation(prompt: str) -> dict:
+    """A grounded answer to a formulation request: the template facts themselves, merged to fit the limit."""
+    data = json.loads(prompt.split("\n\n")[0])
+    answer = {}
+    for key, group in data.items():
+        facts = [(fid, text) for fid, text in group["facts"].items() if fid.startswith("F")]
+        size = -(-len(facts) // group["max_sentences"])
+        chunks = [facts[i:i + size] for i in range(0, len(facts), size)]
+        answer[key] = [{"t": " ".join(t for _, t in chunk), "f": [fid for fid, _ in chunk]} for chunk in chunks]
+    return answer
 
 
 @pytest.fixture
@@ -376,7 +425,7 @@ def test_prepared_explanations_are_one_level_and_cache_hits_even_for_old_clients
     calls = len(coached.llm.calls)
     for payload in ({"ply": 0}, {"ply": 0, "more": True}):
         assert coached.post(f"/api/games/{gid}/coach/explain", payload).json() == prepared
-    assert len(coached.llm.calls) == calls == 1
+    assert len(coached.llm.calls) == calls
 
 
 def test_questions_are_answered_from_engine_calculation(coached):
@@ -543,7 +592,7 @@ def test_redelivery_completes_a_pending_coach_review_without_analysing_again(coa
     h.clock.advance(LEASE_MS)
     assert h.post(f"/api/games/{gid}/coach/review").json()["status"] == "pending"
     assert h.client.get(f"/api/games/{gid}/analysis").json()["analysis"]["coach"]["status"] == "done"
-    assert len(h.llm.calls) == calls + 1, "the missing single-option summary needs no model"
+    assert len(h.llm.calls) == calls + 2, "only the lost summary is formulated again"
 
 CZECH_LETTERS = re.compile("[áčďéěíňóřšťúůýž]", re.IGNORECASE)
 
@@ -573,7 +622,7 @@ def test_english_account_gets_english_coach_and_keeps_each_language_apart(coache
     explained = h.post(f"/api/games/{gid}/coach/explain", {"ply": 0}).json()
     assert "centre" in explained["text"] and len(h.llm.calls) == calls + 1
     prompt = h.llm.calls[-1]["prompt"]
-    assert "centre" in prompt and "plan" in prompt
+    assert "You resigned." in prompt and '"kind":"story"' in prompt
     assert not CZECH_LETTERS.search(prompt), prompt
 
     h.llm.replies = ["After Nf3 the position is fine. Qh5 would not work.", "After Nf3 the position is fine."]

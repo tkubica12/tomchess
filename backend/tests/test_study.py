@@ -11,7 +11,8 @@ from tomchess.analysis.grade import grade_move
 from tomchess.analysis.motifs import forks
 from tomchess.coach import teaching
 from tomchess.coach.service import Coach
-from tomchess.coach.study import BATCH_SIZE, MAX_BATCH_CALLS
+from tomchess.coach.story import story as story_paragraphs
+from tomchess.coach.study import MAX_FORMULATED
 from tomchess.storage import MemoryRepository
 
 from .conftest import make_settings
@@ -42,20 +43,24 @@ def test_lesson_is_local_to_the_opening_ply_and_summary_uses_the_real_ending(lan
     name = "Italská hra" if lang == "cs" else "Italian Game"
     assert name not in first.point and name in bishop.point and "f7" in bishop.point
     assert ("jen král" if lang == "cs" else "only the king") in bishop.point
-    assert ("vlastního krále" if lang == "cs" else "own king") in bishop.habit
+    assert not bishop.habit, "a book move is not a lesson"
     assert teaching.important(a) == list(range(5)) and not a["keyMoments"]
     story = teaching.overview(g, a, lang)
     assert bishop.point not in story["start"][0]
     assert story["end"] == ["Prohrál jsi na čas." if lang == "cs" else "You lost on time."]
-    assert ("hodinách" if lang == "cs" else "clock") in story["plan"][0]
+    assert ("hodinách" if lang == "cs" else "clock") in story["lesson0"][0]
     g, a = study_data("Ra5 Rxa5 Kd2", fen="4k3/8/8/3r4/8/8/8/R3K3 w - - 0 1", winner=None, reason="draw_agreed")
     a["positions"][1]["eval"]["cp"] = -600
     story = teaching.overview(g, a, lang)
     assert name not in story["start"][0]
     assert story["end"] == ["Na remíze jste se dohodli." if lang == "cs" else "You agreed a draw."]
-    for p in a["positions"][2:]:
+    a["positions"][0]["lines"] = pos(a["positions"][0]["fen"], DRAW, [(["a1b1"], DRAW)])["lines"]
+    for p in a["positions"][1:]:
         p["eval"]["cp"] = -600
-    assert ("Zlom" if lang == "cs" else "turning point") in teaching.overview(g, a, lang)["white"][0]
+    a.update(summarise(a["positions"], "white"))
+    paragraphs = story_paragraphs(g, a, lang)
+    assert [p.ply for p in paragraphs if p.key.startswith("moment")] == [0]
+    assert ("hůř" if lang == "cs" else "worse") in paragraphs[0].text
 
 
 @pytest.mark.parametrize("lang", ["cs", "en"])
@@ -86,17 +91,17 @@ def test_routine_pawn_trade_is_not_a_fork_and_colle_is_whites_plan(lang):
     card = teaching.lesson(a, 11, lang)
     assert not forks(chess.Board(before["fen"]), chess.Move.from_uci("d5e4"))
     assert all(square in card.point for square in ("d3", "d5", "e4", "c3", "c4"))
-    assert ("rovná výměna" if lang == "cs" else "trade is even") in card.point
+    assert ("Materiál zůstal vyrovnaný" if lang == "cs" else "Material stays level") in card.point
     assert ("obránce" if lang == "cs" else "defender") in card.habit
-    assert teaching.lesson(a, 0, lang).habit != teaching.lesson(a, 1, lang).habit
+    assert not teaching.lesson(a, 0, lang).habit and not teaching.lesson(a, 1, lang).habit
     assert "e4" in teaching.lesson(a, 4, lang).point
     assert ("Proti bílému" if lang == "cs" else "Against White") in teaching.lesson(a, 5, lang).point
     story = teaching.overview(g, a, lang)
-    assert "Colle" in story["start"][0] and card.point not in story["black"][0]
+    assert "Colle" in story["start"][0] and card.point not in story["moment0"][0] and "d3" in story["moment0"][0]
     assert ("mírnou převahu" if lang == "cs" else "slight edge") not in story["end"][0]
     a["positions"][-1]["eval"]["cp"] = 380
     story = teaching.overview(g, a, lang)
-    assert ("rezervu na hodinách" if lang == "cs" else "reserve on the clock") not in story["plan"][0]
+    assert ("rezervu na hodinách" if lang == "cs" else "reserve on the clock") not in str(story)
     assert ("hodiny" if lang == "cs" else "clock") in story["end"][0]
     del after["played"]
     hypothetical = teaching.lesson(a, 11, lang).point
@@ -104,36 +109,43 @@ def test_routine_pawn_trade_is_not_a_fork_and_colle_is_whites_plan(lang):
     assert "c3" in hypothetical and "f6" in hypothetical
 
 
-def test_batches_make_progress_budget_long_games_and_fail_closed_per_ply():
+def test_formulation_falls_back_per_group_after_one_repair_and_long_games_are_capped():
     g, a = study_data(LONG_GAME)
     for i, m in enumerate(a["moves"]):
         m["cls"] = ("brilliant", "great", "miss", "mistake", "blunder")[i] if i < 5 else "book"
     a["moves"][-1]["forced"] = True
     a["moves"][-2]["cls"] = "good"
 
-    class Batch(FakeLLM):
-        pending = None
-
+    class Ungrounded(FakeLLM):
         async def complete(self, instructions, prompt, **kwargs):
             picks = json.loads(await super().complete(instructions, prompt, **kwargs))
-            if len(self.calls) == 1:
-                picks["0"] = picks["end"]
-                picks["1"] = "The king wins. [T999]"
-            if len(self.calls) == 2:
-                self.pending = await coach.study("user", g, a, "en").state()
+            if "0" in picks:
+                picks["0"] = [{"t": "The king wins on h8.", "f": ["F1"]}]
             return json.dumps(picks)
 
-    llm = Batch()
+    llm = Ungrounded()
     coach = Coach(MemoryRepository(), llm, None, make_settings())
     result = asyncio.run(coach.review(g, a, "en"))
     assert result["status"] == "done" and len(result["moments"]) == len(a["moves"])
-    assert llm.pending["status"] == "pending" and llm.pending["summary"]["text"]
-    assert len(llm.pending["preparing"]) == len(teaching.important(a)) - BATCH_SIZE
-    assert len(llm.calls) == MAX_BATCH_CALLS
-    for key, card in result["moments"].items():
-        assert card["text"] in teaching.lesson(a, int(key), "en").readings()
-        assert "[T" not in card["text"]
-    assert asyncio.run(coach.review(g, a, "en")) == result and len(llm.calls) == MAX_BATCH_CALLS
+    assert len(llm.calls) == 2 and llm.calls[0]["tier"] == "review"
+    retry = llm.calls[1]["prompt"]
+    assert '"0"' in retry and "h8" in retry and '"intro"' not in retry, "only the failed group is sent back"
+    assert result["moments"]["0"]["text"] == teaching.lesson(a, 0, "en").readings()[0]
+    for key in ("2", "4"):
+        lesson = teaching.lesson(a, int(key), "en")
+        assert result["moments"][key]["text"].startswith(" ".join(lesson.point.split()))
+    assert asyncio.run(coach.review(g, a, "en")) == result and len(llm.calls) == 2
+
+    g, a = study_data(LONG_GAME)
+    for m in a["moves"]:
+        m["cls"] = "great" if m["color"] == "white" else "book"
+    llm = FakeLLM()
+    coach = Coach(MemoryRepository(), llm, None, make_settings())
+    result = asyncio.run(coach.review(g, a, "en"))
+    prompts = [json.loads(call["prompt"]) for call in llm.calls]
+    moves = [key for prompt in prompts for key in prompt if key.isdigit()]
+    assert result["status"] == "done" and len(moves) == MAX_FORMULATED and len(llm.calls) == 2
+    assert all(card["text"] for card in result["moments"].values())
 
 
 def test_worker_and_api_share_the_claim_and_ordinary_explanations_are_immediate():
@@ -181,7 +193,7 @@ def test_provider_outage_finishes_with_complete_verified_lessons_without_paid_re
     coach = Coach(MemoryRepository(), llm, None, make_settings())
     study = asyncio.run(coach.review(g, a))
     assert study["status"] == "done" and len(study["moments"]) == len(a["moves"])
-    assert all("\n\n" in card["text"] for card in study["moments"].values())
+    assert all(card["text"] for card in study["moments"].values()) and study["summary"]["text"]
     assert len(llm.calls) == 1
 
 
@@ -211,8 +223,11 @@ def test_trap_bait_first_swing_and_avoidable_mate_are_distinct(lang):
     assert ("De2" if lang == "cs" else "Qe2") in teaching.lesson(a, 12, lang).point
     assert all(s in teaching.lesson(a, 13, lang).point for s in ("e2", "e4", "e1", "f3", "vazba" if lang == "cs" else "pin"))
     story = teaching.overview(game, a, lang)
-    assert "Blackburne-Kostić" in story["start"][0] and "4." in story["white"][0]
-    assert "e5" in story["white"][0] and "g2" in story["white"][0]
+    assert "Blackburne-Kostić" in story["start"][0] and "e5" in story["start"][0]
+    assert "5." in story["moment0"][0] and "f7" in story["moment0"][0] and "plans" not in story
+    paragraphs = story_paragraphs(game, a, lang)
+    assert [(p.key, p.ply) for p in paragraphs if p.ply is not None] == [("moment0", 8), ("lesson0", 6)]
+    assert ("vazb" if lang == "cs" else "pin") in story["end"][0]
 
 
 def test_short_mate_rule_only_overrides_a_real_choice_including_for_black():
@@ -278,10 +293,10 @@ def test_missed_fork_and_equal_resignation_explain_different_moments():
     story = teaching.overview(game, a, "en")
     assert all(s in story["end"][0] for s in ("resigned", "equal", "rook on h1"))
     assert "ještě mohl vzít věž na h1" in teaching.overview(game, a, "cs")["end"][0]
-    assert "lost the bishop on b4 to the pawn on a3" in story["black"][0]
-    assert story["black"][0].index("b4") < story["black"][0].index("c2")
-    assert "turning point" not in str(story)
-    assert all(word in story["white"][0] for word in ("fork on c2", "king to d1"))
+    assert "bishop on b4" in story["moment0"][0] and "h6" in story["moment0"][0]
+    assert "fork on c2" in story["moment1"][0] and "Your biggest chance" in story["moment1"][0]
+    assert [p.ply for p in story_paragraphs(game, a, "en") if p.key.startswith("moment")] == [9, 19]
+    assert "decisive" not in str(story)
     llm = FakeLLM()
     sf = DeepEngines({(before["fen"], None): [(["b4c2", "e1e2", "c2a1"], -261)]})
     coach = Coach(MemoryRepository(), llm, sf, make_settings())
@@ -376,11 +391,11 @@ def test_exchange_is_counted_through_the_last_recapture_not_a_temporary_queen_ga
     _, a = study_data("d4 d5 Nf3 Nf6 e3 e6 Nc3 c5 Bd3 a6 e4 dxe4 Nxe4 Nxe4 Bxe4 cxd4 Qxd4 Qxd4 Nxd4", color="black")
     for i, square in ((12, "e4"), (16, "d4")):
         point = teaching.lesson(a, i, "en").point
-        assert square in point and "trade is even" in point and "gain" not in point
-        assert "rovná výměna" in teaching.lesson(a, i, "cs").point
+        assert square in point and "Material stays level" in point and "gain" not in point
+        assert "Materiál zůstal vyrovnaný" in teaching.lesson(a, i, "cs").point
     for lang in ("cs", "en"):
-        habits = [teaching.lesson(a, i, lang).habit for i in range(12, 19)]
-        assert all(one != two for one, two in zip(habits, habits[1:]))
+        habits = [h for i in range(len(a["moves"])) if (h := teaching.lesson(a, i, lang).habit)]
+        assert len(habits) == len(set(habits)) <= 3
 
 
 @pytest.mark.parametrize("lang", ["cs", "en"])
@@ -390,8 +405,8 @@ def test_pawns_already_traded_and_another_knight_capture_would_be_unsafe(lang):
     assert all(s in card.point for s in ("d3", "e4", "f6", "c3"))
     assert ("stálo materiál" if lang == "cs" else "lose material") in card.point
     assert ("může dobrat" if lang == "cs" else "could take the pawn back") not in card.point
-    assert card.point.index("rovná výměna" if lang == "cs" else "trade is even") < card.point.index("f6")
-    assert card.habit != teaching.lesson(a, 13, lang).habit
+    assert card.point.index("Materiál zůstal vyrovnaný" if lang == "cs" else "Material stays level") < card.point.index("f6")
+    assert teaching._lesson(a, 14, lang).habit != teaching._lesson(a, 13, lang).habit
 
 
 @pytest.mark.parametrize("line, target, support, defence", [
@@ -427,7 +442,8 @@ def test_retreat_from_a_pawn_attack_names_the_attacker_and_the_escape_square():
     for lang in ("cs", "en"):
         card = teaching.lesson(a, 1, lang)
         assert all(s in card.point for s in ("d4", "c5", "d7"))
-        assert ("ústupu" if lang == "cs" else "retreating") in card.habit
+        assert ("ústupu" if lang == "cs" else "retreating") in teaching._lesson(a, 1, lang).habit
+        assert not card.habit, "a well-found retreat is not the game's lesson"
 
 
 @pytest.mark.parametrize("color", ["white", "black"])
@@ -444,16 +460,19 @@ def test_missed_queen_explains_whose_piece_escaped_in_the_game_and_why_it_turned
         cs = lang == "cs"
         first = teaching.lesson(a, 0, lang)
         assert ("dvou pěšců" if cs else "two pawns") in first.point
-        assert ("kryje" if cs else "protects") in first.habit
+        assert ("kryje" if cs else "protects") in teaching._lesson(a, 0, lang).habit
         card = teaching.lesson(a, 1, lang)
         target = ("tvou nekrytou dámu" if cs else "your undefended queen") if color == "white" else (
             "soupeřovu nekrytou dámu" if cs else "your opponent’s undefended queen")
         assert all(word in card.point for word in (target, "c6", "b6", "d4"))
         story = teaching.overview(g, a, lang)
-        assert all(word in story["black"][0] for word in (target, "d4", "Zlom" if cs else "turning point"))
-        assert story["white"][0].count("b6") == 1
+        anchored = [(p.key, p.ply) for p in story_paragraphs(g, a, lang)]
         if color == "white":
-            assert first.habit in story["plan"][0]
+            assert ("moment0", 0) in anchored and "b6" in story["moment0"][0]
+            assert first.habit and first.habit in story["lesson0"][0]
+        else:
+            assert ("moment0", 1) in anchored
+            assert all(word in story["moment0"][0] for word in (target, "d4"))
 
 
 def test_old_review_cannot_keep_a_fork_badge_for_a_pawn_that_can_be_taken():

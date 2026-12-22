@@ -64,25 +64,43 @@ function MovesInText({ text }: { text: string }) {
 }
 
 /** Coach prose with moves set as figurine chips and verified lines that step on the board. */
-export function CoachProse({ text, onShow, activeId, lesson }: { text: CoachText; onShow?: (variant: Variant) => void; activeId?: string | null; lesson?: boolean }) {
+export function CoachProse({ text, onShow, activeId, lesson, onShowMove }: {
+  text: CoachText;
+  onShow?: (variant: Variant) => void;
+  activeId?: string | null;
+  lesson?: boolean;
+  /** Takes the review to a move a paragraph is about (``text.anchors``). */
+  onShowMove?: (ply: number) => void;
+}) {
   const paragraphs = text.text.split(/\n\s*\n/).filter((p) => p.trim());
+  const anchorOf = (i: number) => (onShowMove ? text.anchors?.find((a) => a.paragraph === i) : undefined);
   return (
     <div className="prose">
-      {paragraphs.map((paragraph, i) => (
-        <p key={i}>
-          {lesson && i === 1 && <strong>{t("coach.nextTime")} </strong>}
-          {parseCoachText(paragraph).map((segment, j, all) => {
-            if (segment.kind === "text") return <Fragment key={j}>{segment.text}</Fragment>;
-            const next = all[j + 1];
-            const glued = next?.kind === "text" && /^[.,;:!?…)“”"]/u.test(next.text);
-            return (
-              <span key={j} className={glued ? "san san--chip san--glued" : "san san--chip"}>
-                {segment.san}
-              </span>
-            );
-          })}
-        </p>
-      ))}
+      {paragraphs.map((paragraph, i) => {
+        const anchor = anchorOf(i);
+        return (
+          <Fragment key={i}>
+            <p>
+              {lesson && i === 1 && <strong>{t("coach.nextTime")} </strong>}
+              {parseCoachText(paragraph).map((segment, j, all) => {
+                if (segment.kind === "text") return <Fragment key={j}>{segment.text}</Fragment>;
+                const next = all[j + 1];
+                const glued = next?.kind === "text" && /^[.,;:!?…)“”"]/u.test(next.text);
+                return (
+                  <span key={j} className={glued ? "san san--chip san--glued" : "san san--chip"}>
+                    {segment.san}
+                  </span>
+                );
+              })}
+            </p>
+            {anchor && onShowMove && (
+              <button type="button" className="btn btn--quiet prose__anchor" onClick={() => onShowMove(anchor.ply)}>
+                {t("review.showOnBoard")}
+              </button>
+            )}
+          </Fragment>
+        );
+      })}
       {onShow && text.variants.length > 0 && (
         <details className="prose__more">
           <summary>{t("branch.playLines")}</summary>

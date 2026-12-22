@@ -13,6 +13,7 @@ import re
 import chess
 
 from tomchess.analysis.classify import summarise
+from tomchess.analysis.evaluate import line_dict
 from tomchess.coach import claims as C
 from tomchess.coach import notation
 from tomchess.coach.service import Coach, _before, _forced, _referenced, move_facts
@@ -21,7 +22,7 @@ from tomchess.engines.core import EvalLine
 from tomchess.storage import MemoryRepository
 
 from .conftest import make_settings
-from .test_review import SICILIAN, ScriptedEngines, comment_on_nc6, pos
+from .test_review import SICILIAN, move_prose, pos
 
 NBSP = "\u00a0"
 GAME_A = "e4 c5 d4 Nc6 dxc5 Nf6 Bc4 e6 Bg5 a6 Nc3 Bxc5 Nh3 h6 Bf4 Bd4 Qh5 d5 exd5".split()
@@ -392,25 +393,14 @@ def test_space_and_the_queenside_are_not_material_or_a_queen():
     assert codes("Your pawn is defended.", facts, "en") == ["defence"]
 
 
-def test_a_live_comment_lists_only_the_claims_a_short_comment_needs():
-    sent = comment_on_nc6(["Dobrý tah."], "cs")
-    prompt = sent["prompts"][0]
-    assert "napadený a nekrytý" in prompt and "bere soupeřova pěšce na d4" in prompt
-    assert "nedává šach" not in prompt and "zdvojené" not in prompt and "vyrovnaný" not in prompt
-    assert "vyhlídky" not in sent["systems"][0], "no percentages in the facts, no rule about them"
-
-
-def test_echoed_live_grade_and_motion_are_rendered_once_for_the_same_move():
+def test_echoed_grade_and_motion_are_rendered_once_for_the_same_move():
     board = chess.Board()
     board.fullmove_number = 6
-    game = {"gameId": "g-live", "initialFen": board.fen(), "mode": "training", "status": "active",
-            "coachComments": True, "moves": [{"by": "human", "uci": "e2e4", "san": "e4"}]}
-    lines = {(board.fen(), None): [(["e2e4"], 40)]}
+    e4 = line_dict(board, EvalLine(pv=["e2e4"], cp=40, mate=None, wdl=(0, 1000, 0)))
     grade = "6.\u00a0e4: best"
     action = "with 6.\u00a0e4, your pawn occupies a central square"
     model = Model(lambda prompt: f"{grade}. {cited(grade)(prompt)} {cited(action)(prompt)} {action}.")
-    coach = Coach(MemoryRepository(), model, ScriptedEngines(lines), make_settings())
-    result = asyncio.run(coach.comment("user-1", game, 0, "en"))
+    result = move_prose(board, "e2e4", "best", [e4, e4], model, "en")
     assert len(model.prompts) == 1
     assert plain(result["text"]) == "With 6. e4 (best), your pawn occupies a central square."
 

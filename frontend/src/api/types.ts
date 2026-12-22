@@ -138,6 +138,8 @@ export type MoveClass =
   | "excellent"
   | "good"
   | "book"
+  /** Still winning, but a verified short mate was missed: not a mistake, never shown as best. */
+  | "more"
   | "inaccuracy"
   | "mistake"
   | "blunder"
@@ -206,6 +208,8 @@ export interface CoachText {
   text: string;
   variants: Variant[];
   tier?: "main" | "deep" | "fast";
+  /** Paragraphs (0-based, split on blank lines) that point at a move: ``ply`` indexes ``analysis.moves``. */
+  anchors?: { paragraph: number; ply: number }[];
 }
 
 export interface CoachReview {
@@ -379,14 +383,33 @@ export interface ImportResult {
 
 // ------------------------------------------------------ live comments (stage 3)
 
-/** Short coach comment on the human move ``ply`` of an active training game. */
+/** The answer to a live prompt: ``moves`` (UCI) and ``san`` are played from ``fen``. */
+export interface LiveSolution {
+  text: string;
+  moves: string[];
+  san: string[];
+  fen: string;
+}
+
+/** For misses: ask first, then the hint, then the solution on demand. */
+export interface LivePrompt {
+  question: string;
+  hint?: string;
+  solution?: LiveSolution;
+}
+
+/** Grade (and with coach comments on, a short note) for the human move ``ply`` of an active training game. */
 export interface LiveComment {
   ply: number;
   uci: string;
   san: string;
   cls: MoveClass | null;
+  /** Borderline grade: shown neutrally as an estimate, not in its class colour. */
+  tentative?: boolean;
+  /** 0–2 short sentences; empty for routine moves and whenever coach comments are off. */
   text: string;
-  tier: "fast" | "main";
+  prompt?: LivePrompt;
+  tier: "fast" | "main" | "engine";
 }
 
 // --------------------------------------------------- training (stage 3b)

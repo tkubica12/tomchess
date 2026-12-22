@@ -1,18 +1,28 @@
-import type { GameState } from "../api/types";
+import { useEffect, useRef, useState } from "react";
+import type { CoachText, GameState, LivePrompt } from "../api/types";
 import { t } from "../i18n";
 import { CoachProse } from "../review/CoachProse";
 import { ClassGlyph } from "../review/ClassGlyph";
+import { capitalize, classLabelKey } from "../review/classes";
 import { Dots } from "../review/SummaryCard";
-import { moveLabel } from "./liveCoach";
-import type { LiveCoach } from "./useLiveCoach";
+import { badgeTarget, moveLabel } from "./liveCoach";
+import type { LiveCoach, Revealed, ShownComment } from "./useLiveCoach";
 
-/** Training-game sidebar card: the comment switch and the last few short comments, newest first. */
+const prose = (text: string): CoachText => ({ text, variants: [] });
+
+/**
+ * Training-game sidebar card: the grade of the player's latest move, large and at once, then with the
+ * switch on the coach's short note and, for a miss, a question with a hint and the solution on demand.
+ * Older moves (up to three in all) stay compact and dimmed below it.
+ */
 export function CoachCard({ state, coach }: { state: GameState; coach: LiveCoach }) {
   const { enabled, thinking, comments, error } = coach;
   const label = (ply: number) => {
     const san = state.moves[ply]?.san;
     return san ? moveLabel(state.startFen, ply, san) : "";
   };
+  // Only the grade of the move on the board now is news; an older one waits in the compact list.
+  const fresh = badgeTarget(state.moves, comments);
 
   return (
     <section className="card live" aria-labelledby="live-title">
@@ -27,7 +37,7 @@ export function CoachCard({ state, coach }: { state: GameState; coach: LiveCoach
       </div>
 
       <div className="live__body" aria-live="polite">
-        {enabled && thinking && (
+        {thinking && (
           <p className="live__thinking">
             <span className="live__move">{label(thinking.ply)}</span>
             <span>{t("live.thinking")}</span>
@@ -37,21 +47,107 @@ export function CoachCard({ state, coach }: { state: GameState; coach: LiveCoach
         {error && <p className="live__error">{error}</p>}
         {comments.length > 0 ? (
           <ol className="live__list" aria-label={t("live.list")}>
-            {comments.map((item, i) => (
-              <li key={`${item.ply}-${item.uci}`} className={i === 0 && enabled ? "live__item" : "live__item is-old"}>
-                <span className="live__move">
-                  {item.comment.cls && <ClassGlyph cls={item.comment.cls} labelled />}
-                  {label(item.ply)}
-                  {i === 0 && item.comment.cls && <span className="live__estimate">{t("live.estimate")}</span>}
-                </span>
-                <CoachProse text={{ text: item.comment.text, variants: [] }} />
-              </li>
-            ))}
+            {comments.map((item) =>
+              item === fresh ? (
+                <FreshItem key={`${item.ply}-${item.uci}`} item={item} label={label(item.ply)} coach={coach} />
+              ) : (
+                <li key={`${item.ply}-${item.uci}`} className={item.comment.tentative ? "live__item is-old live__item--tentative" : "live__item is-old"}>
+                  <span className="live__move">
+                    {item.comment.cls && <ClassGlyph cls={item.comment.cls} labelled />}
+                    {label(item.ply)}
+                  </span>
+                  {enabled && item.comment.text && <CoachProse text={prose(item.comment.text)} />}
+                </li>
+              ),
+            )}
           </ol>
         ) : (
           !thinking && !error && <p className="live__hint">{enabled ? t("live.empty") : t("live.off")}</p>
         )}
+        {comments.length > 0 && !enabled && <p className="live__hint">{t("live.off")}</p>}
       </div>
     </section>
+  );
+}
+
+/** The newest grade: a large glyph and the grade word first, then the note and the prompt. */
+function FreshItem({ item, label, coach }: { item: ShownComment; label: string; coach: LiveCoach }) {
+  const { cls, tentative, text, prompt } = item.comment;
+  const move = (
+    <span className="live__move">
+      {label}
+      {cls && tentative && <span className="live__estimate">{t("live.estimate")}</span>}
+    </span>
+  );
+  return (
+    <li className="live__item live__item--fresh">
+      {cls ? (
+        <p className={tentative ? "live__grade live__grade--tentative" : `live__grade live__grade--${cls}`}>
+          <span className="live__glyph">
+            <ClassGlyph cls={cls} />
+          </span>
+          <span className="live__word">{capitalize(t(classLabelKey(cls)))}</span>
+          {move}
+        </p>
+      ) : (
+        move
+      )}
+      {coach.enabled && text && <CoachProse text={prose(text)} />}
+      {coach.enabled && prompt && <Prompt prompt={prompt} revealed={coach.revealed} reveal={coach.reveal} />}
+    </li>
+  );
+}
+
+/** A question first; the hint and then the solution only when the player asks for them. */
+function Prompt({ prompt, revealed, reveal }: { prompt: LivePrompt; revealed: Revealed; reveal: LiveCoach["reveal"] }) {
+  const { hint, solution } = prompt;
+  const hintRef = useRef<HTMLDivElement>(null);
+  const solutionRef = useRef<HTMLDivElement>(null);
+  // The pressed button disappears: keyboard focus moves to what it opened instead of falling to the page.
+  const [focus, setFocus] = useState<keyof Revealed | null>(null);
+  useEffect(() => {
+    if (!focus) return;
+    (focus === "hint" ? hintRef : solutionRef).current?.focus();
+    setFocus(null);
+  }, [focus]);
+  const open = (part: keyof Revealed) => {
+    reveal(part);
+    setFocus(part);
+  };
+  const canHint = Boolean(hint) && !revealed.hint && !revealed.solution;
+  const canSolve = Boolean(solution) && !revealed.solution;
+
+  return (
+    <div className="live__prompt">
+      <div className="live__question">
+        <CoachProse text={prose(prompt.question)} />
+      </div>
+      {hint && revealed.hint && (
+        <div className="live__reveal" ref={hintRef} tabIndex={-1}>
+          <p className="live__label">{t("live.hint")}</p>
+          <CoachProse text={prose(hint)} />
+        </div>
+      )}
+      {solution && revealed.solution && (
+        <div className="live__reveal live__reveal--solution" ref={solutionRef} tabIndex={-1}>
+          <p className="live__label">{t("live.solutionLabel")}</p>
+          <CoachProse text={prose(solution.text)} />
+        </div>
+      )}
+      {(canHint || canSolve) && (
+        <div className="live__actions">
+          {canHint && (
+            <button type="button" className="btn btn--quiet" onClick={() => open("hint")}>
+              {t("live.hint")}
+            </button>
+          )}
+          {canSolve && (
+            <button type="button" className="btn btn--quiet" onClick={() => open("solution")}>
+              {t("live.solution")}
+            </button>
+          )}
+        </div>
+      )}
+    </div>
   );
 }

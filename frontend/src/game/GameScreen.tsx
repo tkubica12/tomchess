@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import type { DrawShape } from "chessground/draw";
 import type { Key } from "chessground/types";
 import type { Color, SetupChoice } from "../api/types";
 import { ApiError, api } from "../api/client";
@@ -31,6 +32,8 @@ import { useGame } from "./useGame";
 import { GameOverCard } from "./GameOverCard";
 import { CoachCard } from "./CoachCard";
 import { useLiveCoach } from "./useLiveCoach";
+import { badgeTarget, gradeBadge } from "./liveCoach";
+import { samePosition } from "../review/branch";
 import { opponentHint, opponentName } from "../i18n/labels";
 
 const other = (color: Color): Color => (color === "white" ? "black" : "white");
@@ -63,6 +66,22 @@ export function GameScreen({ gameId }: { gameId: string }) {
   const lastUci = live ? pending?.uci ?? ucis[ucis.length - 1] : viewPly ? ucis[viewPly - 1] : undefined;
   const myTurn = Boolean(state && active && state.turn === myColor && !pending);
   const dests = useMemo(() => (state && myTurn && live ? legalDests(state.fen) : undefined), [state, myTurn, live]);
+
+  // The grade of the player's latest move sits on its square; a revealed solution shows its first move.
+  const training = Boolean(state && active && state.mode === "training" && !pending);
+  const graded = training && state ? badgeTarget(state.moves, coach.comments) : null;
+  const solution = graded && coach.enabled && coach.revealed.solution ? graded.comment.prompt?.solution : undefined;
+  const shapes = useMemo(() => {
+    const list: DrawShape[] = [];
+    const first = solution?.moves[0];
+    if (solution && first && samePosition(solution.fen, shownFen)) {
+      list.push({ orig: first.slice(0, 2) as Key, dest: first.slice(2, 4) as Key, brush: "best" });
+    }
+    if (live && graded?.comment.cls) {
+      list.push(gradeBadge(graded.uci.slice(2, 4) as Key, graded.comment.cls, graded.comment.tentative));
+    }
+    return list;
+  }, [graded, solution, shownFen, live]);
 
   const now = useNow(Boolean(state?.clock?.running) && active && !pending);
   const clock = state ? clockAt(state.clock, game.receivedAt, pending ? pending.at : now) : null;
@@ -256,6 +275,7 @@ export function GameScreen({ gameId }: { gameId: string }) {
             onMove={onBoardMove}
             syncKey={syncKey}
             label={t("game.moves")}
+            shapes={shapes}
           />
           {promotion && <PromotionPicker color={myColor} onPick={onPromote} onCancel={cancelPromotion} />}
         </div>

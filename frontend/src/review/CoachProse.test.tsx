@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Analysis } from "../api/types";
 import { setLanguage } from "../i18n";
 import { figurine } from "../lib/chess";
-import { numberedFigurines, tMoves } from "./CoachProse";
+import { CoachProse, numberedFigurines, tMoves } from "./CoachProse";
 import { MoveCard } from "./MoveCard";
 import { PositionFacts } from "./EvalBar";
 import { EvalGraph } from "./EvalGraph";
@@ -128,5 +128,38 @@ describe("tMoves", () => {
     setLanguage("en");
     const en = plain(renderToStaticMarkup(<>{tMoves("ask.checkedAfter", moves)}</>));
     expect(en).toContain(`the move <span class="san">${nf3}</span> after <span class="san">2… e6 3. ${nc3}</span>.`);
+  });
+});
+
+describe("CoachProse", () => {
+  afterEach(() => setLanguage("cs"));
+
+  it("puts the habit label only on a lesson's second paragraph", () => {
+    const one = renderToStaticMarkup(<CoachProse text={{ text: "Obsazuješ střed.", variants: [] }} lesson />);
+    expect(one).not.toContain("Pro příště:");
+    const two = renderToStaticMarkup(<CoachProse text={{ text: "Obsazuješ střed.\n\nZapoj jezdce.", variants: [] }} lesson />);
+    expect(two.split("Pro příště:")).toHaveLength(2);
+    expect(two.indexOf("Pro příště:")).toBeGreaterThan(two.indexOf("Obsazuješ střed."));
+  });
+
+  it("offers to show an anchored paragraph's move on the board", () => {
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    const text = { text: "Začátek byl dobrý.\n\nPak přišla chyba.\n\nKonec.", variants: [], anchors: [{ paragraph: 1, ply: 17 }] };
+    expect(renderToStaticMarkup(<CoachProse text={text} />)).not.toContain("prose__anchor");
+    const shown: number[] = [];
+    const el = document.createElement("div");
+    const root = createRoot(el);
+    try {
+      act(() => root.render(<CoachProse text={text} onShowMove={(ply) => shown.push(ply)} />));
+      const buttons = el.querySelectorAll<HTMLButtonElement>(".prose__anchor");
+      expect(buttons).toHaveLength(1);
+      expect(buttons[0].textContent).toBe("Ukázat na šachovnici");
+      expect(buttons[0].previousElementSibling?.textContent).toBe("Pak přišla chyba.");
+      act(() => buttons[0].click());
+      expect(shown).toEqual([17]);
+    } finally {
+      act(() => root.unmount());
+      vi.unstubAllGlobals();
+    }
   });
 });

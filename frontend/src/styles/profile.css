@@ -880,6 +880,113 @@
   font-size: var(--step-0);
 }
 
+/* The newest grade, large and at once: the class ink on a tinted slip, like a practice verdict. */
+.live__item--fresh {
+  gap: var(--space-2);
+  padding-block: var(--space-2) var(--space-1);
+}
+
+.live__grade {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0 var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border: 2px solid var(--cls);
+  border-radius: var(--radius-card);
+  background: color-mix(in srgb, var(--cls) 10%, var(--card-raised));
+  animation: live-grade 260ms var(--ease-out);
+}
+
+.live__glyph {
+  grid-row: span 2;
+  display: grid;
+  font-size: var(--step-3);
+}
+
+.live__word {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-stretch: 88%;
+  font-size: var(--step-1);
+  line-height: 1.2;
+  color: var(--cls);
+}
+
+.live__grade .live__move {
+  font-size: var(--step--1);
+  line-height: 1.5rem;
+  color: var(--card-ink-2);
+}
+
+/* A borderline grade is an estimate, not a verdict: neutral ink and a dashed edge. */
+.live__grade--tentative {
+  --cls: var(--card-ink-2);
+  border-style: dashed;
+  background: var(--card-raised);
+}
+
+.live__grade--tentative .live__word {
+  color: var(--card-ink);
+}
+
+.live__grade--tentative .glyph,
+.live__item--tentative .glyph {
+  --cls: var(--card-ink-2);
+}
+
+@keyframes live-grade {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+
+/* A miss asks first; the hint and the solution open only on request. */
+.live__prompt {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.live__question .prose p {
+  font-weight: 700;
+}
+
+.live__reveal {
+  padding: var(--space-1) var(--space-3) var(--space-2);
+  border: 2px solid var(--card-rule);
+  border-radius: var(--radius-card);
+  background: var(--card-raised);
+  animation: ls-in 200ms var(--ease-out);
+}
+
+.live__reveal--solution {
+  border-color: color-mix(in srgb, var(--cls-best) 55%, var(--card-rule));
+}
+
+.live__reveal:focus {
+  outline: none;
+}
+
+.live__label {
+  font-size: var(--step--1);
+  font-weight: 700;
+  line-height: 1.5rem;
+  color: var(--card-ink-2);
+}
+
+.live__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.live__actions .btn {
+  flex: 1 1 auto;
+  padding-inline: var(--space-4);
+  font-size: var(--step--1);
+}
+
 @media (max-width: 1000px) {
   .profile__grid {
     grid-template-columns: minmax(0, 1fr);
