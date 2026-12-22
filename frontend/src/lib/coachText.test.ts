@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { czechSanToFigurine, parseCoachText } from "./coachText";
+import { czechSanToFigurine, parseCoachText, splitMoveNumber } from "./coachText";
 
 const moves = (text: string) => parseCoachText(text).filter((s) => s.kind === "move").map((s) => (s.kind === "move" ? s.san : ""));
 
@@ -57,5 +57,19 @@ describe("parseCoachText", () => {
 
   it("returns plain text unchanged", () => {
     expect(parseCoachText("Dobře hráno.")).toEqual([{ kind: "text", text: "Dobře hráno." }]);
+  });
+});
+
+describe("splitMoveNumber", () => {
+  it("splits white and black move numbers off the text before a move", () => {
+    expect(splitMoveNumber("Pak přišlo 19. ")).toEqual(["Pak přišlo ", "19. "]);
+    expect(splitMoveNumber("a pak 5… ")).toEqual(["a pak ", "5… "]);
+    expect(splitMoveNumber("after 5... ")).toEqual(["after ", "5... "]);
+    expect(splitMoveNumber("Po 4.\u00a0")).toEqual(["Po ", "4.\u00a0"]);
+  });
+
+  it("leaves text without a move number whole", () => {
+    expect(splitMoveNumber("mat hrozí na h7. ")).toEqual(["mat hrozí na h7. ", ""]);
+    expect(splitMoveNumber("a pak ")).toEqual(["a pak ", ""]);
   });
 });

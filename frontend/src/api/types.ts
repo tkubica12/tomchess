@@ -408,6 +408,11 @@ export interface LiveComment {
   cls: MoveClass | null;
   /** Borderline grade: shown neutrally as an estimate, not in its class colour. */
   tentative?: boolean;
+  /**
+   * False for a quick grade that the review's own deeper search could still change: the client asks again with
+   * ``confirm`` and replaces it, so training and the review agree. Missing on older cached answers (= final).
+   */
+  final?: boolean;
   /** 0–2 short sentences; empty for routine moves and whenever coach comments are off. */
   text: string;
   prompt?: LivePrompt;

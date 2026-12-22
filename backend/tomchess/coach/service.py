@@ -778,12 +778,14 @@ class Coach:
 
     # ----------------------------------------------------------- live comments
 
-    async def comment(self, user_id: str, game: dict, ply: int, lang: str = "cs") -> dict:
+    async def comment(self, user_id: str, game: dict, ply: int, lang: str = "cs", confirm: bool = False) -> dict:
         """Grade of the human move ``ply`` of an active training game, by the review's rules, with a short
         verified comment or a question only at moments that matter (:mod:`live`). No language model is involved.
 
         The move never waits for it: the client asks after the move was accepted and drops stale answers.
-        With comments switched off the grade still comes, without words.
+        With comments switched off the grade still comes, without words. A quick grade that a deeper search could
+        change says ``final: false``; the client then asks again with ``confirm`` and gets the grade from the
+        review's own search, so the review does not contradict it later. Until then a borderline grade has no words.
         """
         if game.get("mode") != "training":
             raise CoachError(409, "not_training")
@@ -803,24 +805,34 @@ class Coach:
         # After a takeback the same move at the same index can stand in another position: key by both.
         hit = live.known(items, positions, ply)
         if hit and hit.get("lang", "cs") == lang and hit.get("comments") == comments and "result" in hit:
-            return hit["result"]
+            if not confirm or hit["result"].get("final", True):
+                return hit["result"]
         result = {"ply": ply, "uci": played["uci"], "san": played["san"], "cls": None, "tentative": False,
-                  "text": "", "tier": "engine"}
+                  "final": True, "text": "", "tier": "engine"}
         board = chess.Board(positions[ply]["fen"])
+        move = chess.Move.from_uci(played["uci"])
         try:
             if self.engines is None:
                 raise RuntimeError("no engines")
-            before, after = await live.evaluate(self.engines, board, chess.Move.from_uci(played["uci"]))
+            if confirm:
+                before, after = await live.evaluate_deep(self.engines, board, move, self.settings.analysis_depth,
+                                                         self.settings.analysis_max_time_s)
+            else:
+                before, after = await live.evaluate(self.engines, board, move)
         except Exception as exc:  # noqa: BLE001 - without the engine the move simply has no grade
             log.warning("live grade failed: %s", type(exc).__name__)
+            if confirm and hit and "result" in hit:
+                return {**hit["result"], "final": True}
             return result
         positions[ply].update(before)
         positions[ply + 1].update(after)
         record, earlier = live.grade(positions, ply, items)
         result["cls"] = record["cls"]
-        result["tentative"] = live.tentative(record, before, after)
+        if not confirm:
+            result["final"] = live.final(record, after)
+            result["tentative"] = not result["final"] and live.tentative(record, before, after)
         moment = live.Moment()
-        if comments:
+        if comments and not (result["tentative"] and live.unsure_sign(record, before, after)):
             moment = live.moment(record, positions, earlier, lang)
             if not live.speaks(moment, live.own_index(positions, ply), live.history(positions, ply, items)):
                 moment = live.Moment()
@@ -829,14 +841,35 @@ class Coach:
             result["text"] = moment.text
             if moment.prompt:
                 result["prompt"] = moment.prompt
-        items[str(ply)] = {
+        item = {
             "uci": played["uci"], "fen": positions[ply]["fen"], "lang": lang, "comments": comments, "result": result,
             "cls": record["cls"], "loss": record["loss"], "kind": moment.kind if spoken else "",
             "theme": moment.theme if spoken else "", "afterFen": positions[ply + 1]["fen"],
             "afterEval": after["eval"], "afterLines": live.trimmed_lines(after["lines"]),
         }
-        await self._store(cache, etag)
+        items[str(ply)] = item
+        await self._store_item(cache, etag, str(ply), item)
         return result
+
+    async def _store_item(self, cache: dict, etag: str | None, key: str, item: dict) -> None:
+        """A confirmation and the next move's grade can be written at the same time: on a lost race the item is
+        merged into the newer document once more instead of being dropped."""
+        try:
+            doc = dict(cache)
+            doc.pop("_etag", None)
+            if etag is None:
+                await self.repo.create(doc)
+            else:
+                await self.repo.replace(doc, etag)
+            return
+        except Exception:  # noqa: BLE001 - retried once below
+            pass
+        found = await self.repo.get(cache["userId"], cache["id"])
+        if not found:
+            return
+        newer, newer_etag = found
+        newer.setdefault("items", {})[key] = item
+        await self._store(newer, newer_etag)
 
 
 def _misread(parsed: notation.Question, board: chess.Board, lang: str) -> str:

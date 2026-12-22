@@ -142,7 +142,9 @@
   }
 }
 
-/* Small and tucked into the corner of the edge squares, clear of the pieces. */
+/* Small and tucked into the corners of the edge squares, clear of the pieces. The rank numbers sit at
+   the foot of the right-hand squares, level with the file letters, because the top-right corner belongs
+   to the grade badge. */
 .board .cg-wrap coords {
   font-family: var(--font-display);
   font-weight: 800;
@@ -155,13 +157,16 @@
 .board .cg-wrap coords.ranks {
   left: auto;
   right: 1px;
-  top: 1px;
+  top: 0;
   width: auto;
 }
 
 .board .cg-wrap coords.ranks coord {
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+  padding-bottom: 1px;
   transform: none;
-  text-align: right;
 }
 
 .board .cg-wrap coords.files {

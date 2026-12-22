@@ -10,12 +10,21 @@ import type { LiveCoach, Revealed, ShownComment } from "./useLiveCoach";
 
 const prose = (text: string): CoachText => ({ text, variants: [] });
 
+/** Where the prompt's position is: right after the player's move or right before it, and whether it is shown. */
+export interface PromptView {
+  after: boolean;
+  shown: boolean;
+  live: boolean;
+  show: () => void;
+  back: () => void;
+}
+
 /**
  * Training-game sidebar card: the grade of the player's latest move, large and at once, then with the
  * switch on the coach's short note and, for a miss, a question with a hint and the solution on demand.
  * Older moves (up to three in all) stay compact and dimmed below it.
  */
-export function CoachCard({ state, coach }: { state: GameState; coach: LiveCoach }) {
+export function CoachCard({ state, coach, view = null }: { state: GameState; coach: LiveCoach; view?: PromptView | null }) {
   const { enabled, thinking, comments, error } = coach;
   const label = (ply: number) => {
     const san = state.moves[ply]?.san;
@@ -49,7 +58,7 @@ export function CoachCard({ state, coach }: { state: GameState; coach: LiveCoach
           <ol className="live__list" aria-label={t("live.list")}>
             {comments.map((item) =>
               item === fresh ? (
-                <FreshItem key={`${item.ply}-${item.uci}`} item={item} label={label(item.ply)} coach={coach} />
+                <FreshItem key={`${item.ply}-${item.uci}`} item={item} label={label(item.ply)} coach={coach} view={view} />
               ) : (
                 <li key={`${item.ply}-${item.uci}`} className={item.comment.tentative ? "live__item is-old live__item--tentative" : "live__item is-old"}>
                   <span className="live__move">
@@ -71,7 +80,7 @@ export function CoachCard({ state, coach }: { state: GameState; coach: LiveCoach
 }
 
 /** The newest grade: a large glyph and the grade word first, then the note and the prompt. */
-function FreshItem({ item, label, coach }: { item: ShownComment; label: string; coach: LiveCoach }) {
+function FreshItem({ item, label, coach, view }: { item: ShownComment; label: string; coach: LiveCoach; view: PromptView | null }) {
   const { cls, tentative, text, prompt } = item.comment;
   const move = (
     <span className="live__move">
@@ -93,29 +102,43 @@ function FreshItem({ item, label, coach }: { item: ShownComment; label: string; 
         move
       )}
       {coach.enabled && text && <CoachProse text={prose(text)} />}
-      {coach.enabled && prompt && <Prompt prompt={prompt} revealed={coach.revealed} reveal={coach.reveal} />}
+      {coach.enabled && prompt && <Prompt prompt={prompt} revealed={coach.revealed} reveal={coach.reveal} view={view} />}
     </li>
   );
 }
 
-/** A question first; the hint and then the solution only when the player asks for them. */
-function Prompt({ prompt, revealed, reveal }: { prompt: LivePrompt; revealed: Revealed; reveal: LiveCoach["reveal"] }) {
+/**
+ * A question first; the hint and then the solution only when the player asks for them. Opening either shows the
+ * position the prompt is about (the bot may have replied since), with a one-click way back to the game.
+ */
+function Prompt({ prompt, revealed, reveal, view }: { prompt: LivePrompt; revealed: Revealed; reveal: LiveCoach["reveal"]; view: PromptView | null }) {
   const { hint, solution } = prompt;
   const hintRef = useRef<HTMLDivElement>(null);
   const solutionRef = useRef<HTMLDivElement>(null);
-  // The pressed button disappears: keyboard focus moves to what it opened instead of falling to the page.
+  // The pressed button disappears: keyboard focus moves to what it opened instead of falling to the page,
+  // without scrolling the board away on a phone.
   const [focus, setFocus] = useState<keyof Revealed | null>(null);
   useEffect(() => {
     if (!focus) return;
-    (focus === "hint" ? hintRef : solutionRef).current?.focus();
+    (focus === "hint" ? hintRef : solutionRef).current?.focus({ preventScroll: true });
     setFocus(null);
   }, [focus]);
   const open = (part: keyof Revealed) => {
     reveal(part);
     setFocus(part);
+    if (view && !view.shown) view.show();
   };
   const canHint = Boolean(hint) && !revealed.hint && !revealed.solution;
   const canSolve = Boolean(solution) && !revealed.solution;
+  const where = view && !view.shown ? (
+    <button type="button" className="btn btn--quiet live__where" onClick={view.show}>
+      {t(view.after ? "live.showAfter" : "live.showBefore")}
+    </button>
+  ) : view && !view.live ? (
+    <button type="button" className="btn btn--quiet live__where" onClick={view.back}>
+      {t("live.backToGame")}
+    </button>
+  ) : null;
 
   return (
     <div className="live__prompt">
@@ -134,7 +157,7 @@ function Prompt({ prompt, revealed, reveal }: { prompt: LivePrompt; revealed: Re
           <CoachProse text={prose(solution.text)} />
         </div>
       )}
-      {(canHint || canSolve) && (
+      {(canHint || canSolve || where) && (
         <div className="live__actions">
           {canHint && (
             <button type="button" className="btn btn--quiet" onClick={() => open("hint")}>
@@ -146,6 +169,7 @@ function Prompt({ prompt, revealed, reveal }: { prompt: LivePrompt; revealed: Re
               {t("live.solution")}
             </button>
           )}
+          {where}
         </div>
       )}
     </div>

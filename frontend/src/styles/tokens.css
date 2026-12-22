@@ -94,6 +94,8 @@
   --ladder-bar-line: rgba(255, 255, 255, 0.12);
   --ladder-bar-hover: #4a5869;
   --clock-ink: var(--ink-3);
+  /* A switch's knob in the off position: a raised card would vanish into the night track (1.3:1). */
+  --toggle-knob: var(--card-ink-2);
 
   /* The board stays the brightest surface, but no longer the brightest thing in a dark room. */
   --sq-light: #b9c4cf;
@@ -148,6 +150,7 @@
   --ladder-bar-hover: #9fb5cd;
   /* A waiting clock in the grey drawer still reads at a glance. */
   --clock-ink: var(--ink-2);
+  --toggle-knob: var(--card-raised);
   --sq-light: #dde4ea;
   --sq-dark: #7e93ab;
   --side-white: #f6f8fa;

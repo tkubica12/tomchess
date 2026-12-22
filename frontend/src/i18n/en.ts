@@ -193,7 +193,7 @@ export const en: Record<MessageKey, string> = {
   "cls.excellent": "excellent",
   "cls.good": "good",
   "cls.book": "book",
-  "cls.more": "missed win",
+  "cls.more": "faster win",
   "cls.inaccuracy": "inaccuracy",
   "cls.mistake": "mistake",
   "cls.blunder": "blunder",
@@ -503,6 +503,9 @@ export const en: Record<MessageKey, string> = {
   "live.limit": "Your coach's limit for today is used up.",
   "live.error": "The comment didn't work.",
   "live.toggleError": "Couldn't switch comments.",
+  "live.showAfter": "Show the position after your move",
+  "live.showBefore": "Show the position before your move",
+  "live.backToGame": "Back to the game",
 
   "settings.title": "Settings",
   "settings.chesscom": "chess.com profile",

@@ -20,15 +20,19 @@ PAWNS = "4k3/pppp4/8/8/8/8/PPPP4/4K3 w - - 0 1"
 
 class Lines:
     """Engine lines (White's view, depth 20) for chosen positions as ``(pv, cp)`` or ``(pv, None, mate)``; any
-    other position gets a level line per legal move. A root move is answered from the position's lines."""
+    other position gets a level line per legal move. A root move is answered from the position's lines. The
+    review's deeper search answers from ``deep`` where given (at ``deep_depth``), otherwise like the quick one."""
 
-    def __init__(self, table=None, depth=20):
+    def __init__(self, table=None, depth=20, deep=None, deep_depth=16):
         self.table = table or {}
         self.depth = depth
+        self.deep = deep
+        self.deep_depth = deep_depth
+        self.deep_calls = 0
 
-    def _line(self, pv, cp, mate=None):
+    def _line(self, pv, cp, mate=None, depth=None):
         wdl = (0, 1000, 0) if mate is None else ((1000, 0, 0) if mate > 0 else (0, 0, 1000))
-        return EvalLine(pv=list(pv), cp=cp, mate=mate, wdl=wdl, depth=self.depth)
+        return EvalLine(pv=list(pv), cp=cp, mate=mate, wdl=wdl, depth=depth or self.depth)
 
     async def quick_eval(self, board, multipv=2, time_s=0.25, root_moves=None):
         rows = self.table.get(board.fen())
@@ -38,6 +42,13 @@ class Lines:
             wanted = {m.uci() for m in root_moves}
             rows = [r for r in rows if r[0][0] in wanted] or [([root_moves[0].uci()], 0)]
         return [self._line(*row) for row in rows[:multipv]]
+
+    async def deep_eval(self, board, depth=16, max_time_s=2.0, multipv=1, root_moves=None):
+        self.deep_calls += 1
+        if self.deep is None:
+            return await self.quick_eval(board, multipv, max_time_s, root_moves)
+        rows = self.deep.get(board.fen()) or [([m.uci()], 0) for m in sorted(board.legal_moves, key=lambda m: m.uci())]
+        return [self._line(*row, depth=self.deep_depth) for row in rows[:multipv]]
 
 
 def fen_after(sans, start=None):
@@ -113,6 +124,21 @@ def test_a_missed_mate_is_a_question_with_an_example_solution():
                                                       "Start with a queen check.")
 
 
+def test_a_missed_mate_that_also_loses_the_queen_says_both():
+    # 1.e4 e5 2.Bc4 Nc6 3.Qh5 Nf6 4.d3?? Nxh5: 4.Qxf7# was there, and the move leaves the queen to the knight.
+    seq = ["e4", "e5", "Bc4", "Nc6", "Qh5", "Nf6", "d3"]
+    lines = Lines({
+        fen_after(seq[:6]): [(["h5f7"], None, 1), (["h5f3", "f8c5"], 30), (["h5e2", "f8c5"], 20)],
+        fen_after(seq): [(["f6h5", "g2g4"], -900), (["f8c5", "h5f7"], None, 1)],
+    })
+    cs = comment(game_of(seq), 6, lines)
+    assert cs["cls"] == "miss"
+    assert cs["text"] == "Navíc tímhle tahem přicházíš o dámu na h5."
+    assert cs["prompt"]["question"] == "Vidíš, jak šlo před tvým tahem dát mat jedním tahem?"
+    en = comment(game_of(seq), 6, lines, "en")
+    assert en["text"] == "On top of that, this move loses your queen on h5."
+
+
 def test_a_winning_move_that_misses_a_short_mate_is_graded_more():
     lines = Lines({
         BACK_RANK: [(["d1d8"], None, 1), (["h5a5", "h7h6", "d1d8"], None, 2)],
@@ -149,14 +175,18 @@ def test_a_missed_free_piece_asks_how_to_win_material():
     assert "Jxe5" not in result["text"]
 
 
-def pawn_lines(loss, depth=20):
+def pawn_rows(loss, second=0.49):
     """A quiet 1. a3 that loses ``loss`` expected points against the best 1. Ke2."""
     def cp(e):
         return round(cp_for([round(e * 1000), 0, 1000 - round(e * 1000)]))
-    return Lines({
-        PAWNS: [(["e1e2"], 0), (["e1f2"], cp(0.49)), (["a2a3"], cp(0.5 - loss))],
+    return {
+        PAWNS: sorted([(["e1e2"], 0), (["e1f2"], cp(second)), (["a2a3"], cp(0.5 - loss))], key=lambda r: -r[1]),
         fen_after(["a3"], PAWNS): [(["e8e7"], cp(0.5 - loss))],
-    }, depth=depth)
+    }
+
+
+def pawn_lines(loss, depth=20):
+    return Lines(pawn_rows(loss), depth=depth)
 
 
 def test_a_grade_near_a_boundary_or_from_a_shallow_search_is_tentative():
@@ -166,6 +196,33 @@ def test_a_grade_near_a_boundary_or_from_a_shallow_search_is_tentative():
     assert edge["tentative"] is True and edge["cls"] in ("inaccuracy", "mistake")
     assert (firm["cls"], firm["tentative"]) == ("inaccuracy", False)
     assert (shallow["cls"], shallow["tentative"]) == ("inaccuracy", True)
+
+
+def test_the_reviews_own_search_confirms_a_quick_grade_so_it_never_flips_sign():
+    # The quick search sees 1. a3 just past the inaccuracy boundary; the review's search finds it merely good.
+    engines = Lines(pawn_rows(0.052), depth=8, deep=pawn_rows(0.03))
+    coach = Coach(MemoryRepository(), FakeLLM(), engines, make_settings())
+    game = game_of(["a3"], PAWNS)
+    quick = asyncio.run(coach.comment("user-1", game, 0, "cs"))
+    assert (quick["cls"], quick["tentative"], quick["final"], quick["text"]) == ("inaccuracy", True, False, ""), \
+        "an unsure grade is an estimate and says nothing yet"
+    confirmed = asyncio.run(coach.comment("user-1", game, 0, "cs", confirm=True))
+    assert (confirmed["cls"], confirmed["tentative"], confirmed["final"]) == ("good", False, True)
+    calls = engines.deep_calls
+    assert asyncio.run(coach.comment("user-1", game, 0, "cs", confirm=True)) == confirmed
+    assert asyncio.run(coach.comment("user-1", game, 0, "cs")) == confirmed, "a reload shows the confirmed grade"
+    assert engines.deep_calls == calls
+
+
+def test_a_first_choice_by_a_hair_is_only_an_estimate_of_best():
+    # The quick search puts 1. a3 first by 0.01; the review's search puts 1. Ke2 first by the same.
+    engines = Lines(pawn_rows(-0.01, second=0.0), deep=pawn_rows(0.01, second=0.0))
+    coach = Coach(MemoryRepository(), FakeLLM(), engines, make_settings())
+    game = game_of(["a3"], PAWNS)
+    quick = asyncio.run(coach.comment("user-1", game, 0, "en"))
+    assert (quick["cls"], quick["tentative"], quick["final"]) == ("best", True, False)
+    confirmed = asyncio.run(coach.comment("user-1", game, 0, "en", confirm=True))
+    assert (confirmed["cls"], confirmed["tentative"], confirmed["final"]) == ("excellent", False, True)
 
 
 def test_light_comments_wait_three_own_moves_and_a_theme_is_not_repeated():
@@ -197,7 +254,7 @@ def test_without_the_engine_the_move_simply_has_no_grade_yet():
     coach = Coach(MemoryRepository(), None, Broken(), make_settings())
     game = game_of(QUEEN_TRAP)
     assert comment(game, 4, coach=coach) == {"ply": 4, "uci": "h5e5", "san": "Qxe5", "cls": None,
-                                              "tentative": False, "text": "", "tier": "engine"}
+                                              "tentative": False, "final": True, "text": "", "tier": "engine"}
     coach.engines = queen_trap_lines()
     assert comment(game, 4, coach=coach)["cls"] == "blunder", "a failed grade is not cached"
 

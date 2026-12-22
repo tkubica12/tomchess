@@ -30,9 +30,10 @@ import { ClockCard, PlayerStrip } from "./PlayerStrip";
 import { PromotionPicker } from "./PromotionPicker";
 import { useGame } from "./useGame";
 import { GameOverCard } from "./GameOverCard";
-import { CoachCard } from "./CoachCard";
+import { CoachCard, type PromptView } from "./CoachCard";
 import { useLiveCoach } from "./useLiveCoach";
 import { badgeTarget, gradeBadge } from "./liveCoach";
+import { promptPosition } from "./promptView";
 import { samePosition } from "../review/branch";
 import { opponentHint, opponentName } from "../i18n/labels";
 
@@ -77,11 +78,11 @@ export function GameScreen({ gameId }: { gameId: string }) {
     if (solution && first && samePosition(solution.fen, shownFen)) {
       list.push({ orig: first.slice(0, 2) as Key, dest: first.slice(2, 4) as Key, brush: "best" });
     }
-    if (live && graded?.comment.cls) {
+    if (graded?.comment.cls && (live || (viewPly !== null && viewPly === graded.ply + 1))) {
       list.push(gradeBadge(graded.uci.slice(2, 4) as Key, graded.comment.cls, graded.comment.tentative));
     }
     return list;
-  }, [graded, solution, shownFen, live]);
+  }, [graded, solution, shownFen, live, viewPly]);
 
   const now = useNow(Boolean(state?.clock?.running) && active && !pending);
   const clock = state ? clockAt(state.clock, game.receivedAt, pending ? pending.at : now) : null;
@@ -104,6 +105,21 @@ export function GameScreen({ gameId }: { gameId: string }) {
     },
     [ucis.length],
   );
+
+  // A prompt is about the position right before or right after the player's move, and the bot may have
+  // replied since: the card can show that position (with the solution's arrow) and come back to the game.
+  const promptAt = useMemo(
+    () => (graded && coach.enabled ? promptPosition(graded.comment.prompt?.solution?.fen, graded.ply, positions) : null),
+    [graded, coach.enabled, positions],
+  );
+  const shownPly = live ? ucis.length : viewPly ?? 0;
+  const promptView: PromptView | null = promptAt && {
+    after: promptAt.after,
+    shown: shownPly === promptAt.ply,
+    live,
+    show: () => go(promptAt.ply),
+    back: () => go(ucis.length),
+  };
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -314,7 +330,7 @@ export function GameScreen({ gameId }: { gameId: string }) {
           </div>
         )}
 
-        {active && state.mode === "training" && <CoachCard state={state} coach={coach} />}
+        {active && state.mode === "training" && <CoachCard state={state} coach={coach} view={promptView} />}
 
         {active && state.drawClaim && state.turn === myColor && (
           <div className="notice">

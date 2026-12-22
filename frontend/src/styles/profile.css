@@ -799,7 +799,8 @@
   flex: none;
   display: flex;
   flex-direction: column;
-  max-height: 46%;
+  /* Room for a whole revealed solution; the score sheet below keeps a few rows. */
+  max-height: 64%;
 }
 
 .live__head {
@@ -815,7 +816,7 @@
 .live__body {
   display: grid;
   align-content: start;
-  padding: 0 var(--space-4) 1.75rem;
+  padding: 0 var(--space-4) var(--space-3);
   overflow-y: auto;
   min-height: 0;
 }
@@ -911,6 +912,12 @@
   font-size: var(--step-1);
   line-height: 1.2;
   color: var(--cls);
+}
+
+/* On night stock the tint lifts the slip above the card the inks were set for (blunder fell to 4.3:1),
+   so the word moves a step toward the card ink and keeps 4.5:1 in every class. */
+[data-theme="dark"] .live__word {
+  color: color-mix(in srgb, var(--cls) 85%, var(--card-ink));
 }
 
 .live__grade .live__move {
@@ -1024,6 +1031,14 @@
 @media (max-width: 900px) {
   .live {
     max-height: none;
+  }
+
+  .live__body {
+    padding-bottom: var(--space-2);
+  }
+
+  .live__item--fresh {
+    padding-block: var(--space-1) 0;
   }
 }
 

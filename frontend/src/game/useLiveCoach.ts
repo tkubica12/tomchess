@@ -52,6 +52,8 @@ export function useLiveCoach(state: GameState | null, applyState: (next: GameSta
   const [opened, setOpened] = useState<{ line: string } & Revealed>({ line: "", ...HIDDEN });
   const handled = useRef<Asked[] | null>(null);
   const inflight = useRef<AbortController | null>(null);
+  // Confirmations run on beside the next move's grade: a new move does not cancel them.
+  const confirming = useRef(new Set<AbortController>());
   const latest = useRef(state?.moves ?? []);
 
   const enabled = Boolean(training && (override ?? state?.coachComments));
@@ -63,6 +65,22 @@ export function useLiveCoach(state: GameState | null, applyState: (next: GameSta
     inflight.current?.abort();
     inflight.current = null;
     setThinking(null);
+  };
+
+  // A quick grade the review's deeper search could still change is confirmed by it and replaced in place, so a
+  // training grade never turns from good to bad (or back) in the review. Failures keep the quick grade.
+  const confirm = (gameId: string, target: CoachedMove) => {
+    const controller = new AbortController();
+    confirming.current.add(controller);
+    api
+      .liveComment(gameId, target.ply, controller.signal, true)
+      .then((comment) => {
+        if (controller.signal.aborted || (comment.uci && comment.uci !== target.uci)) return;
+        if (!stillPlayed(latest.current, target)) return;
+        setComments((list) => list.map((c) => (c.ply === target.ply && c.uci === target.uci ? { ...c, comment } : c)));
+      })
+      .catch(() => undefined)
+      .finally(() => confirming.current.delete(controller));
   };
 
   useEffect(() => {
@@ -90,6 +108,7 @@ export function useLiveCoach(state: GameState | null, applyState: (next: GameSta
         if (controller.signal.aborted || (comment.uci && comment.uci !== target.uci)) return;
         if (!stillPlayed(latest.current, target)) return;
         setComments((list) => [{ ...target, comment }, ...list.filter((c) => c.ply !== target.ply)].slice(0, KEEP));
+        if (comment.cls && comment.final === false) confirm(state.id, target);
       })
       .catch((err: unknown) => {
         if (controller.signal.aborted) return;
@@ -107,7 +126,13 @@ export function useLiveCoach(state: GameState | null, applyState: (next: GameSta
     if (thinking && state && !stillPlayed(state.moves, thinking)) stop();
   }, [state?.moves, thinking]);
 
-  useEffect(() => () => inflight.current?.abort(), []);
+  useEffect(
+    () => () => {
+      inflight.current?.abort();
+      confirming.current.forEach((controller) => controller.abort());
+    },
+    [],
+  );
 
   const setEnabled = useCallback(
     (on: boolean) => {

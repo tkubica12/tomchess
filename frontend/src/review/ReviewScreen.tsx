@@ -786,6 +786,7 @@ export function ReviewScreen({ gameId, initialPly }: { gameId: string; initialPl
                   goGame(move + 1);
                   revealStage();
                 }}
+                activeMove={mode.kind === "game" ? index : null}
               />
             )}
             {analysis && (

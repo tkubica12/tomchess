@@ -29,6 +29,8 @@ log = logging.getLogger(__name__)
 BEFORE_LINES, BEFORE_TIME_S = 3, 0.45
 AFTER_LINES, AFTER_TIME_S = 2, 0.35
 OWN_TIME_S = 0.2
+# Then the review's own search confirms the grade (the worker's ``evaluate_positions`` uses as many lines).
+REVIEW_LINES = 3
 # A loss this close to a grade boundary, or a search this shallow, makes the grade tentative.
 MARGIN = 0.015
 SHALLOW_DEPTH = 10
@@ -128,6 +130,31 @@ async def evaluate(engines, board: chess.Board, move: chess.Move) -> tuple[dict,
     return before, {"eval": _score(replies[0]), "lines": replies}
 
 
+async def evaluate_deep(engines, board: chess.Board, move: chess.Move, depth: int, max_time_s: float
+                        ) -> tuple[dict, dict]:
+    """The review's own search of both positions: same depth, time and number of lines, and no extra line for the
+    played move. A grade confirmed with it does not change when the review comes."""
+    async def at(b: chess.Board) -> dict:
+        if b.is_game_over(claim_draw=False):
+            return {"eval": _terminal(b), "lines": []}
+        found = await engines.deep_eval(b, depth=depth, max_time_s=max_time_s,
+                                        multipv=min(REVIEW_LINES, b.legal_moves.count()))
+        lines = [line_dict(b, ln) for ln in found if ln.pv]
+        if not lines:
+            raise RuntimeError("no engine line")
+        return {"eval": _score(lines[0]), "lines": lines}
+
+    after = board.copy(stack=False)
+    after.push(move)
+    return await at(board), await at(after)
+
+
+def final(record: dict, after: dict) -> bool:
+    """No deeper search can change this grade: a forced move or a game over. Any other quick grade is confirmed by
+    the review's own search, even a deep quick one: another depth, line count or hash can still move a boundary."""
+    return bool(record["forced"] or not after.get("lines"))
+
+
 def known(items: dict, positions: list[dict], ply: int) -> dict | None:
     """The cached item for ``ply`` when it still belongs to this game (a takeback can change both)."""
     item = items.get(str(ply))
@@ -200,7 +227,9 @@ def tentative(record: dict, before: dict, after: dict) -> bool:
         return False
     lines = before.get("lines") or []
     if lines and lines[0]["uci"] == record["uci"]:
-        return False
+        # The first choice by a hair: a deeper search may prefer the other move.
+        color = record.get("color") or ""
+        return len(lines) >= 2 and bool(color) and ep(lines[0], color) - ep(lines[1], color) < EXCELLENT
     depths = [ln.get("depth") or 0 for ln in lines[:1] + (after.get("lines") or [])[:1]]
     if any(0 < d < SHALLOW_DEPTH for d in depths):
         return True
@@ -208,6 +237,17 @@ def tentative(record: dict, before: dict, after: dict) -> bool:
     bounds = [b for b in (BEST_EPS, EXCELLENT, INACCURACY, MISTAKE, BLUNDER) if not (record["cls"] == "miss" and b == BLUNDER)]
     # Half the boundary for the two small ones: a move that lost nothing is not "nearly excellent".
     return any(abs(loss - b) <= min(MARGIN, b / 2) for b in bounds)
+
+
+def unsure_sign(record: dict, before: dict, after: dict) -> bool:
+    """A tentative grade that the review's search could turn from good to bad or back: a shallow search, or a loss
+    near the inaccuracy boundary. Its words wait for the confirmation; a sure sign may speak at once."""
+    if not tentative(record, before, after):
+        return False
+    lines = (before.get("lines") or [])[:1] + (after.get("lines") or [])[:1]
+    if any(0 < (ln.get("depth") or 0) < SHALLOW_DEPTH for ln in lines):
+        return True
+    return abs(record["loss"] - INACCURACY) <= MARGIN
 
 
 # ------------------------------------------------------------------ wording
@@ -442,6 +482,23 @@ def _allowed_text(kind: str, before: dict, after: dict, lang: str) -> str:
     return ALLOWED["lost_material" if kind == "hanging_piece" else kind][en]
 
 
+def _lost_too(after: dict, change: dict, lang: str) -> str:
+    """Beside a missed mate: the piece the move also loses, when the reply takes it and the material stays lost.
+    Said without "now": the bot may or may not have taken it yet."""
+    if change.get("played", 0) > -2 or not _reply_captures(after):
+        return ""
+    board = chess.Board(after["fen"])
+    take = chess.Move.from_uci(after["lines"][0]["pv"][0])
+    square = C.capture_square(board, take)
+    piece = board.piece_type_at(square)
+    if piece is None or motifs.VALUES[piece] < 3:
+        return ""
+    field = chess.square_name(square)
+    if lang == "en":
+        return f"On top of that, this move loses your {C.EN[piece]} on {field}."
+    return f"Navíc tímhle tahem přicházíš o {C.CS[piece][1]} na {field}."
+
+
 # ------------------------------------------------------------------ what to say
 
 
@@ -488,7 +545,8 @@ def moment(record: dict, positions: list[dict], earlier: list[dict], lang: str) 
     if missed_mate and before.get("lines"):
         prompt = _mate_prompt(record, before, lang)
         if prompt:
-            return Moment("major", missed_mate == 1 or heavy, _missed_frame(cls, lang), prompt, "missed_mate")
+            return Moment("major", missed_mate == 1 or heavy, _lost_too(after, change, lang) or _missed_frame(cls, lang),
+                          prompt, "missed_mate")
     if tactic:
         built = _reply_prompt(tactic, after, lang)
         if built:

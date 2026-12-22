@@ -30,6 +30,16 @@ export function czechSanToFigurine(san: string): string {
 
 const BARE_SQUARE = /^[a-h][1-8]$/;
 const NUMBERED = /\d+\s*(?:\.{1,3}|…)\s*$/u;
+const MOVE_NUMBER = /(?<![\p{L}\p{N}])\d+\s*(?:\.{1,3}|…)\s*$/u;
+
+/**
+ * Split the move number off the end of the text before a move ("Pak přišlo 19. " → "Pak přišlo ", "19. "),
+ * so the number can be set together with its move and never wraps onto a line of its own.
+ */
+export function splitMoveNumber(text: string): [text: string, number: string] {
+  const match = MOVE_NUMBER.exec(text);
+  return match ? [text.slice(0, match.index), match[0]] : [text, ""];
+}
 
 /**
  * Split coach prose into text and move tokens so moves render like the rest of the UI.

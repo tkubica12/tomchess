@@ -504,6 +504,9 @@ export const cs = {
   "live.limit": "Dnešní limit trenéra je vyčerpaný.",
   "live.error": "Komentář se nepovedl.",
   "live.toggleError": "Komentáře se nepodařilo přepnout.",
+  "live.showAfter": "Ukázat pozici po tvém tahu",
+  "live.showBefore": "Ukázat pozici před tvým tahem",
+  "live.backToGame": "Zpět do hry",
 
   "settings.title": "Nastavení",
   "settings.chesscom": "Profil na chess.com",

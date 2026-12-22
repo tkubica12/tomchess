@@ -150,16 +150,27 @@ describe("CoachProse", () => {
     const el = document.createElement("div");
     const root = createRoot(el);
     try {
-      act(() => root.render(<CoachProse text={text} onShowMove={(ply) => shown.push(ply)} />));
+      act(() => root.render(<CoachProse text={text} onShowMove={(ply) => shown.push(ply)} activePly={16} />));
       const buttons = el.querySelectorAll<HTMLButtonElement>(".prose__anchor");
       expect(buttons).toHaveLength(1);
       expect(buttons[0].textContent).toBe("Ukázat na šachovnici");
       expect(buttons[0].previousElementSibling?.textContent).toBe("Pak přišla chyba.");
+      expect(buttons[0].getAttribute("aria-pressed")).toBe("false");
       act(() => buttons[0].click());
       expect(shown).toEqual([17]);
+      act(() => root.render(<CoachProse text={text} onShowMove={(ply) => shown.push(ply)} activePly={17} />));
+      expect(buttons[0].getAttribute("aria-pressed")).toBe("true");
     } finally {
       act(() => root.unmount());
       vi.unstubAllGlobals();
     }
+  });
+
+  it("keeps a move number on the line of its move", () => {
+    const html = renderToStaticMarkup(<CoachProse text={{ text: "Pak přišlo 19. Dc4# a po 5… Jf6 nic.", variants: [] }} />);
+    const numbered = [...html.matchAll(/<span class="prose__numbered">(.*?)<span class="san san--chip[^"]*">(.*?)<\/span><\/span>/g)];
+    expect(numbered.map((m) => plain(m[1]))).toEqual(["19. ", "5… "]);
+    expect(numbered.map((m) => m[2])).toEqual([figurine("Qc4#"), figurine("Nf6")]);
+    expect(plain(html)).toContain("Pak přišlo <span");
   });
 });

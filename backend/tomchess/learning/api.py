@@ -32,6 +32,7 @@ class ImportIn(PreviewIn):
 
 class CommentIn(BaseModel):
     ply: int = Field(ge=0, le=1000)
+    confirm: bool = False
 
 
 def register_learning(app: FastAPI, repo, games: GameService, coach: Coach, importer: Importer, enqueue,
@@ -93,4 +94,4 @@ def register_learning(app: FastAPI, repo, games: GameService, coach: Coach, impo
     @app.post("/api/games/{game_id}/coach/comment")
     async def live_comment(game_id: str, body: CommentIn, user: SessionUser = Depends(require_user)):
         doc, _ = await games._load(user.user_id, game_id)
-        return await coach.comment(user.user_id, doc, body.ply, await account_lang(repo, user.user_id))
+        return await coach.comment(user.user_id, doc, body.ply, await account_lang(repo, user.user_id), body.confirm)
