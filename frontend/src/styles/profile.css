@@ -950,10 +950,6 @@
   color: var(--card-ink-2);
 }
 
-.live__item--estimate .glyph {
-  --cls: var(--card-ink-2);
-}
-
 .live__checking {
   color: var(--card-ink-2);
 }
@@ -1019,6 +1015,32 @@
   flex: 1 1 auto;
   padding-inline: var(--space-4);
   font-size: var(--step--1);
+}
+
+/* The prompt's buttons stay below the part that scrolls, so the next step and the way back never slip away. */
+.live__foot {
+  flex: none;
+  padding: var(--space-2) var(--space-4) var(--space-3);
+  border-top: 1px solid var(--card-rule);
+}
+
+/* While a prompt is open the card takes the room it needs: on a wide screen the score sheet steps aside until the
+   next move (the arrow keys still step through the game, and the card's button leads back to it). */
+.game--prompt .live {
+  flex: 0 1 auto;
+  min-height: 0;
+  max-height: none;
+}
+
+@media (min-width: 901px) {
+  .game--prompt .score {
+    display: none;
+  }
+
+  /* The game's buttons keep their place at the foot of the column (a clock, when there is one, takes it instead). */
+  .game--prompt .game__actions:last-child {
+    margin-top: auto;
+  }
 }
 
 @media (max-width: 1000px) {

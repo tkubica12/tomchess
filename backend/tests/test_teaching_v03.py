@@ -119,6 +119,28 @@ WINDOWS = {
         [[[-369,None,[0,0,1000]],[[["e8g8","g1h2","e7f6","f4e5","d6e5","b1c3","g3h5","a2a4","g7g6","c3e4"],-369,None,[0,0,1000]],[["d4f5","c4d3","e8g8","b1c3","e5f4","c1f4","e7h4","d3f5","g3f5","e1e4"],-353,None,[0,0,1000]]],[["e7h4",0.276],["e8g8",0.181]],["e5f4","human"]],[[239,None,[998,2,0]],[[["d1d4","e8g8","b1c3","e7h4","c1f4","g3f5","d4e4","h4e1","e4f5","e1h4"],239,None,[998,2,0]],[["c1f4","d4f5","c4b5","e8f8","g1h2","a7a6","b5d3","e7h4","f4d2","h8g8"],-256,None,[0,1,999]]],[],["d1d4","bot"]],[[271,None,[1000,0,0]],[[["e8g8","b1c3","e7h4","c1f4","g3f5","d4e4","h4e1","e4f5","e1h4","f4d2"],271,None,[1000,0,0]],[["g3h5","c1f4","e8g8","b1c3","e7f6","d4e4","f6c3","b2c3","f7f5","e4d4"],336,None,[1000,0,0]]],[["e8g8",0.391],["g3f5",0.202]],["g3f5","human"]]]),
     "E16": ("r4rk1/ppp2pp1/4p2p/3pP3/q7/1PPQ1P2/P2N2P1/4RRK1 b - - 0 17", "white", 1,
         [[[489,None,[1000,0,0]],[[["a4f4","d3d4","f4d4","c3d4","c7c6","f3f4","a7a5","e1e3","f8c8","e3c3"],489,None,[1000,0,0]],[["a4a3","f3f4","a7a5","f4f5","e6f5","d2f3","a3c5","f3d4","g7g6","d3d2"],491,None,[1000,0,0]]],[],["a4a2","bot"]],[[784,None,[1000,0,0]],[[["e1a1","a2a1","f1a1","d5d4","d3c4","a8d8","c3d4","d8d5","d2f1","b7b5"],784,None,[1000,0,0]],[["f3f4","a2a3","b3b4","a3a4","e1a1","a4c6","d2b3","c6b6","g1h2","c7c6"],378,None,[1000,0,0]]],[["e1a1",0.174],["d2b1",0.117]],["d3b1","human"]],[[-631,None,[0,0,1000]],[[["a2d2","b1a1","d2f4","a1a5","b7b6","a5b4","f4b4","c3b4","c7c5","b4c5"],-631,None,[0,0,1000]],[["a2b1","e1b1","a7a5","b1a1","a8a7","a1a2","b7b6"],126,None,[789,211,0]]],[],["a2d2","bot"]],[[-606,None,[0,0,1000]],[[["f3f4","d2c3","b1d1","a7a5","g1h2","f7f5","d1h5","f8f7","h5g6","c3c6"],-606,None,[0,0,1000]],[["b1c1","d2c1","e1c1","a8d8","f3f4","f7f6","c1e1","c7c6","f1f3","f6e5"],-621,None,[0,0,1000]]],[["e1d1",0.304],["b1d1",0.176]],["f3f4","human"]]]),
+    "E34": ("2r3k1/1pp3b1/pP2r1p1/P1P2p2/Q1P5/2q1p3/4KPPP/3RR3 b - - 1 27", "white", 3,
+        [[[None,-4,[0,0,1000]],[[["c3b2","a4c2","b2c2","d1d2","c2d2","e2f1","d2f2"],None,-4,[0,0,1000]],[["c8e8","a4e8","e6e8","f2e3","c3e3","e2f1","e3f4","f1g1","e8e1","d1e1"],-1019,None,[0,0,1000]]],[],["g8h7","bot"]],[[-693,None,[0,0,1000]],[[["e2f1","c7b6","c5b6","c8e8","f2e3","e6e4","e1e2","f5f4","a4c2","f4e3"],-693,None,[0,0,1000]],[["f2e3","e6e3","e2f1","e3e1","d1e1","c3d3","f1g1","c7b6","c5c6","d3d4"],-693,None,[0,0,1000]]],[["f2e3",0.275],["e2f1",0.17]],["e2f1","human"]],[[-762,None,[0,0,1000]],[[["c8e8","f2e3","e6e3","a4e8","c3c4","f1g1","e3e8","e1e8","c4c5","g1h1"],-762,None,[0,0,1000]],[["c7b6","f2e3","b6a5","a4d7","c8e8","d7d3","c3e5","d3d4","e5d4","e3d4"],-740,None,[0,0,1000]]],[],["e3f2","bot"]],[[468,None,[1000,0,0]],[[["e1e6","c7b6","c5c6","b7c6","a5b6","f5f4","b6b7","c8b8","a4c6","c3c2"],468,None,[1000,0,0]],[["e1e2","e6e2","f1e2","c7b6","a4d7","c8c5","d7d3","c5c4","d3c3","c4c3"],-773,None,[0,0,1000]]],[["e1e6",0.614],["f1f2",0.338]],["f1f2","human"]],[[-1032,None,[0,0,1000]],[[["e6e1","d1e1"],-1032,None,[0,0,1000]],[["g7d4","f2f1","e6e1","d1e1","c3d3","e1e2","d4c5","a4a1","c8e8","a1e1"],-833,None,[0,0,1000]]],[],["c3b2","bot"]],[[-733,None,[0,0,1000]],[[["f2f1","e6e1","d1e1","c7b6","a4d1","c8c5","e1e3","b2d4","d1d4","g7d4"],-733,None,[0,0,1000]],[["f2g1","e6e1","d1e1","c7b6","a4d1","b6c5","d1d5","b2d4","g1h1","c8f8"],-748,None,[0,0,1000]]],[["f2f1",0.605],["e1e2",0.186]],["f2f1","human"]]]),
+    "E46W": ("r1bqk2r/p4ppp/n1pbp3/8/Np2n3/4BN2/PPPQBPPP/R4RK1 w kq - 0 11", "white", 1,
+        [[[169,None,[947,53,0]],[[["d2d4","e4f6","f1d1","d6e7","d4c4","d8c7","e3f4","c7b7","f3d4","f6d5"],169,None,[947,53,0]],[["d2d3","e4f6","e3g5","a6c7","f1d1","c7d5","a2a3","a7a5","a3b4","a5b4"],8,None,[21,968,11]]],[["d2d4",0.275],["d2d3",0.233]],["e3g5","human"]],[[-696,None,[0,0,1000]],[[["e4d2","g5d8","d2f3","e2f3","e8d8","f3c6","a8b8","c2c4","b4c3","a4c3"],-696,None,[0,0,1000]],[["d6h2","f3h2","e4d2","g5d8","d2f1","d8a5","f1h2","g1h2","a8b8","b2b3"],-320,None,[0,0,1000]]],[],["e4g5","bot"]],[[-86,None,[0,645,355]],[[["d2g5","e8g8","f1d1","a6c7","g5d8","f8d8","f3e5","c8b7","e5c4","b7a6"],-86,None,[0,645,355]],[["f1d1","d6e7","d2d8","e7d8","d1d8","e8d8","f3g5","d8e7","a2a3","b4a3"],-472,None,[0,0,1000]]],[["f3g5",0.708],["d2g5",0.152]],["f3g5","human"]],[[-878,None,[0,0,1000]],[[["d6h2","g1h2","d8d2","e2f3","d2g5","f3c6","c8d7","c6a8","d7a4","a2a3"],-878,None,[0,0,1000]],[["d8c7","d2d4","d6h2","g1h1","h2e5","d4h4","e5f6","h4h5","h7h6","f2f4"],-96,None,[0,544,456]]],[],["e8g8","bot"]],[[-79,None,[0,720,280]],[[["f1d1","d6e7","d2d8","f8d8","d1d8","e7d8","g5f3","d8f6","a2a3","b4a3"],-79,None,[0,720,280]],[["g5e4","d6e7","f1d1","d8a5","b2b3","a6c7","e2f3","f7f5","e4g3","c7d5"],-117,None,[0,313,687]]],[["g5e4",0.145],["e2a6",0.088]],["g5e4","human"]]]),
+    "E29": ("Q3Q3/3K4/5k2/8/8/8/8/8 b - - 0 53", "white", 1,
+        [[[None,2,[1000,0,0]],[[["f6g5","a8e4","g5h6","e4g6"],None,2,[1000,0,0]],[["f6g7","a8g2","g7f6","g2g6"],None,2,[1000,0,0]]],[],["f6f5","bot"]],[[None,2,[1000,0,0]],[[["a8e4","f5g5","e8g6"],None,2,[1000,0,0]],[["a8g2","f5f4","e8e4"],None,2,[1000,0,0]]],[["e8f8",0.197],["a8a5",0.169]],["a8d5","human"]],[[None,2,[1000,0,0]],[[["f5f4","e8h5","f4g3","d5f3"],None,2,[1000,0,0]],[["f5g4","e8e3","g4h4","d5g5"],None,2,[1000,0,0]]],[],["f5f4","bot"]],[[None,2,[1000,0,0]],[[["e8h5","f4e3","h5f3"],None,2,[1000,0,0]],[["e8e5","f4g4","d5g2","g4h4","e5h8"],None,3,[1000,0,0]]],[["e8f8",0.302],["e8e4",0.152]],["e8e3","human"]]]),
+    "E11": ("8/2q5/4p3/3p4/3Pk3/8/3K4/8 w - - 0 63", "black", 1,
+        [[[None,-3,[0,0,1000]],[[["d2e2","c7h2","e2d1","e4d3","d1c1","h2c2"],None,-3,[0,0,1000]],[["d2e1","c7h2","e1d1","e4d3","d1c1","h2c2"],None,-3,[0,0,1000]]],[],["d2e2","bot"]],[[None,-3,[0,0,1000]],[[["c7h2","e2e1","e4e3","e1d1","h2d2"],None,-3,[0,0,1000]],[["c7c2","e2f1","e4f3","f1g1","c2g2"],None,-3,[0,0,1000]]],[["e4d4",0.259],["c7c2",0.134]],["e4d4","human"]],[[-1573,None,[0,0,1000]],[[["e2f2","c7h2","f2f3","d4d3","f3g4","d3e3","g4g5","d5d4","g5f6","d4d3"],-1573,None,[0,0,1000]],[["e2f3","c7h2","f3g4","d4e3","g4g5","d5d4","g5f6","d4d3","f6e6","d3d2"],None,-10,[0,0,1000]]],[],["e2f3","bot"]],[[None,-6,[0,0,1000]],[[["c7e5","f3f2","d4e4","f2g2","e4e3","g2g1","e5b2","g1h1","e3f3","h1g1"],None,-6,[0,0,1000]],[["c7c2","f3g4","c2f5","g4h4","d4e3","h4g3","f5g6","g3h4","e3f3","h4h3"],None,-6,[0,0,1000]]],[["e6e5",0.159],["c7f7",0.144]],["d4c5","human"]]]),
+    "E13": ("rnbqkb1r/8/8/ppp1pppp/2BP4/2N1P3/PPP2PPP/R1BQK1NR w KQkq - 0 9", "black", 1,
+        [[[888,None,[1000,0,0]],[[["c4b5","c8d7","d1e2","h8h6","d4e5","d7b5","c3b5","b8c6","e5e6","c6b4"],888,None,[1000,0,0]],[["c3b5","b8d7","c4d5","a8b8","a2a4","c5d4","e3d4","h8h6","g1e2"],833,None,[1000,0,0]]],[],["d4c5","bot"]],[[152,None,[903,97,0]],[[["d8d1","e1d1","b5c4","g1f3","b8c6","f3g5","f8c5","h2h4","e8g8","c1d2"],152,None,[903,97,0]],[["b5c4","d1d8","e8d8","g1f3","b8c6","f3g5","c6b4","g5f7","d8e8","f7h8"],388,None,[1000,0,0]]],[["b5c4",0.519],["d8d1",0.09]],["b8c6","human"]],[[782,None,[1000,0,0]],[[["d1d8","e8d8","c4b5","c6b4","b5a4","f8c5","a2a3","d8e7"],782,None,[1000,0,0]],[["c3b5","d8d1","e1d1","h8h7","g1f3","c8b7","d1e1","a8d8","a2a3","g5g4"],767,None,[1000,0,0]]],[],["c4b5","bot"]],[[765,None,[1000,0,0]],[[["d8d1","c3d1","c8b7","g1f3","e8c8","b5c6","b7c6","f3e5","c6g2","h1g1"],765,None,[1000,0,0]],[["c8b7","d1d8","e8d8","g1f3","f8c5","b5c6","b7c6","f3e5","c6g2","h1g1"],832,None,[1000,0,0]]],[["f8c5",0.155],["a8b8",0.12]],["c8d7","human"]]]),
+    "E31D": ("rnb1kbnr/pppp1ppp/5q2/4p3/4P3/2N2N2/PPPP1PPP/R1BQKB1R b KQkq - 3 3", "white", 1,
+        [[[132,None,[779,221,0]],[[["b8c6","c3d5","f6d8","d2d4","d7d6","f1b5","a7a6","b5a4","c8d7","e1g1"],132,None,[779,221,0]],[["g8e7","d2d4","e5d4","c1g5","f6d6","c3b5","d6b6","d1d4","b6d4","f3d4"],183,None,[965,35,0]]],[],["b8c6","bot"]],[[122,None,[707,293,0]],[[["d2d4","f8b4","c1d2","c6d4","f3d4","e5d4","c3b5","b4d2","d1d2","f6b6"],122,None,[707,293,0]],[["f1c4","d7d6"],118,None,[671,329,0]]],[["f1c4",0.204],["f1b5",0.149]],["d2d3","human"]],[[30,None,[59,935,6]],[[["f8b4","c1d2","g8e7","c3b5","b4d2","d1d2","e8d8","d3d4","a7a6","d4e5"],30,None,[59,935,6]],[["c6d4","c3d5","d4f3","g2f3","f6d8","d3d4","d7d6","d5c3","g8f6","h1g1"],86,None,[362,637,1]]],[],["c6d4","bot"]],[[95,None,[453,547,0]],[[["c3d5","d4f3","g2f3","f6d8","d3d4","d7d6","d5c3","g8f6","c1e3","f8e7"],95,None,[453,547,0]],[["f3d4","e5d4","c3d5","f6d8","d1h5","d7d6","c1g5","d8d7","f1e2","g8e7"],86,None,[369,630,1]]],[["c1g5",0.274],["f3d4",0.256]],["f1e2","human"]]]),
+    "E40": ("rnb1kbnr/pp1p1ppp/4p1q1/1B4B1/3QP3/2N2N2/PPP2PPP/R3K2R b KQkq - 0 7", "white", 1,
+        [[[25,None,[44,950,6]],[[["f7f6","h2h4"],25,None,[44,950,6]],[["b8c6","d4d3","f7f6","g5f4","a7a6","b5c6","b7c6","e1c1","e6e5","f4e3"],168,None,[942,58,0]]],[],["h7h6","bot"]],[[306,None,[1000,0,0]],[[["g5f4","b8c6","b5c6","b7c6","e1c1","f7f6","f4c7","g8e7"],306,None,[1000,0,0]],[["g5h4","g6g2"],151,None,[892,108,0]]],[["g5f4",0.266],["f3e5",0.232]],["g5h4","human"]],[[108,None,[585,415,0]],[[["g6g2","e1e2","b8c6","b5c6","b7c6","h1g1","g2h3","g1g3","e6e5","c3d5"],108,None,[585,415,0]],[["a7a6","d4c4","b8c6","b5c6","b7c6","e1c1","f7f6","h4g3","e6e5","c4a4"],239,None,[997,3,0]]],[],["g6g2","bot"]],[[127,None,[759,241,0]],[[["e1e2","b8c6","b5c6","b7c6","a1g1","g2h3","g1g3","e6e5","c3d5","c6d5"],127,None,[759,241,0]],[["e1c1","g2f3"],109,None,[598,402,0]]],[["e1c1",0.382],["h1g1",0.19]],["e1e2","human"]]]),
+    "E26": ("rnbqkb1r/ppp1pppp/3p1n2/8/3P1B2/8/PPP1PPPP/RN1QKBNR w KQkq - 0 3", "white", 1,
+        [[[32,None,[62,933,5]],[[["b1c3","b8d7","g1f3","c7c5","d4d5","d8a5","a2a4","f6e4","d1d3","a5b4"],32,None,[62,933,5]],[["g1f3","c8f5","h2h3","b8d7","e2e3","e7e5","f4h2","f8e7","c2c4","c7c6"],25,None,[48,945,7]]],[["b1c3",0.235],["e2e3",0.122]],["g1f3","human"]],[[26,None,[51,943,6]],[[["c8f5","e2e3","b8d7","f1d3","f5d3","d1d3","c7c6","b1c3","e7e6","e3e4"],26,None,[51,943,6]],[["c7c5","d4c5","d8a5","f3d2","e7e5","f4g5","f6e4","g5e3","c8e6","a2a3"],29,None,[56,938,6]]],[],["e7e5","bot"]],[[221,None,[992,8,0]],[[["d4e5","f6h5","f4g5","d8d7","b1c3","h7h6","g5e3","d6e5","f3e5","d7e6"],221,None,[992,8,0]],[["f4g3","e5d4","d1d4","b8c6","d4d3","g7g6","e2e3","f8g7","b1c3","e8g8"],-23,None,[8,948,44]]],[["d4e5",0.288],["b1c3",0.13]],["f4g3","human"]]]),
+    "E23B": ("r2qk2r/ppp2pp1/2n2n1p/2bp1P2/5p2/2N3PN/PPPP2BP/R1BQK2R b KQkq - 1 9", "black", 1,
+        [[[212,None,[992,8,0]],[[["f4g3","d1e2","e8d7","e1d1","h8e8","e2b5","d8e7","h2g3","e7d6","b5d3"],212,None,[992,8,0]],[["e8g8","h3f4"],228,None,[996,4,0]]],[["f4g3",0.219],["e8g8",0.174]],["e8g8","human"]],[[233,None,[996,4,0]],[[["h3f4","d8d7"],233,None,[996,4,0]],[["c3e2","f8e8","h3f4","f6g4","c2c3","d5d4","d1c2","d8f6","e1f1","a8d8"],145,None,[871,129,0]]],[],["g2d5","bot"]],[[-648,None,[0,0,1000]],[[["f6d5","e1f1","f8e8","h3f4","d5f4","d2d4","c6d4","c1f4","d8d7","f1g2"],-648,None,[0,0,1000]],[["f8e8","e1f1","f6d5","h3f4","d5f4","d2d4","c6d4","c1f4","d8f6","f1g2"],-587,None,[0,0,1000]]],[["f6d5",0.349],["f8e8",0.182]],["f4g3","human"]]]),
+    "E43": ("r1bqk2r/ppp2ppp/2np1b2/3Np3/4P3/3P1N2/PPP2PPP/R2QKB1R b KQkq - 1 7", "black", 1,
+        [[[-33,None,[3,945,52]],[[["g7g6","h2h4","h7h5","d5f6","d8f6","c2c3","f6e7","f1e2","a7a5","e1g1"],-33,None,[3,945,52]],[["a7a5","c2c3","c8e6","d5e3","a5a4","d1c2","g7g6","f1e2","f6g7","h2h4"],-20,None,[5,966,29]]],[["e8g8",0.278],["c8e6",0.14]],["e8g8","human"]],[[-14,None,[7,970,23]],[[["c2c3","c8e6","d5e3","a7a5","g2g3","a5a4","f1g2","c6e7","e1g1","g7g6"],-14,None,[7,970,23]],[["g2g3","g7g6","d5f6","d8f6","f1g2","f6g7","d1d2","a7a5","c2c3","g8h8"],-18,None,[6,966,28]]],[],["d5f6","bot"]],[[-30,None,[3,958,39]],[[["d8f6","c2c3","a7a5","f1e2","c6d8","e1g1","d8e6","g2g3","a5a4","d1d2"],-30,None,[3,958,39]],[["g7f6","d1d2","f6f5","e4f5","c8f5","g2g3","f5g4","f1g2","f7f5","e1c1"],26,None,[34,963,3]]],[["g7f6",0.552],["d8f6",0.34]],["g7f6","human"]],[[20,None,[23,973,4]],[[["d1d2","g8g7","e1c1","d6d5","h1g1","c8e6","g2g4","d5e4","f3h4","f8g8"],20,None,[23,973,4]],[["f3h4","d6d5","d1h5","d5e4","d3e4","d8d4","f1d3","d4b4","e1f1","b4b2"],17,None,[20,976,4]]],[],["c2c3","bot"]]]),
+    "E02C": ("8/p1p3Qp/1kpr4/b7/8/2NP4/PPP2PPP/4RRK1 w - - 1 20", "white", 1,
+        [[[1679,None,[1000,0,0]],[[["g7f8","h7h6","c3a4","b6a6","a4c5","a6b5","e1e5","a5b6","c5b3","c6c5"],1679,None,[1000,0,0]],[["c3a4","b6a6","a4c5","a6b5","e1e5","d6d5","g7f8","a5b4","c2c4","b5b6"],1551,None,[1000,0,0]]],[["g7h7",0.55],["e1e7",0.132]],["e1e8","human"]],[[1509,None,[1000,0,0]],[[["b6a6","g7h7","a5c3","b2c3","c6c5","h7h3","a6a5","f1e1","a5a4","h3g4"],1509,None,[1000,0,0]],[["c6c5","c3e4","b6a6","g7h7","d6c6","c2c3","a5b6","h7h3","a6b5","f1e1"],1517,None,[1000,0,0]]],[],["a5c3","bot"]],[[None,6,[1000,0,0]],[[["e8b8","b6c5","g7c3","c5d5","f1e1","c6c5","c3c4","d5c6","c4a4","c6d5"],None,6,[1000,0,0]],[["b2c3","c6c5","f1b1","b6c6","g7h7","a7a5","h7e4","d6d5","e8e6","c6d7"],None,7,[1000,0,0]]],[["b2c3",0.553],["e8b8",0.205]],["b2c3","human"]],[[None,6,[1000,0,0]],[[["c6c5","f1b1","b6c6","g7h7","d6d5","e8e6","d5d6","h7e4","c6d7","e6e7"],None,6,[1000,0,0]],[["d6d3","f1b1","b6a6","c2d3","a6a5","g7c7","a5a6","c7c6","a6a5","c6b5"],None,5,[1000,0,0]]],[],["c6c5","bot"]]]),
 }
 
 
@@ -439,15 +461,18 @@ def test_the_better_move_comes_with_its_verified_reason(lang, reason):
 
 @pytest.mark.parametrize("lang, verdict, unsaid", [
     ("cs", "Za střelce a jezdce jsi dostal věž a pěšce, bodově 6 za 6, takže máš dál o 4 body víc. "
-           "Výměna pomohla soupeři. Soupeř má teď dvojici střelců, ty už ne.", "není u konce"),
+           "Soupeř má teď dvojici střelců, ty už ne. Ve vývinu figur si tím vůči tobě polepšil soupeř.", "není u konce"),
     ("en", "You gave a bishop and a knight for a rook and a pawn, 6 points for 6, so you are still 4 points up. "
-           "The trade helped your opponent. Your opponent keeps the pair of bishops; you no longer have it.", "not final"),
+           "Your opponent keeps the pair of bishops; you no longer have it. "
+           "That helped your opponent’s development compared with yours.", "not final"),
 ])
 def test_the_trade_verdict_is_told_once_on_the_move_that_starts_the_exchange(lang, verdict, unsaid):
-    # Game 02, 8.Bxf7+ Rxf7 9.Nxf7 Kxf7: the decision was 8.Bxf7+, so its card carries the verdict.
+    # Game 02, 8.Bxf7+ Rxf7 9.Nxf7 Kxf7: the decision was 8.Bxf7+, so its card tells the exchange. The evaluation
+    # moves 4.9 points of winning chance, under positional.VERDICT_GAIN, so no side is said to have gained.
     analysis, first = window("E02")
     points = [texts(analysis, ply, lang)[0] for ply in range(first, first + 3)]
     assert verdict in points[0] and unsaid not in points[0], points[0]
+    assert not any(("Výměna pomohla" if lang == "cs" else "The trade helped") in p for p in points), points
     assert points[0].index(verdict) < points[0].index("rošáda" if lang == "cs" else "Castling")
     assert not any(verdict.split(".")[1] in p for p in points[1:]), points
     assert {teaching.trade_verdict(analysis, ply, lang) for ply in range(first, first + 4)} == {verdict}
@@ -554,3 +579,105 @@ def test_the_opening_sentence_tells_how_the_centre_pawns_met(moves, cs, en):
     analysis = from_start(moves)
     assert teaching._start(analysis, "cs", None).endswith(" " + cs)
     assert teaching._start(analysis, "en", None).endswith(" " + en)
+
+
+@pytest.mark.parametrize("lang, said, unsaid", [
+    ("cs", ["soupeřova věž z e6 bere věž na e1.", "Tvoje věž z d1 může dobrat věž.",
+            "Výměna na celkovém poměru materiálu by nic nezměnila", "Lepší bylo vzít nekrytou věž na e6."],
+     ["nedobírá", "celkem ztratil"]),
+    ("en", ["your opponent’s rook from e6 takes the rook on e1.", "Your rook from d1 could take the rook back.",
+            "The exchange would leave the material balance unchanged", "taking the undefended rook on e6."],
+     ["would not take back", "in total"]),
+])
+def test_an_engine_line_that_ends_with_a_recapture_is_not_told_as_left_unanswered(lang, said, unsaid):
+    # Game 34, 29.Kxf2: Stockfish's line is 29...Rxe1 30.Rxe1, so the rooks cancel out; no "does not take back"
+    # and no total cut off before the last recapture.
+    analysis, first = window("E34")
+    point = texts(analysis, first, lang)[0]
+    assert all(s in point for s in said), point
+    assert not any(s in point for s in unsaid), point
+
+
+@pytest.mark.parametrize("lang, said, unsaid", [
+    ("cs", "Stockfish dobírá až později, tahem dxe5.", ["celkem získal", "nedobírá"]),
+    ("en", "Stockfish takes back only later, with dxe5.", ["in total", "would not take back"]),
+])
+def test_no_total_over_a_line_that_takes_back_on_the_same_square_later(lang, said, unsaid):
+    # Game 26, 3...e5: Stockfish's line 4.dxe5 Nh5 5.Bg5 Qd7 6.Nc3 h6 7.Be3 dxe5 wins the pawn back, so
+    # "you would gain 1 point in total" over the first three moves was false.
+    analysis, first = window("E26")
+    point = texts(analysis, first, lang)[0]
+    assert said in point, point
+    assert not any(s in point for s in unsaid), point
+
+@pytest.mark.parametrize("lang, said", [
+    ("cs", "Kdyby tvůj jezdec z f6 vzal na d5, soupeřův jezdec z c3 by ho vzal a tvoje dáma z d8 by dobrala jezdce. "
+           "V té výměně bys získal 2 body materiálu."),
+    ("en", "If your knight from f6 took on d5, your opponent’s knight from c3 could take it and your queen from d8 would "
+           "take the knight back. In that trade you would gain 2 points of material."),
+])
+def test_an_even_continuation_is_told_to_its_last_recapture(lang, said):
+    # Game 23, 10.Bxd5: ...Nxd5 Nxd5 Qxd5 wins the bishop for the pawn; "the knight on d5 can be taken at once"
+    # stopped one capture short and hid that the queen takes back.
+    analysis, first = window("E23B")
+    point = texts(analysis, first, lang)[0]
+    assert said in point, point
+
+@pytest.mark.parametrize("lang, choice, effect", [
+    ("cs", "To způsobilo až dobrání pěšcem. Při dobrání dámou", "zdvojení pěšci na sloupci"),
+    ("en", "That came from taking back with the pawn; taking back with the queen", "doubled pawns on the"),
+])
+def test_the_pawn_recapture_is_named_without_a_verdict_and_each_effect_is_told_once(lang, choice, effect):
+    # Game 43, 8.Nxf6+ gxf6: no verdict (51 -> 48 %), yet the doubled f-pawns came from recapturing with the pawn
+    # (Qxf6 avoided them). Game 02, 20...Bxc3 bxc3: the card said the doubled c-pawns twice.
+    for name, square in (("E43", "f6"), ("E02C", "c3")):
+        analysis, first = window(name)
+        point = texts(analysis, first, lang)[0]
+        assert ("Výměna pomohla" if lang == "cs" else "The trade helped") not in point, point
+        assert f"{choice} (" in point and f"x{square})" in point, point
+        assert point.count(effect) == 1, point
+
+@pytest.mark.parametrize("lang, helped", [("cs", "pomohla"), ("en", "The trade helped")])
+def test_no_trade_verdict_when_a_mistake_inside_the_exchange_turned_the_evaluation(lang, helped):
+    # Game 34, 28...exf2 29.Kxf2: the exchange turned on 29.Kxf2, a blunder. Game 46, 11...Nxg5 12.Nxg5: the
+    # recapture with the knight was the blunder; the queen trade after 12.Qxg5 is no lost queen, so it is told to 13.Nxg5.
+    analysis, first = window("E34")
+    assert teaching.trade_verdict(analysis, first - 1, lang) == ""
+    assert helped not in texts(analysis, first - 1, lang)[0]
+    analysis, first = window("E46W")
+    point = texts(analysis, first, lang)[0]
+    assert helped not in teaching.trade_verdict(analysis, first, lang)
+    assert helped not in point
+    pair = "dvojici střelců" if lang == "cs" else "pair of bishops"
+    assert point.count(pair) == 1, point
+    assert ("hned vzít" if lang == "cs" else "could capture it there") not in point, point
+    assert ("tvůj jezdec z f3 by dobral dámu." if lang == "cs" else "your knight from f3 would take the queen back.") in point, point
+
+
+@pytest.mark.parametrize("name, lang, habit", [
+    ("E29", "cs", "Před ústupem projdi nejdřív šachy: šach Dae4+ zažene krále a po Kg5 dá druhá dáma mat tahem D8g6#."),
+    ("E29", "en", "Before retreating, go through your checks first: the check Qae4+ drives the king away, "
+                  "and after Kg5 the other queen mates with Q8g6#."),
+    ("E11", "cs", "Než vezmeš figuru u krále, projdi nejdřív šachy: tady šach Dh2+ zahání krále a začíná mat do 3 tahů."),
+    ("E11", "en", "Before taking a piece near the king, go through your checks first: "
+                  "here the check Qh2+ drives the king back and starts a mate in 3."),
+])
+def test_a_check_that_only_starts_a_mate_is_not_called_the_mating_check(name, lang, habit):
+    # Game 29, 54.Qd5+ (mate in two after 54.Qae4+) and game 11, 63...Kxd4 (mate in three after 63...Qh2+): the
+    # first check is no mate and leaves the king three squares, so neither "a check that mates" nor "the last escape".
+    analysis, first = window(name)
+    assert texts(analysis, first, lang)[1] == habit
+
+
+@pytest.mark.parametrize("name, lang, unsaid", [
+    # 13, 9...Nc6: the bishop on c8 still closes the rank, and the king takes the queen on d8 back.
+    ("E13", "cs", "zavíral řadu"), ("E13", "en", "blocked the rank"),
+    # 31, 4.d3: the knight on c3 still stands on the diagonal and stays guarded by b2; d4 would leave d2 too.
+    ("E31D", "cs", "zavíral diagonálu"), ("E31D", "en", "blocked the diagonal"),
+    # 40, 8.Bh4: the better 8.Bf4 also leaves the g-file open.
+    ("E40", "cs", "zavíral sloupec"), ("E40", "en", "blocked the file"),
+])
+def test_no_cause_from_a_line_another_piece_still_closes_or_the_better_move_also_opens(name, lang, unsaid):
+    analysis, first = window(name)
+    assert teaching.decision_cause(analysis, first, lang) == ""
+    assert unsaid not in texts(analysis, first, lang)[0]

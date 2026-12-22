@@ -121,6 +121,11 @@
   display: none;
 }
 
+/* A shown position is described in one short line, so the open card keeps its room. */
+.game--prompt .game__status {
+  font-size: var(--step-1);
+}
+
 .game__actions {
   display: flex;
   flex-wrap: wrap;
@@ -1187,6 +1192,21 @@
   flex: 1 1 0;
 }
 
+.about__version {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+}
+
+.about__semver {
+  font-family: var(--font-display);
+  font-weight: 760;
+  font-stretch: 88%;
+  font-size: var(--step-2);
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
 .about__rev {
   font-variant-numeric: tabular-nums;
   color: var(--card-ink-2);
@@ -1322,26 +1342,54 @@
   }
 }
 
-/* An open hint or solution is read beside its position: on a phone the board stays at the top while the card scrolls
-   under it, with the status line (whose move it is on the board shown) right below it. Only where the board leaves
-   room to read; a short landscape screen keeps the normal flow. */
+/* An open hint or solution, or the prompt's position shown, is read beside that position: on a phone only the board
+   stays at the top while the card scrolls under it, with the status line (whose move it is on the board shown) right
+   below it. The player strips scroll away with the page, so the card keeps room to read. The grid takes the board's
+   own children for the time, without moving anything, so the board can stick for the whole page. Only where the board
+   leaves room to read; a short landscape screen keeps the normal flow. CoachCard brings the grade, or the box just
+   opened, right under the pinned block. */
 @media (max-width: 900px) and (min-height: 700px) {
+  .game--prompt {
+    --pin: calc(env(safe-area-inset-top) + var(--board) + var(--space-2));
+    grid-template-rows: var(--bar) var(--strip) var(--board) var(--strip) auto;
+    grid-template-areas:
+      "bar"
+      "top"
+      "board"
+      "bottom"
+      "side";
+  }
+
   .game--prompt .game__main {
+    display: contents;
+  }
+
+  .game--prompt .game__main > :first-child {
+    grid-area: top;
+  }
+
+  .game--prompt .game__main > :last-child {
+    grid-area: bottom;
+  }
+
+  /* The page colour rings the board, so nothing scrolling under it shows at its rounded edge. */
+  .game--prompt .game__board {
+    grid-area: board;
     position: sticky;
-    top: 0;
+    top: env(safe-area-inset-top);
     z-index: 3;
-    margin-top: calc(-1 * env(safe-area-inset-top));
-    padding-top: env(safe-area-inset-top);
-    background-color: var(--drawer-0);
+    box-shadow: 0 0 0 var(--space-2) var(--drawer-0);
   }
 
   .game--prompt .game__status {
     position: sticky;
-    top: calc(env(safe-area-inset-top) + 2 * var(--strip) + var(--board) + 2 * var(--space-2));
+    top: var(--pin);
     z-index: 2;
     margin-block: calc(-1 * var(--space-1));
     padding-block: var(--space-1);
+    font-size: var(--step-0);
     background-color: var(--drawer-0);
+    box-shadow: 0 0.75rem 0.75rem -0.75rem rgb(0 0 0 / 0.45);
   }
 }
 

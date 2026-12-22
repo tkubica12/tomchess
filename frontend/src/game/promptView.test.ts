@@ -39,8 +39,8 @@ describe("the status of a position shown instead of the game's", () => {
   const positions = positionsAfter(START, ucis);
 
   it.each([
-    ["cs", "Ukázka po tvém tahu · šach, odpovídá černý", "Prohlížíš pozici před tvým tahem", "Prohlížíš dřívější pozici · na tahu bílý"],
-    ["en", "Preview after your move · check, Black to reply", "Viewing the position before your move", "Viewing an earlier position · White to move"],
+    ["cs", "Po tvém tahu · šach, hraje černý", "Pozice před tvým tahem", "Dřívější pozice · hraje bílý"],
+    ["en", "After your move · check, Black to play", "Position before your move", "Earlier position · White to play"],
   ] as const)("says whose move it is on the board shown, with its check (%s)", (lang, after, before, earlier) => {
     setLanguage(lang);
     // After 5.Qe6+ Black is in check and must reply, though the live game says it is White's move.

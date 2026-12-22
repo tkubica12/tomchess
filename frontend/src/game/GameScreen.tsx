@@ -265,8 +265,9 @@ export function GameScreen({ gameId }: { gameId: string }) {
   };
 
   const modeLabel = t(`game.mode.${state.mode}`);
-  // While a hint or solution is open, a phone keeps the board in view as the card scrolls (screens.css).
-  const promptOpen = Boolean(prompt && (coach.revealed.hint || coach.revealed.solution));
+  // While a hint or solution is open or the prompt's earlier position is shown, a phone keeps the board in view as the
+  // card scrolls, and a wide screen gives the card the score sheet's room (screens.css, profile.css).
+  const promptOpen = Boolean(prompt && (coach.revealed.hint || coach.revealed.solution || (promptView?.shown && !live)));
 
   return (
     <div className={`game${active ? " game--active" : " game--over"}${promptOpen ? " game--prompt" : ""}`}>

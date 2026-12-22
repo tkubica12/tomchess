@@ -8,11 +8,18 @@ The source is public. The hosted app is **invitation-only**: sign in with a Goog
 
 ## On your phone
 
-**Play and review.** Tap a piece and its destination, or drag it. After the game, step through the moves. In the review below, the coach explains why the free pawn on e5 was bait.
+**Play and review.** Tap a piece and its destination, or drag it. After the game, the summary tells its story and **Show on the board** jumps to each turning point.
 
 <p align="center">
   <a href="docs/screenshots/mobile-game.png"><img src="docs/screenshots/mobile-game.png" width="300" alt="Rated 10+5 game on a phone, with White to move after Black castles kingside"></a>
-  <a href="docs/screenshots/mobile-review.png"><img src="docs/screenshots/mobile-review.png" width="300" alt="Phone review of the Blackburne-Kostić trap: after 4.Nxe5, Black's queen can attack the knight and the pawn on g2"></a>
+  <a href="docs/screenshots/mobile-review.png"><img src="docs/screenshots/mobile-review.png" width="300" alt="Dark theme on a phone: the game summary of a drawn game. It names the missed mate in two at 16.Bxf7+ with a Next time tip, then the slip at 26.d5, each with Show on the board"></a>
+</p>
+
+**Learn while you play.** In a training game the coach grades each move at once. After 4.d3, when 4.Qxf7# was on the board, it asks whether you can see the mate you had, and the hint circles your queen. After 5.Qe6+, the solution says in plain words why the pawn could take your queen.
+
+<p align="center">
+  <a href="docs/screenshots/mobile-coach.png"><img src="docs/screenshots/mobile-coach.png" width="300" alt="Training game on a phone: 4.d3 graded Blunder, with the question about the missed mate in one and the hint Start with a queen check; the board stays pinned above the card"></a>
+  <a href="docs/screenshots/mobile-coach-solution.png"><img src="docs/screenshots/mobile-coach-solution.png" width="300" alt="Dark theme on a phone: 5.Qe6+ graded Blunder; the solution says the pawn from f7 took the queen and the bishop's recapture wins only a pawn, with an arrow from f7 to e6"></a>
 </p>
 
 **Practise and learn.** Solve today's mate in one, then learn where to develop your bishop in the Italian Game.
@@ -26,20 +33,24 @@ On Android, open the site in Chrome and choose **Add to Home screen** or **Insta
 
 ## From a game to a lesson
 
-Choose a colour and one of eight difficulty levels. Levels 1–7 are Maia-3, which plays like a person; level 8 is a limited Stockfish. The levels describe how the bot plays, not an equivalent rating on another site.
+Choose a colour and one of eight difficulty levels. Levels 1–7 are Maia-3, which plays like a person; level 8 is a limited Stockfish. An improving beginner should win most games at level 2, find an even game at level 3 and meet a real challenge from level 5. The levels describe how the bot plays, not an equivalent rating on another site. **Quick start** on the home screen begins a rated 10+5 game with a random colour against the opponent from your last rated game.
 
 - **Rated:** The default is **10+5**: ten minutes each, plus five seconds per move. No hints or evaluations appear during play.
-- **Training:** There's no clock and you can take moves back. Right after each of your moves you see the same kind of grade the review uses. The coach speaks only when it matters: a capture you missed, a mate in up to three moves, or an attack that wasn't ready yet. It asks a question first and reveals a hint and an example solution when you tap. Switch comments off to keep just the grades. Live grades are quick estimates; the post-game review looks deeper.
+- **Training:** There's no clock and you can take moves back. Right after each of your moves you see its grade, the same one the review will show: a quick estimate is marked **preliminary** until the deeper check confirms it, and one too close to call shows "…". The coach speaks only when it matters: a mate or a capture you missed, a move that let a cheaper piece take one of yours, or an attack that wasn't ready yet. It asks a question first. **Hint** points at the piece to look at, and **Show solution** explains the answer in plain words, with the notation underneath and an arrow on the board. **Show the position** puts the board back to the moment the question is about, even after the bot has replied. Switch comments off to keep just the grades.
 
-TomChess reviews every finished game, even if you close the app. Start replaying as soon as Stockfish finishes. Select any move, by **either player**, to see what it changed: material, the centre, open files, pawn structure, development, king safety and the right to castle. The coach names techniques such as forks (including pawn forks), pins, skewers, discovered attacks and removing a defender, and says how you could have prevented your opponent's trick. After a trade it says who gained and why, but only when Stockfish agrees. A winning move that skipped a short forced mate is graded **faster win**. **Next time** tips are kept for the game's main lesson and at most two more, so each one counts. When the opening matches a known trap, the coach names it and shows how the bait worked.
+<a href="docs/screenshots/desktop-coach.png"><img src="docs/screenshots/desktop-coach.png" width="100%" alt="Desktop training game in the dark theme: 5.Qe6+ graded Blunder, with the question, hint and solution in the coach card and Back to the game in its footer"></a>
 
-The **game summary** tells the story in plain words: the plans after the opening, up to three turning points with a **Show on the board** button, how the game was decided and what to take away. It separates the final position from the result: you can win on time while standing worse, or resign with the better position.
+*After 5.Qe6+ the board shows the position the question is about. The pawn from d7 took the queen, and the bishop's recapture would win back only a pawn.*
+
+TomChess reviews every finished game, even if you close the app. Start replaying as soon as Stockfish finishes. Select any move, by **either player**, to see what it changed: material, the centre, open files, pawn structure, development, king safety and the right to castle. The coach names techniques such as forks (including pawn forks), pins, skewers, discovered attacks and removing a defender, and says how you could have prevented your opponent's trick. Code and Stockfish check every claim first: whether a piece is really loose, whether a trade wins material once all the captures are played, and whether a check leads to mate. After a trade the coach says who gained and why, but only when the line proves it. A winning move that skipped a short forced mate is graded **faster win**. **Next time** tips are tied to a moment in this game, for its main lesson and at most one more. A theme you saw in your last few reviewed games isn't repeated unless it decided this one, and then the coach says it has come up before. When the opening matches a known trap, the coach names it and shows how the bait worked.
+
+The **game summary** tells the story in plain words: who was better after the opening, which move changed that, up to three turning points with a **Show on the board** button, how the game was decided and what to take away. It separates a missed chance from your own mistake, and the final position from the result: you can win on time while standing worse, or resign with the better position.
 
 The board shows the position **after** the selected move. **Material** counts the pieces. **Outlook** shows your side of the Stockfish evaluation, just like the bar and graph. At 50% the position is level; higher is better for you. It isn't a forecast of your result. Both numbers follow the board even when you flip it or explore a variation. A separate dot tracks the variation on the original game graph. Tap **?** for a short guide to the arrows and piece values.
 
-<a href="docs/screenshots/desktop-review.png"><img src="docs/screenshots/desktop-review.png" width="100%" alt="Desktop review comparing 6...dxe4 with 6...c4, with three playable lines, the evaluation graph and game summary"></a>
+<a href="docs/screenshots/desktop-review.png"><img src="docs/screenshots/desktop-review.png" width="100%" alt="Desktop review of 16.Bxf7+ graded Faster win, with arrows for the move played and the mating queen capture, the evaluation graph and the game summary with its pressed Show on the board button"></a>
 
-*Black won on time, but White had a slight edge. Instead of trading pawns with 6...dxe4, Black could have played 6...c4 to drive away the bishop defending e4.*
+*Show on the board jumped to 16.Bxf7+. White was still winning after it, but 16.Qxf7+ Kh8 17.Rxh7# was mate in two. The summary follows the whole game to its end: a stalemate after 54.Ke6, when 54.Rh8+ started a mate in three.*
 
 ### Would a different move have stopped that pawn?
 
@@ -94,7 +105,7 @@ On first setup, run `Copy-Item .env.example .env`. Edit the ignored `backend/.en
 .\.venv\Scripts\python.exe -m uvicorn tomchess.main:app --port 8000 --env-file .env
 ```
 
-Check [health](http://localhost:8000/healthz) and [engine readiness](http://localhost:8000/api/ready?wait=20). Expect `status: ok` and `ready: true` respectively. `/api/me` returns `401` until you sign in.
+Check [health](http://localhost:8000/healthz) and [engine readiness](http://localhost:8000/api/ready?wait=20). Expect `status: ok` with the release `version`, and `ready: true`, respectively. `/api/me` returns `401` until you sign in.
 
 ### 2. Start the web app
 
@@ -126,9 +137,21 @@ The detailed project documents are in **Czech**. They include plans as well as i
 
 Keep player names, email addresses, Chess.com handles, allowlists, private game data, cloud resource identifiers and credentials out of commits, screenshots and logs.
 
+## Versioning
+
+TomChess uses [semantic versioning](https://semver.org/): **MAJOR.MINOR.PATCH**.
+
+- **PATCH** (0.3.0 → 0.3.1) for fixes.
+- **MINOR** (0.3.1 → 0.4.0) for new features.
+- **MAJOR** (1.x → 2.0.0) for incompatible changes, from 1.0 onwards. Until 1.0, incompatible changes may also go into a MINOR release.
+
+The [`VERSION`](VERSION) file is the source of truth. `frontend/package.json` (with its lockfile) and `backend/tomchess/__init__.py` carry copies, because the web build and the API image each see only their own folder. [CI](.github/scripts/check_version.py) fails if any copy differs. To bump the version, edit `VERSION` and `backend/tomchess/__init__.py`, and run `npm version X.Y.Z --no-git-tag-version` in `frontend`.
+
+Each release is the commit deployed from `main`. Tag it `vX.Y.Z` and publish a GitHub Release with the release notes. CI checks that the tag matches `VERSION`, and the deployment checks that the API reports it at `/healthz`. **Settings → About** shows the version with the revision beneath it, and both versions if the web app and the API ever differ, for example during a rollout.
+
 ## Licence and credits
 
-Copyright (C) 2026 Tomáš Kubica. TomChess is free software under the [GNU Affero General Public License v3.0 only](LICENSE) (`AGPL-3.0-only`), provided without warranty. If you run a modified version over a network, offer its users the corresponding source as required by section 13. **Settings → About** links to the source and identifies the deployed revision.
+Copyright (C) 2026 Tomáš Kubica. TomChess is free software under the [GNU Affero General Public License v3.0 only](LICENSE) (`AGPL-3.0-only`), provided without warranty. If you run a modified version over a network, offer its users the corresponding source as required by section 13. **Settings → About** links to the source and shows the release version and the deployed revision.
 
 TomChess uses [Maia-3](https://github.com/CSSLab/maia3) by CSSLab (AGPL-3.0) and its [5M weights](https://huggingface.co/UofTCSSLab/Maia3-5M), Stockfish, [python-chess](https://github.com/niklasf/python-chess), [chessground](https://github.com/lichess-org/chessground) and [chessops](https://github.com/niklasf/chessops) (GPL-3.0). The pieces are by cburnett (GPL-2.0+). The Anybody and Atkinson Hyperlegible Next fonts are licensed under the SIL Open Font License 1.1.
 

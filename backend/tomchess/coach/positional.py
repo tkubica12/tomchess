@@ -14,8 +14,8 @@ from . import claims as C
 # Most instructive first; a card names at most two.
 ORDER = ("castling_lost", "shelter", "doubled", "isolated", "bishop_pair", "file", "centre", "development", "tempo")
 STRUCTURAL = {"castling_lost", "shelter", "doubled", "isolated", "bishop_pair", "file", "centre"}
-# Expected-score gain over the whole exchange (3 percentage points) before a trade is called favourable.
-VERDICT_GAIN = 0.03
+# Expected-score gain over the whole exchange (5 percentage points) before a trade is called favourable.
+VERDICT_GAIN = 0.05
 
 
 def _file(f: int) -> str:

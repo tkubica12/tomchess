@@ -150,12 +150,18 @@
    the foot of the right-hand squares, level with the file letters, because the top-right corner belongs
    to the grade badge. */
 .board .cg-wrap coords {
+  z-index: 3;
   font-family: var(--font-display);
   font-weight: 800;
   font-stretch: 80%;
   font-size: clamp(10px, 1.4vmin, 12px);
   line-height: 1;
   opacity: 1;
+}
+
+/* A marked square's ring stays inside the square, clear of the coordinates in its corner. */
+.board cg-container svg.cg-shapes circle {
+  r: 0.42px;
 }
 
 .board .cg-wrap coords.ranks {

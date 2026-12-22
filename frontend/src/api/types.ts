@@ -103,7 +103,7 @@ export interface SetupChoice {
 export interface Me {
   user: { name: string; csrfToken: string };
   settings: Settings;
-  source: { url: string; revision: string };
+  source: { url: string; version?: string; revision: string };
 }
 
 export interface AppConfig {

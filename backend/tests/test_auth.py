@@ -1,5 +1,8 @@
+from pathlib import Path
+
 from cryptography.hazmat.primitives.asymmetric import rsa
 
+from tomchess import __version__
 from tomchess.storage import MemoryRepository
 
 from .conftest import FRONTEND, OTHER, PLAYER, Harness, make_settings
@@ -16,6 +19,13 @@ def test_login_sets_session_and_redirects(harness):
     assert me["user"]["name"] == "Hráč"
     assert me["user"]["csrfToken"]
 
+
+def test_reports_the_release_version_of_the_repository(harness):
+    version = (Path(__file__).resolve().parents[2] / "VERSION").read_text(encoding="utf-8").strip()
+    assert __version__ == version
+    assert harness.client.get("/healthz").json() == {"status": "ok", "version": version}
+    harness.callback(harness.tokens.token(nonce=harness.start_login()))
+    assert harness.client.get("/api/me").json()["source"]["version"] == version
 
 def test_login_page_uses_gis_redirect_mode(harness):
     page = harness.client.get("/auth/login").text

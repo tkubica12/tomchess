@@ -26,6 +26,8 @@ from .notation import to_czech
 WON, BETTER, EQUAL, WORSE, LOST = 4, 3, 2, 1, 0
 MAX_MOMENTS = 3
 RETURN_PLIES = 3
+# An error of the player that lost at least this much expected score is never "accurate".
+SERIOUS = .2
 # "Endgame" only without queens, with at most a rook and a minor piece per side, from move 20 on.
 ENDGAME_PIECES = 8
 ENDGAME_MOVE = 20
@@ -41,6 +43,8 @@ MATERIAL_UP = re.compile(r"(\d+) (?:body|bodů|bod|points?)(?: materiálu| of ma
 TRADE_HELPED = {"The trade helped you.": 1, "Výměna pomohla tobě.": 1,
                 "The trade helped your opponent.": -1, "Výměna pomohla soupeři.": -1}
 TRADE_PROSPECTS = ("your prospects after the trade are better", "máš po výměně lepší vyhlídky")
+# Openings of decision sentences about a move that was not played.
+HYPOTHETICAL = ("Lepší", "Better", "Místo", "Instead", "Kdyby", "If ", "Jedna možná odpověď", "One possible reply")
 
 
 def state(score: float) -> int:
@@ -141,18 +145,22 @@ def _standing(score: float, en: bool) -> str:
             "worse": "jsi stál hůř", "lost": "jsi stál na prohru"}[band(score)]
 
 
-def _verdict(before: int, score: float, en: bool) -> str:
-    """The standing right after a turning point (``score``); "only" when an advantage shrank but stayed."""
+def _verdict(before: int, score: float, en: bool, move: str = "") -> str:
+    """The standing right after a turning point (``score``); "only" when an advantage shrank but stayed.
+
+    ``move`` (the played move, numbered) replaces "after that" when the sentence before is about a move that was
+    not played, so the standing cannot be read as the result of the better move."""
     b = band(score)
+    after = (f"After {move}," if en else f"Po tahu {move}") if move else ("After that" if en else "Potom")
     if before == WON and b == "big":
-        return "After that you still had a big advantage." if en else "Potom jsi měl pořád velkou výhodu."
+        return f"{after} you still had a big advantage." if en else f"{after} jsi měl pořád velkou výhodu."
     shrank = ((before == WON and b == "better") or (before >= BETTER and b == "slight")
               or (before == LOST and b == "worse") or (before <= WORSE and b == "slightly_worse"))
     if shrank:
         words = _standing(score, en)
-        return (words.replace("you were ", "After that you were only ") + ".") if en else (
-            "Potom už jsi stál jen " + words.split("jsi stál ")[1] + ".")
-    return ("After that " + _standing(score, en) + ".") if en else ("Potom už " + _standing(score, en) + ".")
+        return (words.replace("you were ", f"{after} you were only ") + ".") if en else (
+            f"{after} už jsi stál jen " + words.split("jsi stál ")[1] + ".")
+    return (f"{after} " + _standing(score, en) + ".") if en else (f"{after} už " + _standing(score, en) + ".")
 
 
 def _slipped(before: int, score: float, en: bool) -> str:
@@ -367,6 +375,12 @@ def _better(sentence: str) -> bool:
     return sentence.startswith(("Lepší", "Better"))
 
 
+def _hypothetical(body: list[str]) -> bool:
+    """The decision text turns to a move that was not played (the better move, its line or reason, a possible
+    reply, a mate instead of the move); what follows it is no longer about the played move."""
+    return any(s.startswith(HYPOTHETICAL) for s in body)
+
+
 def _reasons(analysis: dict, m: dict, lang: str, what: str) -> tuple[str, list[str]]:
     """The player's error explained further: what the moved piece stopped doing and the concrete better move with
     its verified why, each when the coach can prove it and the decision text does not say it yet.
@@ -446,9 +460,20 @@ def _with_trades(analysis: dict, told: list[tuple[str, int | None]], human: str,
     return out
 
 
-def _consequence(before: int, score: float, own: bool, en: bool, again: bool = False) -> str:
-    """The standing right after a named error (``score``), as the end of "... went wrong with X and ..."."""
+def _consequence(before: int, score: float, own: bool, en: bool, again: bool = False, repeat: bool = False) -> str:
+    """The standing right after a named error (``score``), as the end of "... went wrong with X and ...".
+
+    ``repeat``: the sentence before ended with the same standing, which was lost in between and is back now."""
     after, b = state(score), band(score)
+    if repeat:
+        return ({"won": "you were winning again", "big": "you had a big advantage again",
+                 "better": "you were better again", "slight": "you were slightly better again",
+                 "level": "the position was level again", "slightly_worse": "you were slightly worse again",
+                 "worse": "you were worse again", "lost": "you were losing again"} if en else
+                {"won": "zase jsi měl vyhráno", "big": "zase jsi měl velkou výhodu", "better": "zase jsi stál lépe",
+                 "slight": "zase jsi stál o něco lépe", "level": "pozice se zase vyrovnala",
+                 "slightly_worse": "zase jsi stál o něco hůř", "worse": "zase jsi stál hůř",
+                 "lost": "zase jsi stál na prohru"})[b]
     if own:
         if before >= BETTER and after <= WORSE:
             return "the game turned" if en else "hra se obrátila"
@@ -523,10 +548,13 @@ def _link(analysis: dict, states: list[int], human: str, start: int, end: int, t
     def named(m: dict) -> str:
         return T._numbered(chess.Board(analysis["positions"][m["ply"]]["fen"]), [m["uci"]], en, 1)
 
-    def wrong(m: dict, opener: str, second: str = "", again: bool = False) -> str:
-        """``second``: "again" when the same side erred twice in a row, "but" when the other side answered."""
+    def wrong(m: dict, opener: str, second: str = "", again: bool = False, repeat: bool = False) -> str:
+        """``second``: "again" when the same side erred twice in a row, "but" when the other side answered;
+        ``repeat``: the standing is the one the sentence before ended with (it then says "again" itself)."""
         own = m["color"] == human
-        tail = _consequence(states[m["ply"]], scores[m["ply"] + 1], own, en, again)
+        tail = _consequence(states[m["ply"]], scores[m["ply"] + 1], own, en, again, repeat)
+        if repeat and second == "again":
+            second = ""
         if en:
             who = "you" if own else "your opponent"
             opener = "Later, though," if second == "but" else opener
@@ -575,8 +603,10 @@ def _link(analysis: dict, states: list[int], human: str, start: int, end: int, t
             return say((unused(e), e["ply"])), e["ply"]
         same = e["color"] == last["color"]
         again = last["color"] != human and origin >= BETTER
+        repeat = band(scores[e["ply"] + 1]) == band(scores[k + 1])
         return say((wrong(e, then), e["ply"]),
-                   (wrong(last, "Then" if en else "Potom", "again" if same else "but", again), k), *later(k)), k
+                   (wrong(last, "Then" if en else "Potom", "again" if same else "but", again, repeat), k),
+                   *later(k)), k
     if len(errs) == 1:
         return say((_drift(origin, states[k], then, en), None), (wrong(last, "Then" if en else "Potom"), k),
                    *later(k)), k
@@ -682,7 +712,7 @@ def _moment_texts(analysis: dict, chosen: list[Moment], human: str,
             must.append(count)
         told, start = after, m["ply"] + 1
         if moment.kind != "good" and after != before:
-            verdict = _verdict(before, score, en)
+            verdict = _verdict(before, score, en, number if _hypothetical(body) else "")
             parts.append(verdict)
             must.append(verdict)
             nxt = m["ply"] + 1
@@ -710,6 +740,27 @@ def _sides(states: list[int]) -> list[int]:
         if side and length > 1 and (not out or out[-1] != side):
             out.append(side)
     return out
+
+
+def _accurate_but_mate(analysis: dict, states: list[int], human: str, en: bool) -> str:
+    """The quality line of an accurate game with an overlooked mate: "only the mate" when no other error of the
+    player lost at least ``SERIOUS`` of the expected score, otherwise the other errors too, and that they cost
+    the advantage only when one of them did (the state right after it fell from at least better)."""
+    errors = [m for m in _mine(analysis, human) if not m["missedMate"] and m["loss"] >= SERIOUS]
+    if not errors:
+        return "You played accurately, but you overlooked a mate." if en else "Hrál jsi přesně, jen jsi přehlédl mat."
+    scores = _scores(analysis, human)
+    cost = any(states[m["ply"]] >= BETTER and state(scores[m["ply"] + 1]) < states[m["ply"]] for m in errors)
+    one = len(errors) == 1
+    if en:
+        if cost:
+            what = "one error cost you your advantage and you" if one else "a few errors cost you your advantage and you"
+        else:
+            what = "you made one serious error and" if one else "you made a few serious errors and"
+        return f"You mostly played accurately, but {what} also missed a mate."
+    what = (("jedna chyba tě stála výhodu" if one else "pár chyb tě stálo výhodu") if cost else
+            ("jednou jsi hrubě chyboval" if one else "udělal jsi pár hrubých chyb"))
+    return f"Většinou jsi hrál přesně, ale {what} a přehlédl jsi i mat."
 
 
 def _intro(analysis: dict, human: str, result: dict, lang: str) -> str:
@@ -775,8 +826,9 @@ def _intro(analysis: dict, human: str, result: dict, lang: str) -> str:
     accuracy = analysis["accuracy"][human] or 0
     decisive = _decisive(analysis, states, human, result) if winner and winner != human else None
     if quality and _mate_group(analysis, human) and accuracy >= 80:
-        # High accuracy and an overlooked mate in the same game: say both, never "very accurately" alone.
-        quality = "You played accurately, but you overlooked a mate." if en else "Hrál jsi přesně, jen jsi přehlédl mat."
+        # High accuracy and an overlooked mate in the same game: say both, never "very accurately" alone, and
+        # "only the mate" only when no other error of the player cost as much as a fifth of a point.
+        quality = _accurate_but_mate(analysis, states, human, en)
     elif quality and accuracy >= 80 and decisive is not None and moves[decisive]["color"] == human \
             and moves[decisive]["cls"] in BAD:
         # A lost game the player's own error decided is never "played accurately" alone.
@@ -878,6 +930,10 @@ def _plans(analysis: dict, human: str, lang: str) -> tuple[str, int | None]:
     if ply is None:
         ply = min(len(moves), 20)
     ply = max(ply, 12)
+    # Never count the material in the middle of an exchange: look after its last capture on the same square.
+    while (ply < len(moves) and moves[ply - 1].get("captureSquare") is not None
+           and moves[ply].get("captureSquare") == moves[ply - 1]["captureSquare"]):
+        ply += 1
     if ply > len(moves) - 4:
         return "", None  # the game was over before any plan could matter
     board = chess.Board(analysis["positions"][ply]["fen"])
