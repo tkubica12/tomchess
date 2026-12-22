@@ -386,8 +386,11 @@ def _link(analysis: dict, states: list[int], human: str, start: int, end: int, t
             f"{then} soupeř chyboval tahem {named(e)} a {tail}."), e["ply"]
 
 
-def _lead(analysis: dict, moment: Moment, m: dict, en: bool) -> str:
+def _lead(analysis: dict, moment: Moment, m: dict, en: bool, told_phase: str = "") -> str:
+    """``told_phase``: the phase the previous moment already named; the same phase is not repeated."""
     phase = _phase(analysis, m, en)
+    if phase == told_phase:
+        phase = ""
     number = T._numbered(chess.Board(analysis["positions"][m["ply"]]["fen"]), [m["uci"]], en, 1)
     blame = m["by"] != "human" and m["cls"] in BAD
     at = f" {phase}" if phase else ""
@@ -423,6 +426,7 @@ def _moment_texts(analysis: dict, chosen: list[Moment], human: str,
     states = _states(analysis, human)
     mates = _mate_group(analysis, human)
     told: int | None = None
+    told_phase = ""
     start = 0
     out = []
     for moment in chosen:
@@ -430,7 +434,8 @@ def _moment_texts(analysis: dict, chosen: list[Moment], human: str,
         mine = m["by"] == "human"
         before, after = states[m["ply"]], states[m["ply"] + 1]
         number = T._numbered(chess.Board(analysis["positions"][m["ply"]]["fen"]), [m["uci"]], en, 1)
-        lead = _lead(analysis, moment, m, en)
+        lead = _lead(analysis, moment, m, en, told_phase)
+        told_phase = _phase(analysis, m, en)
         link, named = ("", None) if (told is None and moment.kind == "good") else _link(
             analysis, states, human, start, m["ply"], told, en)
         parts = [lead, link] if told is None else [link, lead]

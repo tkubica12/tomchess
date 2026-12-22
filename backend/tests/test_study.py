@@ -641,3 +641,16 @@ def test_losing_part_of_a_winning_advantage_reads_only_better(lang):
                                       "Your opponent should have played Nc3.", "Místo tahu Dh3 jsi mohl dát mat."])
 def test_better_move_openers_are_kept_by_the_rewrite(sentence):
     assert _BETTER.match(sentence)
+
+@pytest.mark.parametrize("lang", ["cs", "en"])
+def test_a_phase_the_previous_moment_named_is_not_repeated(lang):
+    from tomchess.coach.story import Moment, _lead, _phase
+
+    en = lang == "en"
+    _, a = study_data("a3 a6", fen="r1b1kb1r/pppp1ppp/2n2n2/4p3/4P3/2N2N2/PPPP1PPP/R1B1KB1R w KQkq - 0 10")
+    first, second = a["moves"]
+    first["phase"] = second["phase"] = "middlegame"
+    phase = _phase(a, first, en)
+    assert phase == ("after the queen trade" if en else "po výměně dam")
+    assert phase in _lead(a, Moment("instructive", 0, 0.1), first, en)
+    assert phase not in _lead(a, Moment("instructive", 1, 0.1), second, en, phase)
