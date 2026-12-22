@@ -129,10 +129,17 @@ def test_facts_are_single_sentences_but_move_numbers_stay_whole():
     ("Jezdec na f3 napadá dámu na e5, protože je silný.", ["F1"], "claim not in cited facts: causal"),
     ("Jezdec na f3 napadá dámu na e5.", ["F9"], "unknown fact F9"),
     ("Jezdec na f3 napadá dámu na e5.", [], "no fact cited"),
+    ("Jezdec na f3 napadá dámu a získáš body.", ["F1"], "claim not in cited facts: material"),
 ])
 def test_every_formulated_sentence_is_grounded_in_the_facts_it_cites(sentence, cited, problem):
     problems = formulate.check(sentence, cited, _group())
     assert (problems == []) if problem is None else problem in problems
+
+
+def test_points_count_as_material_only_with_a_number():
+    g = formulate.group("m1", "move", "The knight on f3 attacks the queen on e5.", extra=["You played Nf3."])
+    assert formulate.check("Up to that point, the knight on f3 attacks the queen on e5.", ["F1"], g) == []
+    assert "claim not in cited facts: material" in formulate.check("The knight on f3 wins 3 points.", ["F1"], g)
 
 
 def test_a_group_needs_its_required_facts_and_a_sentence_limit():

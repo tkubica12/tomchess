@@ -73,7 +73,7 @@ FAMILIES = {
     "brilliant": r"brilantn|brilliant",
     "best": r"nejlepš|\bbest\b",
     "missed": r"přehléd|promarn|minul|\bmiss|overlook",
-    "material": r"materiál|material|\bbod[yůu]?\b|\bpoints?\b",
+    "material": r"materiál|material|\bbod[yůu]?\b|\b(\d+|one|two|three|four|five|six|seven|eight|nine)\s+points?\b",
     "threat": r"hrozb|hroz[íi]|threat",
 }
 SIDES = {
