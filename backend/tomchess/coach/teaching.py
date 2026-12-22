@@ -1307,8 +1307,11 @@ def _engine_exchange(before: chess.Board, move: chess.Move, after: chess.Board, 
         if (later and beyond is not None and walk[beyond].turn == b.turn
                 and all(reply.to_square not in (m.from_square, m.to_square) for m in full[2:beyond])):
             san = walk[beyond].san(full[beyond])
-            text = (f" Stockfish takes back only later, with {san}." if en else
-                    f" Stockfish dobírá až později, tahem {to_czech(san)}.")
+            yours = walk[beyond].turn == human
+            text = ((f" In Stockfish’s line, {'you take' if yours else 'your opponent takes'} back only later, "
+                     f"with {san}.") if en else
+                    (f" Ve variantě Stockfishe {'dobíráš' if yours else 'soupeř dobírá'} až později, "
+                     f"tahem {to_czech(san)}."))
     return Lesson(head + text + count, _exchange_habit(theme, field, en), theme=theme)
 
 
@@ -1817,6 +1820,11 @@ def _danger(after: chess.Board, reply: chess.Move, played: bool, en: bool, mine:
             pair = _trade(after, reply, b, recapture, not mine, played and recapture.uci() == next_uci, en, swing=swing)
             if not played:
                 pair = ("One possible line: " if en else "Jedna možnost: ") + pair[:1].lower() + pair[1:]
+                # Game 34, 29.Kxf2: "the exchange would change nothing" must not hide that the move itself lost.
+                from .story import WORSE, state
+                if (mine and before is not None and move is not None and score is not None and swing is not None
+                        and swing <= -LEVEL_SWING and pair.endswith(").") and state(score + swing) <= WORSE):
+                    pair += _eval_shift(score, swing, _numbered(before, [move.uci()], en, 1), en)
             field = chess.square_name(reply.to_square)
             if before is not None and move is not None and before.is_capture(move) and move.to_square == reply.to_square:
                 return Lesson(pair, f"Before captures on {field}, compare the value of the pieces that come off, not just the number of captures." if en else

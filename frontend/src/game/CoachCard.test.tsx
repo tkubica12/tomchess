@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { GameState, LiveComment } from "../api/types";
 import { setLanguage } from "../i18n";
-import { CoachCard } from "./CoachCard";
+import { CoachCard, restoreBoardView } from "./CoachCard";
 import { afterConfirm } from "./liveCoach";
 import type { LiveCoach } from "./useLiveCoach";
 
@@ -177,6 +177,30 @@ describe("CoachCard grades", () => {
       window.matchMedia = matchMedia;
       Object.defineProperty(window, "innerHeight", { value: 768, configurable: true });
       vi.unstubAllGlobals();
+    }
+  });
+
+  it("puts a phone's board back in view when the prompt closes, and leaves a visible board alone", () => {
+    const matchMedia = window.matchMedia;
+    const scrollBy = vi.spyOn(window, "scrollBy").mockImplementation(() => undefined);
+    const main = document.createElement("div");
+    let top = -124;
+    vi.spyOn(main, "getBoundingClientRect").mockImplementation(() => ({ top }) as DOMRect);
+    try {
+      window.matchMedia = ((query: string) => ({ matches: true, media: query })) as unknown as typeof window.matchMedia;
+      restoreBoardView(main);
+      expect(scrollBy).toHaveBeenLastCalledWith({ top: -124 - 8 });
+      scrollBy.mockClear();
+      top = 40;
+      restoreBoardView(main);
+      expect(scrollBy).not.toHaveBeenCalled();
+      top = -124;
+      window.matchMedia = ((query: string) => ({ matches: false, media: query })) as unknown as typeof window.matchMedia;
+      restoreBoardView(main);
+      expect(scrollBy).not.toHaveBeenCalled();
+    } finally {
+      scrollBy.mockRestore();
+      window.matchMedia = matchMedia;
     }
   });
 });

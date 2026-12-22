@@ -903,6 +903,12 @@ def test_a_standing_after_a_move_not_played_names_the_played_move(lang, kind, mo
                  "You mostly played accurately, but you made one serious error and also missed a mate.")),
     (400, -900, ("Většinou jsi hrál přesně, ale jedna chyba tě stála výhodu a přehlédl jsi i mat.",
                  "You mostly played accurately, but one error cost you your advantage and you also missed a mate.")),
+    # Game 21 (4…cxd5): from winning to a slight edge (≈ +0.9, 58 %), which the story tells as "only a small
+    # advantage left"; the intro must not say the advantage was lost.
+    (1200, 90, ("Většinou jsi hrál přesně, ale jedna chyba ti výhodu zmenšila a přehlédl jsi i mat.",
+                "You mostly played accurately, but one error reduced your advantage and you also missed a mate.")),
+    (1200, 40, ("Většinou jsi hrál přesně, ale jedna chyba tě stála výhodu a přehlédl jsi i mat.",
+                "You mostly played accurately, but one error cost you your advantage and you also missed a mate.")),
 ])
 def test_an_accurate_game_with_a_missed_mate_says_only_the_mate_only_without_other_serious_errors(
         lang, before, after, expected):
@@ -915,6 +921,20 @@ def test_an_accurate_game_with_a_missed_mate_says_only_the_mate_only_without_oth
     a["accuracy"]["white"] = 90
     intro = norm(_intro(a, "white", g["result"], lang))
     assert intro.endswith(expected[lang == "en"]), intro
+
+
+@pytest.mark.parametrize("lang", ["cs", "en"])
+@pytest.mark.parametrize("cp, told", [(900, False), (-300, True)])
+def test_plans_leave_out_a_material_count_the_evaluation_contradicts(lang, cp, told, monkeypatch):
+    """Game 23, 11.hxg3: "your opponent was 3 points up" while a bishop hung and the player stood winning."""
+    g, a = study_data("e4 e5 Nf3 Nc6 Bc4 d6 d3 Bg4 O-O Nf6 Nc3 Be7 h3 O-O a3 a6",
+                      winner=None, reason="draw_agreed")
+    rescore(a, [0] * 12 + [cp] * 5)
+    for m in a["moves"][12:]:
+        m["phase"] = "middlegame"
+    monkeypatch.setattr(story_module.motifs, "balance", lambda board, color: -3)
+    text, _ = story_module._plans(a, "white", lang)
+    assert (("o 3 body materiálu víc" if lang == "cs" else "3 points of material up") in text) is told, text
 
 
 @pytest.mark.parametrize("lang", ["cs", "en"])

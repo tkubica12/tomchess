@@ -85,9 +85,20 @@ interface PromptReveal {
 }
 
 /** Where a phone pins the board above the card while a prompt's position is read (screens.css). */
-const PINNED_BOARD = "(max-width: 900px) and (min-height: 700px)";
+export const PINNED_BOARD = "(max-width: 900px) and (min-height: 700px)";
 /** Room kept between the pinned block or the screen's edge and what is brought into view, in pixels. */
 const ROOM = 8;
+
+/**
+ * After a phone unpins the board (the prompt closed: back to the game or a move played), the page may still be
+ * scrolled to where the card was read, leaving the board's top rows off screen just when it is the player's turn.
+ * Scrolls back so the whole playing area, the opponent's strip included, starts in view.
+ */
+export function restoreBoardView(main: HTMLElement | null) {
+  if (!main || typeof window.matchMedia !== "function" || !window.matchMedia(PINNED_BOARD).matches) return;
+  const top = main.getBoundingClientRect().top;
+  if (top < 0) window.scrollBy?.({ top: top - ROOM });
+}
 
 /** The bottom of the board and status line a phone pins at the top of the screen, or null where nothing is pinned. */
 function pinnedBottom(): number | null {

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { DrawShape } from "chessground/draw";
 import type { Key } from "chessground/types";
 import type { Color, SetupChoice } from "../api/types";
@@ -30,7 +30,7 @@ import { ClockCard, PlayerStrip } from "./PlayerStrip";
 import { PromotionPicker } from "./PromotionPicker";
 import { useGame } from "./useGame";
 import { GameOverCard } from "./GameOverCard";
-import { CoachCard, type PromptView } from "./CoachCard";
+import { CoachCard, restoreBoardView, type PromptView } from "./CoachCard";
 import { useLiveCoach } from "./useLiveCoach";
 import { badgeTarget, gradeBadge, gradeLook } from "./liveCoach";
 import { hintShapes, previewOf, previewStatus, promptPosition, shownCheck } from "./promptView";
@@ -123,6 +123,17 @@ export function GameScreen({ gameId }: { gameId: string }) {
     show: () => go(promptAt.ply),
     back: () => go(ucis.length),
   };
+
+  // While a hint or solution is open or the prompt's earlier position is shown, a phone keeps the board in view as the
+  // card scrolls, and a wide screen gives the card the score sheet's room (screens.css, profile.css). When that ends,
+  // the phone puts the board back in view from wherever the card had scrolled the page.
+  const promptOpen = Boolean(prompt && (coach.revealed.hint || coach.revealed.solution || (promptView?.shown && !live)));
+  const mainRef = useRef<HTMLDivElement>(null);
+  const wasOpen = useRef(promptOpen);
+  useLayoutEffect(() => {
+    if (wasOpen.current && !promptOpen) restoreBoardView(mainRef.current);
+    wasOpen.current = promptOpen;
+  }, [promptOpen]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -265,9 +276,6 @@ export function GameScreen({ gameId }: { gameId: string }) {
   };
 
   const modeLabel = t(`game.mode.${state.mode}`);
-  // While a hint or solution is open or the prompt's earlier position is shown, a phone keeps the board in view as the
-  // card scrolls, and a wide screen gives the card the score sheet's room (screens.css, profile.css).
-  const promptOpen = Boolean(prompt && (coach.revealed.hint || coach.revealed.solution || (promptView?.shown && !live)));
 
   return (
     <div className={`game${active ? " game--active" : " game--over"}${promptOpen ? " game--prompt" : ""}`}>
@@ -284,7 +292,7 @@ export function GameScreen({ gameId }: { gameId: string }) {
         </button>
       </header>
 
-      <div className="game__main">
+      <div className="game__main" ref={mainRef}>
         {strip(topColor)}
         <div className="game__board">
           <Board

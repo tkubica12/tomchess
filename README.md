@@ -19,7 +19,7 @@ The source is public. The hosted app is **invitation-only**: sign in with a Goog
 
 <p align="center">
   <a href="docs/screenshots/mobile-coach.png"><img src="docs/screenshots/mobile-coach.png" width="300" alt="Training game on a phone: 4.d3 graded Blunder, with the question about the missed mate in one and the hint Start with a queen check; the board stays pinned above the card"></a>
-  <a href="docs/screenshots/mobile-coach-solution.png"><img src="docs/screenshots/mobile-coach-solution.png" width="300" alt="Dark theme on a phone: 5.Qe6+ graded Blunder; the solution says the pawn from f7 took the queen and the bishop's recapture wins only a pawn, with an arrow from f7 to e6"></a>
+  <a href="docs/screenshots/mobile-coach-solution.png"><img src="docs/screenshots/mobile-coach-solution.png" width="300" alt="Dark theme on a phone, after 5.Qe6+: the board stays pinned above the coach card, which shows the question, the hint about the queen on e6 and the solution: the pawn from f7 took the queen and the bishop's recapture wins only a pawn, with an arrow from f7 to e6"></a>
 </p>
 
 **Practise and learn.** Solve today's mate in one, then learn where to develop your bishop in the Italian Game.

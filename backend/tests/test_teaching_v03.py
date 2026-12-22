@@ -583,10 +583,12 @@ def test_the_opening_sentence_tells_how_the_centre_pawns_met(moves, cs, en):
 
 @pytest.mark.parametrize("lang, said, unsaid", [
     ("cs", ["soupeřova věž z e6 bere věž na e1.", "Tvoje věž z d1 může dobrat věž.",
-            "Výměna na celkovém poměru materiálu by nic nezměnila", "Lepší bylo vzít nekrytou věž na e6."],
+            "Výměna na celkovém poměru materiálu by nic nezměnila", "Lepší bylo vzít nekrytou věž na e6.",
+            "otočilo: Stockfish teď hodnotí pozici výrazně lépe pro soupeře."],
      ["nedobírá", "celkem ztratil"]),
     ("en", ["your opponent’s rook from e6 takes the rook on e1.", "Your rook from d1 could take the rook back.",
-            "The exchange would leave the material balance unchanged", "taking the undefended rook on e6."],
+            "The exchange would leave the material balance unchanged", "taking the undefended rook on e6.",
+            "Stockfish now rates the position clearly better for your opponent."],
      ["would not take back", "in total"]),
 ])
 def test_an_engine_line_that_ends_with_a_recapture_is_not_told_as_left_unanswered(lang, said, unsaid):
@@ -599,8 +601,8 @@ def test_an_engine_line_that_ends_with_a_recapture_is_not_told_as_left_unanswere
 
 
 @pytest.mark.parametrize("lang, said, unsaid", [
-    ("cs", "Stockfish dobírá až později, tahem dxe5.", ["celkem získal", "nedobírá"]),
-    ("en", "Stockfish takes back only later, with dxe5.", ["in total", "would not take back"]),
+    ("cs", "Ve variantě Stockfishe soupeř dobírá až později, tahem dxe5.", ["celkem získal", "nedobírá"]),
+    ("en", "In Stockfish’s line, your opponent takes back only later, with dxe5.", ["in total", "would not take back"]),
 ])
 def test_no_total_over_a_line_that_takes_back_on_the_same_square_later(lang, said, unsaid):
     # Game 26, 3...e5: Stockfish's line 4.dxe5 Nh5 5.Bg5 Qd7 6.Nc3 h6 7.Be3 dxe5 wins the pawn back, so

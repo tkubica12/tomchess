@@ -745,20 +745,28 @@ def _sides(states: list[int]) -> list[int]:
 def _accurate_but_mate(analysis: dict, states: list[int], human: str, en: bool) -> str:
     """The quality line of an accurate game with an overlooked mate: "only the mate" when no other error of the
     player lost at least ``SERIOUS`` of the expected score, otherwise the other errors too, and that they cost
-    the advantage only when one of them did (the state right after it fell from at least better)."""
+    the advantage only when one of them did (the score right after it fell from at least better to below a slight
+    edge), and that they reduced it when the player kept at least a slight edge after every such drop."""
     errors = [m for m in _mine(analysis, human) if not m["missedMate"] and m["loss"] >= SERIOUS]
     if not errors:
         return "You played accurately, but you overlooked a mate." if en else "Hrál jsi přesně, jen jsi přehlédl mat."
     scores = _scores(analysis, human)
-    cost = any(states[m["ply"]] >= BETTER and state(scores[m["ply"] + 1]) < states[m["ply"]] for m in errors)
+    drops = [scores[m["ply"] + 1] for m in errors
+             if states[m["ply"]] >= BETTER and state(scores[m["ply"] + 1]) < states[m["ply"]]]
+    # The story still tells a slight edge (``SLIGHT``) as an advantage, so the intro must not call it lost.
+    cost = any(after < SLIGHT for after in drops)
+    reduced = not cost and bool(drops)
     one = len(errors) == 1
     if en:
         if cost:
             what = "one error cost you your advantage and you" if one else "a few errors cost you your advantage and you"
+        elif reduced:
+            what = "one error reduced your advantage and you" if one else "a few errors reduced your advantage and you"
         else:
             what = "you made one serious error and" if one else "you made a few serious errors and"
         return f"You mostly played accurately, but {what} also missed a mate."
     what = (("jedna chyba tě stála výhodu" if one else "pár chyb tě stálo výhodu") if cost else
+            ("jedna chyba ti výhodu zmenšila" if one else "pár chyb ti výhodu zmenšilo") if reduced else
             ("jednou jsi hrubě chyboval" if one else "udělal jsi pár hrubých chyb"))
     return f"Většinou jsi hrál přesně, ale {what} a přehlédl jsi i mat."
 
@@ -967,6 +975,11 @@ def _plans(analysis: dict, human: str, lang: str) -> tuple[str, int | None]:
             else:
                 sentences.append(f"{'Tvůj' if who else 'Soupeřův'} pěšec na {_files(isolated, en)} byl izolovaný.")
     balance = motifs.balance(board, me)
+    # Game 23, 11.hxg3: three points down with a bishop hanging is not the standing; the count is told only when the
+    # evaluation does not contradict it.
+    outlook = _scores(analysis, human)[ply]
+    if (balance < 0 and outlook >= SLIGHT) or (balance > 0 and outlook <= SLIGHTLY_WORSE):
+        balance = 0
     if abs(balance) >= 2:
         sentences.append((f"{'You were' if balance > 0 else 'Your opponent was'} {abs(balance)} points of material up." if en else
                           f"{'Ty jsi měl' if balance > 0 else 'Soupeř měl'} o {abs(balance)} body materiálu víc."
