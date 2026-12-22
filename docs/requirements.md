@@ -47,7 +47,7 @@ TomChess je osobní šachová aplikace pro hru a výuku na webu a na Androidu. I
 
 | ID | Požadavek | Priorita |
 |---|---|---|
-| HRA-1 | Hra proti počítači s volbou barvy (bílé, černé, náhodně), soupeře, obtížnosti a tempa. Aplikace předvyplní poslední nastavení. Rozehranou partii nabídne jako první volbu. | MVP |
+| HRA-1 | Hra proti počítači s volbou barvy (bílé, černé, náhodně), soupeře, obtížnosti a tempa. Plné nastavení předvyplní poslední ostrou volbu, napoprvé ostrou partii 10+5 s losem barvy proti výchozímu soupeři. Rychlý start na úvodní obrazovce je vždy ostrá partie 10+5 s losem barvy proti soupeři z poslední ostré partie a uložené nastavení nemění. Rozehranou partii nabídne jako první volbu. | MVP |
 | HRA-2 | Výchozí tempo 10+5: 600 s pro každou stranu a 5 s přírůstek za každý dokončený tah. Navíc hra bez času a další tempa. | MVP: 10+5 a bez času, F2: další tempa |
 | HRA-3 | Hodiny počítá jen server. Čas začne běžet až po připravení partie i soupeře, ne během probouzení služby. Tah za 12 s na začátku partie ponechá 9:53. Přírůstek se přičte právě jednou; neplatný nebo opakovaně doručený tah čas nemění. Soupeři se počítá i doba výpočtu. | MVP |
 | HRA-4 | Přepnutí aplikace, zamknutí telefonu ani výpadek sítě hodiny nezastaví. Po návratu klient převezme stav ze serveru. | MVP |

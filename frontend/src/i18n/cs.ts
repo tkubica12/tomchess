@@ -39,7 +39,7 @@ export const cs = {
   "home.yourMove": "Jsi na tahu",
   "home.botMove": "Soupeř je na tahu",
   "home.quick": "Hrát {tc}",
-  "home.quickHint": "Ostrá partie, {tempo}. Soupeř „{level}“, hraješ {color}.",
+  "home.quickHint": "Ostrá partie, {tempo}, soupeř „{level}“. Barvu určí los.",
   "tc.explain": "{min} min + {inc} s za tah",
   "home.training": "Partie bez času",
   "home.trainingHint": "Můžeš brát tahy zpět a partii kdykoli odložit.",
@@ -759,7 +759,6 @@ export const cs = {
 
   "color.white": "za bílé",
   "color.black": "za černé",
-  "color.random": "losem",
   "board.keys": "Šipkami vyber pole, Enterem nebo mezerníkem zvedni a polož figuru, Esc výběr zruší.",
   "board.empty": "prázdné pole",
   "board.picked": "zvednuto",
