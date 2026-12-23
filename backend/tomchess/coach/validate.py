@@ -482,8 +482,11 @@ CAPTURE_VERB = (r"takes?|took|taking|captur(?:e|es|ed|ing)|remov(?:e|es|ed|ing)|
                 r"|odstran(?:í|íš|il\w*)|zbaví\w*\s+se")
 GAIN_VERB = (r"wins?|won|winning|gains?|gained|nets?|netted|picks?\s+up|picked\s+up|získ(?:á|áš|al\w*|at|áv\w*)"
              r"|vyhra(?:je|ješ|l\w*)|vyhráv\w*")
+# "získáš za jezdce a věž jeho dámu": the price after "za" comes before what is won.
+PRICE = (rf"(?:za\s+(?:[\w’']+\s+)?(?:{PIECE_WORDS})(?:\s*(?:,|a|i)\s+(?:[\w’']+\s+)?(?:{PIECE_WORDS}))*\s+"
+         rf"(?=(?:[\w’']+\s+){{0,2}}?(?:{PIECE_WORDS}|{ANY_PIECE})(?!\w)))?")
 CAPTURE = re.compile(
-    rf"\b(?:(?P<gain>{GAIN_VERB})|(?:{CAPTURE_VERB}))\s+(?:back\s+)?(?:(?!(?:with|by)\b)[\w’']+\s+){{0,2}}?"
+    rf"\b(?:(?P<gain>{GAIN_VERB})\s+{PRICE}|(?:{CAPTURE_VERB})\s+)(?:back\s+)?(?:(?!(?:with|by)\b)[\w’']+\s+){{0,2}}?"
     rf"(?!(?:pěšcem|jezdcem|střelcem|věží|dámou|králem)\b)(?P<piece>{PIECE_WORDS}|{ANY_PIECE}|kvalit\w*|exchange)(?!\w)"
     rf"|(?!(?:pěšec|jezdec|střelec|dáma|figura)\b)(?P<piece2>pěš\w*|jezd\w*|střel\w*|věž\w*|dám\w*|figur\w*)\s+"
     rf"(?:(?!(?:a|i|ale|and|but)\s)\w+\s+){{0,2}}?"
@@ -563,8 +566,13 @@ FORCING = re.compile(
     re.IGNORECASE)
 THREAT = re.compile(r"\b(?:hroz(?:í|íš|ba|by|bu|bou|eb|bě|ící\w*|il\w*)|ohrož\w*|ohroz\w*|threat\w*)\b", re.IGNORECASE)
 TACTIC = re.compile(
-    r"\b(?:vaz(?:ba|by|bu|bou|eb|bě)|vázan\w*|vázal\w*|vázat|váže|vidli\w*|past(?:i|í|ích|mi)?|pins?|pinn\w*|forks?|forking|forked"
+    r"\b(?:vaz(?:ba|by|bu|bou|eb|bě)|vázan\w*|vázal\w*|vázat|váže|sváz\w*|sváž\w*|připout\w*|přiváz\w*|přiváž\w*|vidli\w*|past(?:i|í|ích|mi)?|pins?|pinn\w*|forks?|forking|forked"
     r"|skewer\w*|trap\w*|odtažn\w*|discovered|x-ray|rentgen\w*)\b", re.IGNORECASE)
+# What a pin or a fork does, in any words: a piece held to its king, or one move hitting two pieces at once.
+TACTIC_SHAPE = re.compile(
+    r"\bke\s+král\w*|\bodkryl\w*\s+(?:\w+\s+)?krále|\bto\s+(?:the|their|his|her|your)\s+king\b"
+    r"|\bexpos\w*\s+(?:the|their|his|her|your)\s+king\b|\bnapad\w*\s+(?:[\w’']+\s+){1,4}?(?:i|a\s+zároveň)\s"
+    r"|\battack\w*\s+both\b", re.IGNORECASE)
 CHECK_WORD = re.compile(r"\b(?:šach(?:u|em|ů|uj\w*|ov(?:at|al\w*|ání\w*)|ující\w*)?|checks?|checking|checked)\b",
                         re.IGNORECASE)
 MATE_WORD = re.compile(r"\b(?:(?:za)?mat(?:em|u|y|ovat|uje|uješ|ující|ová|ovou|ové|ový|ovací)?|(?:check)?mat(?:e|es|ed"
@@ -1201,6 +1209,14 @@ def _positions(at: int, mentions: list[Mention], history: list[list[Placed]], fa
     return [chess.Board(fen) for fen in facts.current]
 
 
+def _line_boards(at: int, mentions: list[Mention], history: list[list[Placed]]) -> list[chess.Board]:
+    """Every position of the line named last before ``at``: an answer may say "tvoje věž na e8 váže dámu" after the
+    whole line, about a moment inside it."""
+    line = [m.placed for m in mentions if m.end <= at and m.placed is not None]
+    line = line or next((group for group in reversed(history) if group), [])
+    return [p.board for p in line] + [line[-1].after()] if line else []
+
+
 def _pieces_ok(clause: str, offset: int, mentions: list[Mention], history: list[list[Placed]], facts: Facts) -> bool:
     """"tvůj jezdec na g7", "the pawn on c4": that piece of that colour stands there in the position meant."""
     for match in PIECE_AT.finditer(clause):
@@ -1218,9 +1234,69 @@ def _pieces_ok(clause: str, offset: int, mentions: list[Mention], history: list[
             else:
                 color = chess.WHITE if o.startswith(("bíl", "white")) else chess.BLACK
         positions = _positions(offset + match.start(), mentions, history, facts)
+        if facts.open:
+            positions += _line_boards(offset + match.start(), mentions, history)
         if not any(_kind_ok(b.piece_at(square), kind) and (color is None or b.piece_at(square).color == color)
                    for b in positions):
             return False
+    return True
+
+
+# "soupeř nemusí brát tvého jezdce dámou": the taking piece is in the instrumental, the taken one in the accusative.
+# "Soupeř jezdcem brát nemusí" swaps them: the side named as taking must have a piece of that kind.
+TAKE_VERB = re.compile(r"\b(?:br[aá]t|bere(?:š|te|me|ou)?|vzít|vezm(?:e|eš|ou|i)|vzal\w*|sebrat|seber\w*|dobr(?:at|al\w*)"
+                       r"|dobírá\w*|dober\w*|take[sn]?|taking|took|captur\w*|recaptur\w*)\b", re.IGNORECASE)
+TAKER_CS = re.compile(r"(?<!výměn[ěuy]\s)(?<!výměnou\s)\b(?:(?P<own>sv(?:ým|ou)|tv(?:ým|ou)|jeho|její|soupeřov(?:ým|ou)"
+                      r"|bíl(?:ým|ou)|čern(?:ým|ou))\s+)?(?P<piece>pěšcem|jezdcem|střelcem|věží|dámou|králem)\b",
+                      re.IGNORECASE)
+TAKER_EN = re.compile(r"\bwith\s+(?:(?P<own>your|his|her|their|the|a|(?:your\s+)?opponent[’']s|white[’']s|black[’']s)"
+                      r"\s+)?(?P<piece>pawn|knight|bishop|rook|queen|king)\b", re.IGNORECASE)
+TAKER_KIND = {"pěšcem": chess.PAWN, "jezdcem": chess.KNIGHT, "střelcem": chess.BISHOP, "věží": chess.ROOK,
+              "dámou": chess.QUEEN, "králem": chess.KING, "pawn": chess.PAWN, "knight": chess.KNIGHT,
+              "bishop": chess.BISHOP, "rook": chess.ROOK, "queen": chess.QUEEN, "king": chess.KING}
+SUBJECT_OPPONENT = re.compile(r"\b(?:soupeř|opponent|he|they)\b", re.IGNORECASE)
+SUBJECT_YOU = re.compile(r"\b(?:\w+(?:eš|íš|áš)|jsi|you)\b", re.IGNORECASE)
+SUBJECT_COLOUR = re.compile(r"\b(?P<c>bílý|černý|white|black)\b(?![’']s)", re.IGNORECASE)
+
+
+def _taker_side(own: str | None, clause: str, facts: Facts) -> chess.Color | None:
+    """Whose piece takes: from its possessive, else from the subject of the clause; None when unclear."""
+    if own:
+        o = own.lower()
+        if o.startswith(("bíl", "white")):
+            return chess.WHITE
+        if o.startswith(("čern", "black")):
+            return chess.BLACK
+        if facts.you is None:
+            return None
+        if o.startswith(("tv", "your")) and "opponent" not in o:
+            return facts.you
+        if o.startswith(("jeho", "její", "soupeř", "his", "her", "their")) or "opponent" in o:
+            return not facts.you
+    colour = SUBJECT_COLOUR.search(clause)
+    if colour:
+        return chess.WHITE if colour.group("c").lower() in ("bílý", "white") else chess.BLACK
+    if facts.you is None:
+        return None
+    opponent, you = SUBJECT_OPPONENT.search(clause), SUBJECT_YOU.search(clause)
+    if bool(opponent) == bool(you):
+        return None
+    return (not facts.you) if opponent else facts.you
+
+
+def _taker_ok(clause: str, offset: int, mentions: list[Mention], history: list[list[Placed]], facts: Facts) -> bool:
+    """A side said to take with a kind of piece has one: in some position meant it owns a piece of that kind."""
+    if not TAKE_VERB.search(clause):
+        return True
+    for pattern in (TAKER_CS, TAKER_EN):
+        for match in pattern.finditer(clause):
+            side = _taker_side(match.group("own"), clause, facts)
+            if side is None:
+                continue
+            kind = TAKER_KIND[match.group("piece").lower()]
+            positions = _positions(offset + match.start(), mentions, history, facts)
+            if positions and not any(b.pieces(kind, side) for b in positions):
+                return False
     return True
 
 
@@ -1357,7 +1433,7 @@ def _clause_problem(clause: str, offset: int, local: list[Mention], groups: list
             for match in pattern.finditer(clause):
                 if not _overlaps(match.span(), spans):
                     return name
-    if not _pieces_ok(clause, offset, mentions, seen, facts):
+    if not _pieces_ok(clause, offset, mentions, seen, facts) or not _taker_ok(clause, offset, mentions, seen, facts):
         return "piece_on"
     if not _mobility_ok(clause, offset, mentions, seen, facts, state):
         return "deed"

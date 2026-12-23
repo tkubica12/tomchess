@@ -1708,8 +1708,9 @@ def test_a_capture_after_the_asked_move_is_the_reply_not_the_asked_move_itself()
         assert len(model.calls) == 3 and not any(call[2] for call in model.calls), "no reading call"
         assert text.startswith(yes) and capture in text and "nic nebere" not in text and "does not capture" not in text
         prompt = plain(model.prompts[0])
-        assert ("soupeř tam tah 11. Dxe5 hrát nemusí" if lang == "cs" else
-                "the opponent doesn't have to play 11. Qxe5 there") in prompt, prompt
+        # The taken piece and the taking one by name, so the answer can't turn it into "taking with the knight".
+        assert ("soupeř nemusí brát tvého jezdce na e5 svou dámou (11. Dxe5)" if lang == "cs" else
+                "your opponent doesn't have to take your knight on e5 with their queen (11. Qxe5)") in prompt, prompt
         line = next(v for v in result["answer"]["variants"] if v["id"] == "ask-line-1")
         assert line["fen"] == before.fen() and line["moves"][:2] == ["e8g8", "e2e5"]
 
@@ -1851,11 +1852,69 @@ def test_an_answer_about_a_sacrifice_must_explain_the_tactic_that_wins_the_mater
     read = json.dumps({"kind": "hypothetical", "polar": True, "focus": ["e5"],
                        "lines": [{"start": "before", "moves": ["O-O", "Qxe5"]}]})
     question = "Ale pokud udělám rošádu tak přijdu o jezdce jeho dámou, je to tedy oběť?"
-    bare = json.dumps({"text": "Ne, rošáda 10… O-O není oběť. Po 11. Dxe5 Ve8 12. De2 Vxe2+ 13. Sxe2 získáš dámu."})
-    pinned = json.dumps({"text": "Ne, rošáda 10… O-O není oběť. Po 11. Dxe5 Ve8 věž vazbou drží dámu u krále a po "
-                                 "12. De2 Vxe2+ 13. Sxe2 získáš dámu."})
+    bare = "Ne, rošáda 10… O-O není oběť. Po 11. Dxe5 Ve8 12. De2 Vxe2+ 13. Sxe2 získáš dámu."
+    pinned = ("Ne, rošáda 10… O-O není oběť. Po 11. Dxe5 Ve8 věž vazbou drží dámu u krále a po 12. De2 Vxe2+ "
+              "13. Sxe2 získáš dámu.")
     model = Model(read, bare, pinned)
     coach = Coach(MemoryRepository(), model, DeepEngines(castle_exchange(True)), make_settings())
     result = asyncio.run(coach.ask("user-1", game, analysis, 20, [], question, "cs"))
     assert len(model.prompts) == 3, model.prompts[2:]
     assert "vazbou" in plain(result["answer"]["text"])
+    assert "nevysvětluje taktiku" in plain(model.prompts[2])
+    # Sol's own words for the pin ("připoutá") count as explaining it.
+    tied = ("Ne, rošáda 10… O-O místo 10… f6 není oběť. Soupeř sice může vzít tvého jezdce dámou, ale po 10… O-O "
+            "11. Dxe5 Ve8 12. De2 Vxe2+ 13. Sxe2 d6 získáš dámu za věž a jezdce. Klíč je v tom, že tvoje věž z e8 "
+            "připoutá soupeřovu dámu ke králi, takže dáma nesmí opustit sloupec e.")
+    held = ("Ne, malá rošáda 10… O-O místo 10… f6 není oběť. Engine ukazuje 10… O-O 11. Dxe5 Ve8 12. De2 Vxe2+ "
+            "13. Sxe2 d6. Tvoje věž na e8 přiváže dámu ke králi na e1: dáma nesmí opustit sloupec e, protože by "
+            "odkryla krále.")
+    for kept in (tied, held):
+        model = Model(read, kept)
+        coach = Coach(MemoryRepository(), model, DeepEngines(castle_exchange(True)), make_settings())
+        result = asyncio.run(coach.ask("user-1", game, analysis, 20, [], question, "cs"))
+        assert len(model.prompts) == 2 and plain(result["answer"]["text"]) == kept, model.prompts[2:]
+
+
+def test_the_piece_that_takes_is_not_swapped_for_the_piece_taken():
+    """Sol on q01: "Soupeř jezdcem brát nemusí" when White has no knight; it is the queen that need not take your
+    knight. A side said to take with a kind of piece must own one, in Czech (instrumental) and in English."""
+    game, analysis = open_game(G1)
+    for lang, start, question, swapped, right in (
+        ("cs", "before", "Ale pokud udělám rošádu tak přijdu o jezdce jeho dámou, je to tedy oběť?",
+         "Soupeř jezdcem brát nemusí: engine za něj volí 11. O-O.",
+         "Soupeř tvého jezdce dámou brát nemusí: engine za něj volí 11. O-O."),
+        ("en", "board", "If I castle instead of 10...f6, can White take my knight with the queen? Is that a sacrifice?",
+         "Your opponent doesn't have to take with the knight: the engine chooses 11. O-O.",
+         "Your opponent doesn't have to take your knight with the queen: the engine chooses 11. O-O."),
+    ):
+        read = json.dumps({"kind": "hypothetical", "polar": True, "focus": ["e5"],
+                           "lines": [{"start": start, "moves": ["O-O", "Qxe5"]}]})
+        lead = ("Ne, rošáda 10… O-O není oběť. Po 11. Dxe5 Ve8 věž vazbou drží dámu u krále. " if lang == "cs" else
+                "No, 10… O-O is not a sacrifice. After 11. Qxe5 Re8 the rook pins the queen to the king. ")
+        model = Model(read, lead + swapped, lead + right)
+        coach = Coach(MemoryRepository(), model, DeepEngines(castle_exchange(True)), make_settings())
+        result = asyncio.run(coach.ask("user-1", game, analysis, 20, [], question, lang))
+        assert len(model.prompts) == 3, "the swapped answer is rewritten"
+        assert plain(result["answer"]["text"]) == lead + right
+
+
+def test_an_answer_may_name_a_moment_inside_the_line_and_the_price_of_a_win():
+    """Sol on q01 after the pin rule: "věž na e8 váže dámu" said after the whole line, about a moment inside it, and
+    "získáš za jezdce a věž jeho dámu" (the price first) are true; a piece on a square it never reaches is not."""
+    game, analysis = open_game(G1)
+    read = json.dumps({"kind": "hypothetical", "polar": True, "focus": ["e5"],
+                       "lines": [{"start": "before", "moves": ["O-O", "Qxe5"]}]})
+    question = "Ale pokud udělám rošádu tak přijdu o jezdce jeho dámou, je to tedy oběť?"
+    line = "10… O-O 11. Dxe5 Ve8 12. De2 Vxe2+ 13. Sxe2 d6"
+    for text, kept in (
+        (f"Ne, rošáda 10… O-O není oběť, ale po {line} získáš za jezdce a věž jeho dámu, takže na materiálu "
+         "neztrácíš. Klíč je v tom, že věž na e8 váže dámu ke králi, takže dáma nesmí opustit sloupec e.", True),
+        (f"Ne, rošáda 10… O-O není oběť. Po {line} věž na e8 váže dámu ke králi. Tvoje věž na a5 pak získá dámu.",
+         False),
+    ):
+        model = Model(read, text, "x")
+        coach = Coach(MemoryRepository(), model, DeepEngines(castle_exchange(True)), make_settings())
+        result = asyncio.run(coach.ask("user-1", game, analysis, 20, [], question, "cs"))
+        assert (plain(result["answer"]["text"]) == text) is kept, model.prompts[2:]
+        if not kept:
+            assert "věž na a5" in plain(model.prompts[2])

@@ -672,6 +672,24 @@ def not_forced_claim(board: chess.Board, asked: chess.Move, engine: chess.Move, 
     """The move a question assumes ("když bílý vezme 11. Dxe5") is a choice: the engine plays another one there."""
     a, e = C.label(board, asked), C.label(board, engine)
     a_en, e_en = notation.english_text(a), notation.english_text(e)
+    if board.is_capture(asked):
+        # Both pieces by name: the taken one in the accusative, the taking one in the instrumental, so "soupeř nemusí
+        # brát tvého jezdce dámou" is never read as the opponent taking with a knight.
+        square = C.capture_square(board, asked)
+        victim, taker = board.piece_type_at(square), board.piece_type_at(asked.from_square)
+        acc, gender = C.CS[victim][1], C.CS[victim][4]
+        on = chess.square_name(square)
+        if board.turn == you:
+            whose = "soupeřovu" if gender == "f" else "soupeřova"
+            return (f"{whose} {acc} na {on} {INSTRUMENTAL[taker]} brát nemusíš ({a}), engine za tebe volí {e}",
+                    f"you don't have to take your opponent's {C.EN[victim]} on {on} with your {C.EN[taker]} "
+                    f"({a_en}); the engine chooses {e_en} for you")
+        whose = "tvou" if gender == "f" else "tvého"
+        return (f"soupeř nemusí brát {whose} {acc} na {on} svou {INSTRUMENTAL[taker]} ({a}), engine za něj volí {e}"
+                if taker in (chess.QUEEN, chess.ROOK) else
+                f"soupeř nemusí brát {whose} {acc} na {on} svým {INSTRUMENTAL[taker]} ({a}), engine za něj volí {e}",
+                f"your opponent doesn't have to take your {C.EN[victim]} on {on} with their {C.EN[taker]} "
+                f"({a_en}); the engine chooses {e_en} for them")
     if board.turn == you:
         return (f"tah {a} tam hrát nemusíš, engine za tebe volí {e}",
                 f"you don't have to play {a_en} there; the engine chooses {e_en} for you")
@@ -744,6 +762,8 @@ variantu z faktů.
 - Fakt můžeš převzít i citací [T4] jako samostatnou větu; kód za ni dosadí přesné znění.
 - Nemluv o „faktech“, JSON ani o tom, co v datech chybí. Když fakta něco z otázky nerozhodují, řekni jen to, co víš.
 - Neříkej „ověřená varianta“ ani „ve variantě“; piš „když soupeř zahraje…“, „po 11. f4…“ nebo „engine ukazuje…“.
+- U braní rozlišuj figuru, která bere (7. pád: „dámou“), od figury, která je braná (4. pád: „jezdce“), a čí \
+která je: „soupeř nemusí brát tvého jezdce dámou“, nikdy „soupeř nemusí brát jezdcem“.
 - Když varianta obsahuje vazbu, vidličku nebo jinou taktiku, vysvětli ji: právě ta ukazuje, proč se materiál vrátí \
 nebo ztratí. Neříkej, že tah nedává šach, pokud se na šach hráč neptá.
 - Neoslovuj hráče jménem. Prostý text bez Markdownu."""
@@ -766,6 +786,8 @@ in a row only as a continuous line from the facts.
 what you know.
 - Don't say "the checked line" or "in the line"; write "if your opponent plays…", "after 11. f4…" or "the engine \
 shows…".
+- In a capture, keep apart the piece that takes and the piece that is taken, and whose each one is: "your \
+opponent doesn't have to take your knight with the queen", never "doesn't have to take with the knight".
 - When a line contains a pin, a fork or another tactic, explain it: it shows why the material comes back or is lost. \
 Don't say that a move is not check unless the player asks about check.
 - Never address the player by name. Plain text without Markdown."""
@@ -803,6 +825,9 @@ OPEN_FEEDBACK = {
     "forcing": ("vynucený tah, který fakta neuvádějí", "a forced move that the facts do not state"),
     "relevance": ("odpověď vynechává ověřenou variantu, na kterou se hráč ptá; zmiň její tahy",
                   "the answer leaves out the checked line the player asks about; mention its moves"),
+    "tactic_missing": ("odpověď nevysvětluje taktiku z varianty (vazbu, vidličku), která rozhoduje, jestli jde o oběť; "
+                       "vysvětli ji", "the answer doesn't explain the tactic in the line (a pin, a fork) that decides "
+                       "whether it is a sacrifice; explain it"),
     "empty": ("prázdná nebo neúplná odpověď", "an empty or incomplete answer"),
 }
 

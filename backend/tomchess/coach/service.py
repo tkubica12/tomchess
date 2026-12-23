@@ -26,7 +26,7 @@ from . import claims as C
 from . import notation
 from . import live, questions, teaching
 from .study import CoachError, Study
-from .validate import TACTIC, Checked, Facts, check
+from .validate import TACTIC, TACTIC_SHAPE, Checked, Facts, check
 
 log = logging.getLogger(__name__)
 
@@ -1207,8 +1207,9 @@ class Coach:
                         rejected.append((item["line"], "relevance"))
                     # "Je to oběť?": the pin or fork that wins the material back is the explanation, not a detail.
                     tactics = item["_tactics"]
-                    if tactics and not (tactics & result.citations or TACTIC.search(result.text)):
-                        rejected.append((words(sorted(tactics)[0]), "relevance"))
+                    explained = TACTIC.search(result.text) or TACTIC_SHAPE.search(result.text)
+                    if tactics and not (tactics & result.citations or explained):
+                        rejected.append((words(sorted(tactics)[0]), "tactic_missing"))
             if result.text and not rejected:
                 text = result.text
                 break
