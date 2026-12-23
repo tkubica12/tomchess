@@ -34,14 +34,18 @@ SQUARE_LIST = re.compile(r"([a-h][1-8])(?:\s*,\s*|\s+(?:a|i|and|or|nebo)\s+)$", 
 # "the d4-pawn", "the d4 square": a square joined to a piece word, or followed by a square word.
 SQUARE_BEFORE = re.compile(r"[-\s](?:pawns?|pieces?|knights?|bishops?|rooks?|queens?|kings?)\b|-(?:pěšc\w*|pěšec)\b"
                            r"|\s+(?:squares?|pole|poli|(?:un)?defended|attacked|(?:ne)?kryt\w*|napaden\w*)\b", re.IGNORECASE)
+MOVE_NUMBER_END = re.compile(r"(?<!\w)\d{1,3}(?:\.|…|\.\.\.)\s*$")
 # A Czech piece letter starting a move ("Jf3", "Sxc4+") or naming a promotion piece ("e8=D").
 CZECH_PIECE = re.compile(r"(?<![\w-])([DVSJ])(?=[a-h]?[1-8]?x?[a-h][1-8])")
 CZECH_PROMOTION = re.compile(r"(?<=[a-h][18])=([DVSJ])")
 
 
 def names_square(text: str, start: int, token: str) -> bool:
-    """A bare square right after a square word (or listed after such a square) is a square, never a move."""
+    """A bare square right after a square word (or listed after such a square) is a square, never a move; right
+    after a move number ("10… f6 defended …") it is always the move."""
     if SQUARE.fullmatch(token) is None:
+        return False
+    if MOVE_NUMBER_END.search(text[:start]):
         return False
     if SQUARE_CONTEXT.search(text[:start]) is not None or SQUARE_BEFORE.match(text, start + len(token)):
         return True

@@ -320,7 +320,7 @@ export const en: Record<MessageKey, string> = {
   "ask.label": "Question about the position on the board",
   "ask.placeholder": "For example: Why not Nf3?",
   "ask.send": "Ask",
-  "ask.sending": "Your coach is answering…",
+  "ask.sending": "Your coach is thinking…",
   "ask.at": "about the position after {move}",
   "ask.atStart": "about the starting position",
   "ask.checked": "Got it: you're asking about the move {move}.",

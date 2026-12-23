@@ -122,7 +122,7 @@ Open [localhost:5173](http://localhost:5173). The client defaults to `http://loc
 ### 3. Enable real analysis and coaching
 
 - **Chess engines:** For `ENGINE_MODE=real`, install CPU PyTorch separately, point `STOCKFISH_PATH` at the Stockfish executable and set `MAIA_CHECKPOINT` to the Maia-3 5M weights, or leave it empty for the pinned download. The [Dockerfile](backend/Dockerfile) packages both engines and the weights.
-- **Coach:** Set `AZURE_OPENAI_ENDPOINT` and `AZURE_OPENAI_DEPLOYMENT` (default `gpt-6.2-sol`) and provide an authorised Microsoft Entra identity through `DefaultAzureCredential`. Optionally set `AZURE_OPENAI_REVIEW_DEPLOYMENT` to write review explanations with a different deployment. Without the endpoint, reviews use the verified wording without AI phrasing.
+- **Coach:** Set `AZURE_OPENAI_ENDPOINT` and `AZURE_OPENAI_DEPLOYMENT` (default `gpt-6.2-sol`) and provide an authorised Microsoft Entra identity through `DefaultAzureCredential`. Optionally set `AZURE_OPENAI_REVIEW_DEPLOYMENT` to write review explanations with a different deployment, and `AZURE_OPENAI_ASK_DEPLOYMENT` (with `AZURE_OPENAI_ASK_EFFORT`, default `low`) to answer free-form coach questions with a different deployment. Without the endpoint, reviews use the verified wording without AI phrasing.
 - **Storage:** With `COSMOS_ENDPOINT` and `STORAGE_ACCOUNT_URL` unset, the API processes reviews in-process. The example uses `LOCAL_DATA_FILE` for local persistence; clear it to keep data only in memory. You don't need a separate worker for local development.
 
 ## Testing and documentation

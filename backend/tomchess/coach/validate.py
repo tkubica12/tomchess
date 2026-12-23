@@ -115,6 +115,23 @@ class Facts:
     only: dict[tuple[str, str], str] = field(default_factory=dict)
     # Actual UCI move at each position on the review card, before adding the engine's continuations.
     game_moves: dict[str, str] = field(default_factory=dict)
+    # Open mode (the player's own questions): the text may use its own words. A kind of chess fact (material,
+    # threat, check…) is allowed in them only when a verified claim states one; squares and numbers only when a
+    # claim or the question names them. Moves, their deeds and grades and pieces on squares are checked as ever.
+    open: bool = False
+    allowed: set[str] = field(default_factory=set)
+    free: frozenset[str] = frozenset()
+    named: frozenset[str] = frozenset()
+    # Kinds a claim states are absent ("soupeř nemá žádnou přímou hrozbu"): the text may say so in its own words.
+    denied: frozenset[str] = frozenset()
+    # The player's standing in the position asked about (a ``story.band`` name), for "nobody is better here".
+    standing: str | None = None
+    # Moves (FEN before, UCI) after which the computed threat can no longer be played: "it stops the threat".
+    parries: set[tuple[str, str]] = field(default_factory=set)
+    # Open mode: piece types some claim says are taken or won (see ``open_support``).
+    taken: frozenset = frozenset()
+    # Open mode, a question about a chess term: kinds allowed only in general sentences about no square or move.
+    general: frozenset = frozenset()
 
     # ------------------------------------------------------------- claims
 
@@ -392,14 +409,21 @@ CLAUSE_BREAK = re.compile(
     r"který|která|které|což|protože|ale|takže|tak|aby|jenže|neboť|kdežto|zatímco|přičemž|tím|oba|obě)\b)"
     r"|\s+(?=(?:because|since|protože|neboť|jelikož)\b)", re.IGNORECASE)
 
-POSITIVE = (r"better|best|stronger|strongest|correct|right|excellent|great|brilliant|strong|lepší|nejlepší|silnější"
-            r"|nejsilnější|správn\w*|výborn\w*|skvěl\w*|brilantn\w*|siln(?:ý|á|é)")
+POSITIVE = (r"better|best|stronger|strongest|correct|(?<!you\sare\s)(?<!you[’']re\s)right(?!\s+(?:now|away|here|there"
+            r"|after|before|then|next|into|back|behind|on|in|at|to|from|under|over|side|wing|corner|of|with)\b)"
+            r"|excellent|great|brilliant|strong"
+            r"|lepší|nejlepší|silnější|nejsilnější|správn\w*|výborn\w*|skvěl\w*|brilantn\w*|siln(?:ý|á|é)")
 MILD = r"good|solid|fine|reasonable|useful|playable|dobr\w*|solidn\w*|rozumn\w*|užitečn\w*|hrateln\w*"
 NEGATIVE = (r"mistake|blunder|inaccuracy|error|worse|weaker|bad|chyb\w*|hrub\w+\s+chyb\w*|nepřesn\w*|horší|slabší"
             r"|špatn\w*")
 NEGATIVE_WORD = re.compile(rf"(?:{NEGATIVE})$", re.IGNORECASE)
 MILD_WORD = re.compile(rf"(?:{MILD})$", re.IGNORECASE)
 VERDICT_WORD = re.compile(rf"\b(?:{POSITIVE}|{MILD}|{NEGATIVE})\b", re.IGNORECASE)
+# "it wasn't a good move", "nebyl to dobrý tah": a good word denied.
+NEGATED_VERDICT = re.compile(
+    rf"(?:\b(?:not|never|nebyl\w*|není|nejsou|nebude)|n[’']t)\s+(?:(?:to|a|an|the|tak|moc|příliš|really|very|so)\s+)*"
+    rf"(?P<w>{POSITIVE}|{MILD})(?!\w)", re.IGNORECASE)
+CASTLING_WORD = re.compile(r"\b(?:rošád\w*|castl\w*)", re.IGNORECASE)
 # "2… cxd4 was better", "2… Jc6 je chyba"
 VERDICT_AFTER = re.compile(
     r"\s+(?:(?:was|is|were|are|would\s+(?:have\s+been|be)|looks?|seems?)\s+"
@@ -459,9 +483,10 @@ CAPTURE_VERB = (r"takes?|took|taking|captur(?:e|es|ed|ing)|remov(?:e|es|ed|ing)|
 GAIN_VERB = (r"wins?|won|winning|gains?|gained|nets?|netted|picks?\s+up|picked\s+up|získ(?:á|áš|al\w*|at|áv\w*)"
              r"|vyhra(?:je|ješ|l\w*)|vyhráv\w*")
 CAPTURE = re.compile(
-    rf"\b(?:(?P<gain>{GAIN_VERB})|(?:{CAPTURE_VERB}))\s+(?:back\s+)?(?:[\w’']+\s+){{0,2}}"
-    rf"(?P<piece>{PIECE_WORDS}|{ANY_PIECE}|kvalit\w*|exchange)(?!\w)"
-    rf"|(?P<piece2>pěš\w*|jezd\w*|střel\w*|věž\w*|dám\w*|figur\w*)\s+(?:\w+\s+){{0,2}}"
+    rf"\b(?:(?P<gain>{GAIN_VERB})|(?:{CAPTURE_VERB}))\s+(?:back\s+)?(?:(?!(?:with|by)\b)[\w’']+\s+){{0,2}}?"
+    rf"(?!(?:pěšcem|jezdcem|střelcem|věží|dámou|králem)\b)(?P<piece>{PIECE_WORDS}|{ANY_PIECE}|kvalit\w*|exchange)(?!\w)"
+    rf"|(?!(?:pěšec|jezdec|střelec|dáma|figura)\b)(?P<piece2>pěš\w*|jezd\w*|střel\w*|věž\w*|dám\w*|figur\w*)\s+"
+    rf"(?:(?!(?:a|i|ale|and|but)\s)\w+\s+){{0,2}}?"
     rf"(?P<verb2>bere|vezme|sebere|odstraní|vezmeš|sebereš|(?P<gain2>získ(?:á|áš)|vyhraje\w*))(?!\w)",
     re.IGNORECASE)
 ATTACK = re.compile(
@@ -621,7 +646,8 @@ PIECE_AT = re.compile(
 # Possessives may stand one word before the piece ("your active knight"); a colour word only right before it
 # ("černého střelce", "the white knight"), so a subject ("černý může vzít střelce") is not taken for the owner.
 OWNER = re.compile(
-    r"(?:(?P<o>tv(?:ůj|oje|oji|ojí|ého|ému|ým|ou|é|á|í|ých|ými)|your|soupeřův|soupeřov\w*|opponent[’']s)"
+    r"(?:(?P<o>tv(?:ůj|oje|oji|ojí|ého|ému|ým|ou|é|á|í|ých|ými)(?!\s+soupeř)|your(?!\s+opponent)|soupeřův|soupeřov\w*"
+    r"|opponent[’']s)"
     r"\s+(?:[\w’']+\s+)?|(?P<c>bíl\w+|white(?:[’']s)?|čern\w+|black(?:[’']s)?)\s+)$", re.IGNORECASE)
 
 
@@ -688,10 +714,49 @@ def _groups(text: str, mentions: list[Mention]) -> list[list[Mention]]:
     return groups
 
 
-def _verdicts_ok(clause: str, groups: list[list[Mention]], facts: Facts) -> bool:
+def _word_verdict_ok(clause: str, keys: set[tuple[str, str]], facts: Facts) -> bool:
+    grades = set().union(*(facts.grades.get(key, set()) for key in keys))
+    words = [m.group(0) for m in VERDICT_WORD.finditer(clause)]
+    denied = NEGATED_VERDICT.search(clause)
+    if denied and not any(NEGATIVE_WORD.match(w) for w in words):
+        # "it wasn't a good move": a bad grade; "it wasn't the best move": any grade but a top one.
+        if MILD_WORD.match(denied.group("w")):
+            return bool(grades & BAD_GRADES)
+        return bool(grades) and not keys & facts.endorsed and not grades & GOOD_GRADES
+    if any(NEGATIVE_WORD.match(w) for w in words):
+        return bool(grades & BAD_GRADES)
+    if any(MILD_WORD.match(w) for w in words):
+        return bool(keys & facts.endorsed or grades & (GOOD_GRADES | {"good"}))
+    return bool(keys & facts.endorsed or grades & GOOD_GRADES)
+
+
+def _castling_verdict_ok(clause: str, facts: Facts) -> bool:
+    """Open mode: "Rošáda byla nejlepší tah" names castling in words; the engine's grade of O-O/O-O-O decides."""
+    if not CASTLING_WORD.search(clause):
+        return False
+    keys = {key for key in facts.grades if key[0] in ("O-O", "O-O-O")}
+    keys |= {key for key in facts.endorsed if key[0] in ("O-O", "O-O-O")}
+    return bool(keys) and _word_verdict_ok(clause, keys, facts)
+
+
+# "Je to hrubá chyba", "It's the engine's best move": a verdict on the move named last, by a pronoun.
+PRONOUN_VERDICT = re.compile(r"^\W*(?:\w+\s+){0,3}?(?:je\s+to|to\s+je|to\s+byl\w*|byl\w*\s+to|není\s+to|to\s+není"
+                             r"|nebyl\w*\s+to|to\s+nebyl\w*|it[’']s|it\s+(?:is|was)|it\s+(?:isn|wasn)[’']t"
+                             r"|that[’']s|that\s+(?:is|was)|that\s+(?:isn|wasn)[’']t|this\s+(?:is|was))\b", re.IGNORECASE)
+
+
+def _verdicts_ok(clause: str, groups: list[list[Mention]], facts: Facts,
+                 history: list[list[Placed]] | None = None) -> bool:
     """"X was better/best/good" needs a move the engine chose or graded so; "X is a mistake" one it graded so."""
     recommend = RECOMMEND.search(clause) is not None
     if not groups and (recommend or VERDICT_WORD.search(clause)):
+        if not facts.open:
+            return False
+        if _castling_verdict_ok(clause, facts) or _standing_ok(clause, facts):
+            return True
+        if history and history[-1] and PRONOUN_VERDICT.search(clause):
+            last = history[-1][-1]
+            return _word_verdict_ok(clause, {(last.core, ""), (last.core, last.board.fen())}, facts)
         return False
     for group in groups:
         subject = [m for m in group if not m.compared]
@@ -762,6 +827,10 @@ def _causes_ok(clause: str, local: list[Mention], history: list[list[Placed]], f
     here = [m.placed for m in local]
     if permit and not here:
         return True
+    if prevent and not here and facts.open and history and history[-1]:
+        # "That stops the threat to your bishop": the move named last parries the computed threat.
+        last = history[-1][-1]
+        return (last.board.fen(), last.move.uci()) in facts.parries
     roles = _roles(here, history)
     if roles is None:
         return False
@@ -955,6 +1024,15 @@ def _attacks(p: Placed, kind: int | None, square: int | None, only_moved: bool =
     return False
 
 
+def _run_of(groups: list[list[Mention]], start: int, subject: list[Placed | None]) -> list[Placed | None]:
+    """The whole run of moves that ends with the deed's subject ("po 12. Vxc7 Dxc7 …" is anchored to its last move)."""
+    for group in reversed(groups):
+        if group[-1].end <= start:
+            placed = [m.placed for m in group if not m.compared and m.placed is not None]
+            return placed if subject and placed and placed[-1] is subject[-1] else subject
+    return subject
+
+
 def _deeds(clause: str, groups: list[list[Mention]], history: list[list[Placed]],
            facts: Facts) -> tuple[list[tuple[int, int]], str | None, tuple[chess.Board, int] | None]:
     """Spans of verified deeds of named moves, or the code of the first deed that does not hold; and the last
@@ -981,6 +1059,15 @@ def _deeds(clause: str, groups: list[list[Mention]], history: list[list[Placed]]
                                          piece_ok=kind in ("capture", "attack", "no_attack", "cover"),
                                          side_ok=kind == "capture")
         actor = _actor(clause, match, facts.you) if kind in ("capture", "attack", "no_attack", "cover") else None
+        if facts.open and not subject:
+            # "dáma ti sebere jezdce" with no move named: a kind of fact, allowed only when a claim states one, and a
+            # capture only of a piece some claim says is taken ("hrozí ti vzít dámu" needs a claim about the queen).
+            if kind == "capture":
+                word = match.group("piece") or match.group("piece2")
+                piece = None if word.lower().startswith(("kvalit", "exchange")) else _piece_type(word)
+                if piece is not None and piece not in facts.taken:
+                    return spans, "deed", None
+            continue
         if not subject or actor == UNKNOWN or any(p is None for p in subject):
             return spans, "own_words", None
         if kind == "capture":
@@ -990,7 +1077,12 @@ def _deeds(clause: str, groups: list[list[Mention]], history: list[list[Placed]]
             piece = _piece_type(word)
             gain = bool(match.group("gain") or match.group("gain2"))
             square = _square_after(clause, match.end())
-            for p in subject:
+            # Open mode: "v té variantě získáš dámu za věž a jezdce", "po 12. Vxc7 Dxc7 získáš jen pěšce" sum up a
+            # whole computed line: the actor takes such a piece somewhere in it (what it loses is a separate claim).
+            line = _run_of(groups, match.start(), subject) if facts.open else subject
+            line_ok = facts.open and len(line) > 1 and any(
+                _captures(p, piece, square, actor, False, facts) for p in line)
+            for p in ([] if line_ok else subject):
                 if not (_captures(p, piece, square, actor, gain, facts)
                         or (anchored and not gain and _can_capture(p, piece, square, actor))
                         or (anchored and gain and _gains_after(p, piece, actor, facts))):
@@ -1154,7 +1246,8 @@ LINKS = frozenset("""
 """.split())
 
 
-def _wording_problem(clause: str, local: list[Mention], deeds: list[tuple[int, int]], generic: bool) -> str | None:
+def _wording_problem(clause: str, local: list[Mention], deeds: list[tuple[int, int]], generic: bool,
+                     facts: Facts | None = None) -> str | None:
     spans = list(deeds)
     for mention in local:
         number = NUMBER_BEFORE.search(clause[:mention.start])
@@ -1177,6 +1270,12 @@ def _wording_problem(clause: str, local: list[Mention], deeds: list[tuple[int, i
     for start, end in spans:
         rest[start:end] = " " * (end - start)
     words = "".join(rest)
+    if facts is not None and facts.open:
+        # Own words are allowed; a square or a number only when a verified claim or the question names it.
+        for token in re.findall(r"(?<!\w)(?:[a-h][1-8]|\d+)(?!\w)", words):
+            if token.lower() not in facts.named:
+                return "number" if token.isdigit() else "wording"
+        return "number" if re.search(r"[%‰]", words) else None
     if re.search(r"(?<!\w)[a-h][1-8]\b", words):
         return "wording"
     if any(ch.isnumeric() or ch in "%‰" for ch in words):
@@ -1198,7 +1297,7 @@ def _clause_problem(clause: str, offset: int, local: list[Mention], groups: list
     defended = _defended_ok(clause, state.get("target"))
     if defended is not None:
         return None if defended else "defence"
-    if not _verdicts_ok(clause, groups, facts):
+    if not _verdicts_ok(clause, groups, facts, seen):
         return "verdict"
     if not _causes_ok(clause, local, seen, facts, pending):
         return "cause"
@@ -1207,13 +1306,19 @@ def _clause_problem(clause: str, offset: int, local: list[Mention], groups: list
     if code:
         return code
     if not generic:
+        general = not local and not THIS_POSITION.search(clause)
         for name, pattern in DETECTORS:
+            if facts.open and (name in facts.free or (general and name in facts.general)
+                               or (name in facts.denied and NEGATION.search(clause))
+                               or (name == "material" and "material" in facts.denied and MATERIAL_LEVEL.search(clause)
+                                   and not EVENT.search(clause))):
+                continue
             for match in pattern.finditer(clause):
                 if not _overlaps(match.span(), spans):
                     return name
     if not _pieces_ok(clause, offset, mentions, seen, facts):
         return "piece_on"
-    return _wording_problem(clause, local, spans, generic)
+    return _wording_problem(clause, local, spans, generic, facts)
 
 
 def _claims_ok(text: str, facts: Facts, history: list[list[Placed]], pending: list[tuple[str, str]],
@@ -1376,10 +1481,79 @@ def _shown(text: str, used: list[Claim]) -> str:
     return text.replace(POISON, "[?]")
 
 
+# Claims that state a kind of fact is absent ("material is level", "no forced mate") do not let the text state one.
+ABSENT = re.compile(r"materiál vyrovnaný|material is level|stejná|roughly equal|neukazují vynucený mat|show no forced"
+                    r"|nedává šach|is not check|není v šachu|is not in check|není to mat|not mate|nemá žádnou"
+                    r"|has no direct|napaden\w*, ale kryt\w*|attacked but defended", re.IGNORECASE)
+DEFENDED_CLAIM = re.compile(r"napaden\w*, ale kryt\w*|attacked but defended", re.IGNORECASE)
+# "tady", "v této pozici", "here": a sentence about the board, not a general definition.
+THIS_POSITION = re.compile(r"\b(?:tady|zde|teď|tuhle|téhle|této|tomhle|tímhle|tímto|here|now|this position|this move)\b",
+                           re.IGNORECASE)
+
+
+def open_support(facts: Facts) -> None:
+    """In open mode: the kinds of facts verified claims state, and the squares and numbers they or the question name.
+    ``"*"`` in ``facts.allowed`` (a general question about a chess term) frees every kind in general sentences only
+    (``facts.general``): "a fork attacks two pieces at once", not "here 8… d5 was a fork"."""
+    free, named, denied, taken = set(), set(facts.allowed), set(), set()
+    for claim in facts.claims.values():
+        for text in (claim.cs, claim.en):
+            named.update(t.lower() for t in re.findall(r"(?<!\w)(?:[a-h][1-8]|\d+)(?!\w)", text))
+            for match in CAPTURE.finditer(text):
+                taken.add(_piece_type(match.group("piece") or match.group("piece2")))
+            for match in EVENT.finditer(text):
+                taken.update(_piece_type(w) for w in re.findall(rf"\b(?:{PIECE_WORDS})(?!\w)", match.group(0), re.I))
+            kinds = {name for name, pattern in DETECTORS if pattern.search(text)}
+            if ABSENT.search(text):
+                # "attacked but defended" still states a defence; it only denies a threat or a material change.
+                if DEFENDED_CLAIM.search(text):
+                    free.update(kinds & {"defence"})
+                    kinds -= {"defence"}
+                denied.update(kinds)
+                continue
+            free.update(kinds)
+    general = {name for name, _pattern in DETECTORS} - free if "*" in facts.allowed else set()
+    facts.free, facts.named, facts.denied = frozenset(free), frozenset(named), frozenset(denied)
+    facts.taken, facts.general = frozenset(taken), frozenset(general)
+
+
+# "Soupeř teď nemá přímou hrozbu", "the lines show no forced mate": the clause denies a kind of fact.
+NEGATION = re.compile(r"\b(?:není|nejsou|nemá|nemáš|nehrozí|neukazuj\w*|nevede|nedává|nikdo|nic|žádn\w*|no|not|"
+                      r"nothing|none|neither|isn[’']t|aren[’']t|doesn[’']t|don[’']t|without)\b", re.IGNORECASE)
+# "Material is equal", "materiál je vyrovnaný": what a "material is level" claim states.
+MATERIAL_LEVEL = re.compile(r"\b(?:equal|level|even|balanced|vyrovnan\w*|stejn\w*)\b", re.IGNORECASE)
+# The standing of a side in words, with no move named: "Nikdo tu nestojí lépe", "you are slightly better".
+STANDING_LEVEL = re.compile(r"\b(?:neither|nobody|no\s+one|nikdo|žádn\w+\s+(?:ze\s+)?stran\w*|ani\s+jedn\w+\s+stran\w*"
+                            r"|(?:roughly\s+)?(?:equal|level)|vyrovnan\w*)\b", re.IGNORECASE)
+STANDING_YOU = re.compile(r"\b(?:you(?:[’']re)?|stojíš|máš|jsi|tvoje\s+pozice|your\s+position)\b", re.IGNORECASE)
+STANDING_THEM = re.compile(r"\b(?:opponent\w*|soupeř\w*|they|stojí\s+lépe\s+soupeř)\b", re.IGNORECASE)
+COMPARE_UP = re.compile(r"\b(?:better|stronger|lépe|lepší|silnější)\b", re.IGNORECASE)
+COMPARE_DOWN = re.compile(r"\b(?:worse|weaker|hůř|hůře|horší|slabší)\b", re.IGNORECASE)
+UP_BANDS = {"won", "big", "better", "slight"}
+DOWN_BANDS = {"lost", "worse", "slightly_worse"}
+
+
+def _standing_ok(clause: str, facts: Facts) -> bool:
+    """Open mode: a clause comparing the sides with no move named agrees with the engine's standing."""
+    band = facts.standing
+    if band is None or not (COMPARE_UP.search(clause) or COMPARE_DOWN.search(clause) or STANDING_LEVEL.search(clause)):
+        return False
+    if STANDING_LEVEL.search(clause):
+        return band == "level"
+    up = COMPARE_UP.search(clause) is not None
+    if STANDING_THEM.search(clause):
+        return band in (DOWN_BANDS if up else UP_BANDS)
+    if STANDING_YOU.search(clause):
+        return band in (UP_BANDS if up else DOWN_BANDS)
+    return False
+
+
 def check(text: str, facts: Facts, lang: str = "cs") -> Checked:
     paragraphs, dropped = [], 0
     citations: set[str] = set()
     history: list[list[Placed]] = []
+    if facts.open:
+        open_support(facts)
     if facts.topic is not None:
         board = chess.Board(facts.topic[0])
         move = chess.Move.from_uci(facts.topic[1])

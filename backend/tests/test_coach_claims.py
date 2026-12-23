@@ -1113,16 +1113,22 @@ def test_question_about_my_move_requires_check_and_targets_of_the_selected_move_
 def test_named_piece_and_target_or_unverifiable_question():
     board = board_after(["Nf3"])
     lines = {(board.fen(), None): [(["e7e5"], 0)]}
-    for lang, question, unknown, expected, unavailable in (
+    for lang, question, unknown, expected, unavailable, wrong in (
         ("en", "Does my knight on f3 attack e5?", "What does my rook on f3 attack?",
-         "In this position your knight on f3 attacks e5.", "I can't verify that reliably right now."),
+         "In this position your knight on f3 attacks e5.", "I can't verify that reliably right now.",
+         "Your rook on f3 attacks e5."),
         ("cs", "Napadá můj jezdec na f3 pole e5?", "Co napadá moje věž na f3?",
-         "V této pozici napadá tvůj jezdec na f3 pole e5.", "Tohle teď neumím spolehlivě ověřit."),
+         "V této pozici napadá tvůj jezdec na f3 pole e5.", "Tohle teď neumím spolehlivě ověřit.",
+         "Tvoje věž na f3 napadá pole e5."),
     ):
         answer, prompts = ask(question, board.fen(), "white", lines, [required_citations], lang)
         assert len(prompts) == 1 and answer["answer"]["text"] == expected
-        answer, prompts = ask(unknown, board.fen(), "white", lines, ["unused"], lang)
-        assert not prompts and answer["answer"]["text"] == unavailable
+        # A question the reader cannot place goes to the model; its claim about a rook that is not there is
+        # rejected and the answer comes from the computed facts, never as a bare "cannot verify".
+        answer, prompts = ask(unknown, board.fen(), "white", lines, ["{}", wrong], lang)
+        text = plain(answer["answer"]["text"])
+        assert len(prompts) == 4 and text and text != unavailable
+        assert "rook on f3" not in text and "věž na f3" not in text
 
 
 def test_questions_read_move_numbers_and_sides_in_both_notations():
@@ -1240,3 +1246,321 @@ def test_move_lesson_rejects_free_prose_and_keeps_the_consequence_separate_from_
         text = asyncio.run(coach.explain("user-1", game, analysis, 0, "en"))["text"]
         assert not model.prompts and "Nf3" not in text and "[T" not in text and "Qh5" not in text
         assert "knight on c6" in text and "cxd4" in text and "pawn on d4" in text
+
+
+# ------------------------------------------------------ open questions in plain words
+
+# Black's knight on e5 is attacked by the queen on e2; 9… f6 defends it. Castling instead leaves it to 10. Qxe5.
+PINNED_KNIGHT = "e4 e5 Nf3 Nc6 Bb5 Nf6 O-O Bc5 Nc3 Bd4 Nxd4 exd4 Nd5 Nxd5 exd5 Ne5 Qe2 f6".split()
+READ_CASTLE = json.dumps({"kind": "hypothetical", "polar": True, "focus": ["e5"],
+                          "lines": [{"start": "before", "moves": ["O-O", "Qxe5"]}]})
+
+
+def open_game(moves: list[str], cls: str = "best"):
+    board, fens, ucis = chess.Board(), [chess.STARTING_FEN], []
+    for san in moves:
+        move = board.parse_san(san)
+        ucis.append(move.uci())
+        board.push(move)
+        fens.append(board.fen())
+    positions = [{"fen": fen} for fen in fens]
+    analysis = {"positions": positions,
+                "moves": [{"uci": uci, "san": san, "cls": cls} for uci, san in zip(ucis, moves)]}
+    game = {"gameId": "g-open", "humanColor": "black", "moves": [{"uci": uci} for uci in ucis]}
+    return game, analysis
+
+
+def castle_lines():
+    """f6 holds; castling instead lets the queen take the knight for nothing."""
+    before = board_after(PINNED_KNIGHT[:-1])
+    after = board_after(PINNED_KNIGHT)
+    return {(before.fen(), None): [(["f7f6", "f2f4", "e8g8"], 40)],
+            (before.fen(), "e8g8"): [(["e8g8", "e2e5", "d7d6", "e5g3", "d8f6", "b5e2"], 420)],
+            (after.fen(), None): [(["f2f4", "e8g8", "f4e5"], 40), (["a2a3", "e8g8"], 30)]}
+
+
+def test_castling_sacrifice_question_is_answered_from_the_engine_line():
+    """The question that once got only "I can't verify that": castling instead of 9… f6, is losing the knight to the
+    queen a sacrifice? The model reads it into a line, the engine computes it and the answer says no."""
+    game, analysis = open_game(PINNED_KNIGHT)
+    for lang, question, answer, wanted in (
+        ("cs", "Ale pokud udělám rošádu tak přijdu o jezdce jeho dámou, je to tedy oběť?",
+         "Ne, není to oběť. Po 9… O-O 10. Dxe5 přijdeš o jezdce a nic za něj nedostaneš. "
+         "Proto bylo 9… f6 dobré: kryje tvého jezdce na e5.",
+         ("Ne, ", "přijdeš o jezdce", "9… f6")),
+        ("en", "But if I castle I lose the knight to his queen, so is it a sacrifice?",
+         "No, it is not a sacrifice. After 9… O-O 10. Qxe5 you lose your knight and get nothing for it. "
+         "That is why 9… f6 was good: it defends your knight on e5.",
+         ("No, ", "you lose your knight", "9… f6")),
+    ):
+        model = Model(READ_CASTLE, answer)
+        coach = Coach(MemoryRepository(), model, DeepEngines(castle_lines()), make_settings())
+        result = asyncio.run(coach.ask("user-1", game, analysis, 18, [], question, lang))
+        text = plain(result["answer"]["text"])
+        assert len(model.prompts) == 2 and all(w in text for w in wanted), text
+        facts = plain(model.prompts[1])
+        assert ("9… O-O proto není oběť, ale ztráta materiálu bez náhrady" if lang == "cs" else
+                "so 9… O-O is not a sacrifice but material lost for nothing") in facts
+        assert ("tah 9… f6 kryje tvého jezdce na e5" if lang == "cs" else "9… f6 defends your knight on e5") in facts
+        line = next(v for v in result["answer"]["variants"] if v["id"] == "ask-line-1")
+        assert line["moves"][:2] == ["e8g8", "e2e5"] and line["fen"] == board_after(PINNED_KNIGHT[:-1]).fen()
+
+
+def test_open_answer_falls_back_to_the_computed_facts():
+    """A model that keeps inventing (or is down) still leaves a useful answer about the asked line, never "I can't"."""
+    game, analysis = open_game(PINNED_KNIGHT)
+    for lang, question, invented, wanted in (
+        ("cs", "Co kdybych místo toho udělal rošádu? Je to oběť?", "Po 9… O-O 10. Dxe5 získáš dámu.",
+         ("Ne, ", "přijdeš o jezdce", "není oběť")),
+        ("en", "What if I had castled instead? Is it a sacrifice?", "After 9… O-O 10. Qxe5 you win the queen.",
+         ("No, ", "you lose a knight", "not a sacrifice")),
+    ):
+        model = Model(READ_CASTLE, invented)
+        coach = Coach(MemoryRepository(), model, DeepEngines(castle_lines()), make_settings())
+        text = plain(asyncio.run(coach.ask("user-1", game, analysis, 18, [], question, lang))["answer"]["text"])
+        assert len(model.prompts) == 4 and all(w in text for w in wanted), text
+        assert "neumím" not in text and "can't" not in text and "queen" not in text.split(".")[0].replace("Qxe5", "")
+
+    class Down(Model):
+        async def complete(self, *_a, **_kw):
+            raise RuntimeError("model down")
+
+    coach = Coach(MemoryRepository(), Down(), DeepEngines(castle_lines()), make_settings())
+    text = plain(asyncio.run(coach.ask("user-1", game, analysis, 18, [], "Co mi teď hrozí?", "cs"))["answer"]["text"])
+    assert text and "neumím" not in text and "10. f4" in text
+
+
+def test_open_question_in_a_branch_and_off_topic():
+    """A question inside a branch is read in that position; an off-topic one gets a polite answer."""
+    game, analysis = open_game(PINNED_KNIGHT)
+    castled = board_after(PINNED_KNIGHT[:-1])
+    castled.push_san("O-O")
+    lines = {(castled.fen(), None): [(["e2e5", "d7d6", "e5g3"], 420)]}
+    read = json.dumps({"kind": "threat", "polar": False, "focus": [], "lines": []})
+    for lang, question, wanted in (("cs", "Co mi teď hrozí?", "soupeř hrozí tahem 10. Dxe5 vzít tvého jezdce na e5"),
+                                   ("en", "What is my opponent threatening?",
+                                    "the opponent threatens 10. Qxe5 to take your knight on e5")):
+        model = Model(read, lambda prompt: "[" + re.findall(rf"\[(T\d+)\] {re.escape(wanted)}\"", plain(prompt))[0] + "].")
+        coach = Coach(MemoryRepository(), model, DeepEngines(lines), make_settings())
+        result = asyncio.run(coach.ask("user-1", game, analysis, 17, ["e8g8"], question, lang))
+        assert result["moves"] == ["e8g8"] and plain(result["answer"]["text"]).lower().startswith(wanted.lower())
+    for lang, question, polite in (("cs", "Jaké bude zítra počasí?", "jsem šachový trenér"),
+                                   ("en", "What's the weather tomorrow?", "I'm your chess coach")):
+        model = Model(json.dumps({"kind": "off_topic", "polar": False, "focus": [], "lines": []}), "unused")
+        coach = Coach(MemoryRepository(), model, DeepEngines(castle_lines()), make_settings())
+        result = asyncio.run(coach.ask("user-1", game, analysis, 18, [], question, lang))
+        assert len(model.prompts) == 1 and polite in result["answer"]["text"] and not result["answer"]["variants"]
+
+
+def test_plain_questions_go_to_the_model_reading_and_notation_to_the_exact_reader():
+    game, analysis = open_game(PINNED_KNIGHT)
+    for question in ("Co když udělám rošádu?", "Je to oběť?", "Proč ne rošáda?", "Co mi hrozí?", "Jaký je tady plán?",
+                     "Kde mám slabinu?", "Můžu vzít pěšce?", "What if I castle?", "Where is my weakness?"):
+        model = Model(json.dumps({"kind": "plan", "polar": False, "focus": [], "lines": []}), "Hraj dál.")
+        coach = Coach(MemoryRepository(), model, DeepEngines(castle_lines()), make_settings())
+        asyncio.run(coach.ask("user-1", game, analysis, 18, [], question, "cs"))
+        assert '"questionLanguage"' in model.prompts[0], question
+    model = Model(lambda prompt: required_citations(prompt))
+    coach = Coach(MemoryRepository(), model, DeepEngines(castle_lines()), make_settings())
+    asyncio.run(coach.ask("user-1", game, analysis, 18, [], "Proč ne 10. f4?", "cs"))
+    assert '"questionLanguage"' not in model.prompts[0]
+
+
+def test_castling_that_is_no_longer_possible_is_explained_not_guessed():
+    """The king has already moved: the answer says so (model or fallback), instead of inventing a reason."""
+    moves = "e4 e5 Nf3 Nc6 Bc4 Ke7 Nc3 d6".split()
+    game, analysis = open_game(moves)
+    lines = {(board_after(moves).fen(), None): [(["d2d4", "c8g4"], 30)]}
+    read = json.dumps({"kind": "why_not", "polar": False, "focus": [], "lines": []})
+    for lang, question, wanted in (("cs", "Proč tady nemůžu udělat rošádu?", "tvůj král už se pohnul z výchozího pole"),
+                                   ("en", "Why can't I castle here?", "your king has already left its starting square")):
+        model = Model(read, lambda prompt: "[" + re.findall(rf"\[(T\d+)\] {re.escape(wanted)}", plain(prompt))[0] + "].")
+        coach = Coach(MemoryRepository(), model, DeepEngines(lines), make_settings())
+        text = plain(asyncio.run(coach.ask("user-1", game, analysis, 8, [], question, lang))["answer"]["text"])
+        assert wanted.lower() in text.lower() and len(model.prompts) == 2, text
+
+    class AnswerDown(Model):
+        async def complete(self, *_a, **kw):
+            if kw.get("purpose") == "ask-read":
+                return read
+            raise RuntimeError("model down")
+
+    coach = Coach(MemoryRepository(), AnswerDown(), DeepEngines(lines), make_settings())
+    text = plain(asyncio.run(coach.ask("user-1", game, analysis, 8, [], "Proč nemůžu udělat rošádu?", "cs"))["answer"]["text"])
+    assert text.lower().startswith("tvůj král už se pohnul"), text
+
+
+def test_a_move_that_removes_the_threat_may_be_said_to_stop_it():
+    """"That stops the threat to your bishop" is accepted only for a move after which the threat is gone."""
+    moves = "e4 e5 Nf3 Nc6 Bc4 Nf6 Nc3 d5".split()
+    game, analysis = open_game(moves)
+    game["humanColor"] = "white"
+    board = board_after(moves)
+    lines = {(board.fen(), None): [(["e4d5", "f6d5"], 20)],
+             (board.fen(), "h2h3"): [(["h2h3", "d5c4"], -350)]}
+    null = board.copy(stack=False)
+    null.push(chess.Move.null())
+    lines[(null.fen(), None)] = [(["d5c4", "d1e2"], -350)]
+    for line, answer, ok in ((["exd5"], "Yes, take the pawn with 5. exd5. That stops the threat to your bishop on c4.", True),
+                             (["h3"], "No, 5. h3 is worse. That stops the threat to your bishop on c4.", False)):
+        read = json.dumps({"kind": "capture", "polar": True, "focus": [], "lines": [{"start": "now", "moves": line}]})
+        model = Model(read, answer, answer, answer)
+        coach = Coach(MemoryRepository(), model, DeepEngines(lines), make_settings())
+        text = plain(asyncio.run(coach.ask("user-1", game, analysis, 8, [], "Should I take the pawn?", "en"))["answer"]["text"])
+        assert (text == plain(answer)) == ok and (len(model.prompts) == 2) == ok, text
+
+def test_open_answers_may_deny_a_verdict_or_say_the_material_is_level():
+    """Plain sentences the open validator once rejected though the facts said exactly that."""
+    from tomchess.coach.validate import Facts, check
+
+    board = board_after(PINNED_KNIGHT[:-1])
+
+    def facts(grade):
+        f = Facts(you=chess.BLACK)
+        f.root(board)
+        f.add_line(["f6"], board, detail=True)
+        f.grade("f6", grade, board)
+        f.add_claim("v této pozici je materiál vyrovnaný", "in this position material is level")
+        f.add_claim("soupeř teď nemá žádnou přímou hrozbu", "the opponent has no direct threat right now")
+        f.add_claim("tah 9… f6 kryje tvého jezdce na e5", "9… f6 defends your knight on e5")
+        f.open, f.standing = True, "level"
+        return f
+
+    for text, grade, ok in (
+        ("9… f6 defended your knight on e5, but it was a blunder.", "blunder", True),
+        ("9… f6 defended your knight on e5, but it wasn’t a good move.", "blunder", True),
+        ("9… f6 defended your knight on e5, but it wasn’t a good move.", "best", False),
+        ("Zahrál jsi 9… f6, ale nebyl to dobrý tah.", "mistake", True),
+        ("9… f6 defended your knight on e5, but it was a good move.", "blunder", False),
+        ("Your opponent has no direct threat right now.", "blunder", True),
+        ("Material is equal.", "blunder", True),
+        ("Materiál je vyrovnaný.", "blunder", True),
+        ("Material is equal, and you win a pawn.", "blunder", False),
+    ):
+        rejected = check(text, facts(grade), "cs" if text.startswith(("Zahrál", "Materiál")) else "en").rejected
+        assert (not rejected) == ok, (text, grade, rejected)
+
+def test_open_answers_read_the_subject_the_owner_and_a_parried_mate():
+    """"jeho dáma vezme tvého pěšce" (the queen is the subject), "your opponent's knight" (not yours) and "3… g6 stops
+    the mate" (the threat is gone after it), each against the board."""
+    from tomchess.coach import asking
+    from tomchess.coach.validate import Facts, check
+
+    board = board_after("e4 e5 Bc4 Nc6 Qh5".split())
+    null = board.copy(stack=False)
+    null.push(chess.Move.null())
+    mate = chess.Move.from_uci("h5f7")
+    assert asking.parry_claim(null, mate, board, chess.Move.from_uci("g7g6"))
+    assert asking.parry_claim(null, mate, board, chess.Move.from_uci("d8e7"))
+    assert asking.parry_claim(null, mate, board, chess.Move.from_uci("a7a6")) is None
+
+    def facts():
+        f = Facts(you=chess.BLACK)
+        f.root(board)
+        f.add_line(["g6", "Df3"], board, endorse_from=0)
+        f.add_line(["Dxf7#"], null, endorse_from=0, detail=True)
+        f.add_claim("soupeř hrozí tahem 4. Dxf7# vzít tvého pěšce na f7", "the opponent threatens 4. Qxf7# to take your pawn on f7")
+        f.add_claim("4. Dxf7# dává mat", "4. Qxf7# is checkmate")
+        f.add_claim("po 3… g6 napadá tvůj pěšec na g6 soupeřovu dámu na h5",
+                    "after 3… g6 your pawn on g6 attacks the opponent's queen on h5")
+        f.add_claim("tvůj jezdec na c6 kryje pěšce na e5", "your knight on c6 defends the pawn on e5")
+        f.parries.add((board.fen(), "g7g6"))
+        f.open, f.standing = True, "level"
+        return f
+
+    for text, lang, ok in (
+        ("Soupeř ti hrozí matem tahem 4. Dxf7#: jeho dáma vezme tvého pěšce na f7.", "cs", True),
+        ("Soupeř ti hrozí matem tahem 4. Dxf7#: jeho dáma vezme tvého jezdce na c6.", "cs", False),
+        ("Zahraj 3… g6: tím matu zabráníš a zároveň napadneš soupeřovu dámu na h5.", "cs", True),
+        ("Play 3… g6: that stops the mate.", "en", True),
+        ("Play 3… Qe7: that stops the mate.", "en", False),
+        ("After 3… g6 your pawn attacks your opponent’s queen on h5.", "en", True),
+        ("After 3… g6 your pawn attacks your queen on h5.", "en", False),
+    ):
+        rejected = check(text, facts(), lang).rejected
+        assert (not rejected) == ok, (text, rejected)
+
+def test_a_line_the_engine_cut_inside_an_exchange_is_finished_before_counting_material():
+    """Stockfish may stop its line at "7. Sxf7+ Vxf7": the recapture 8. Jxf7 must be counted, not "only a pawn"."""
+    moves = "e4 e5 Nf3 Nc6 Bc4 Bc5 O-O Nf6 d3 d6 Ng5 O-O".split()
+    game, analysis = open_game(moves)
+    game["humanColor"] = "white"
+    board = board_after(moves)
+    cut = board.copy()
+    cut.push_san("Bxf7+")
+    cut.push_san("Rxf7")
+    lines = {(board.fen(), None): [(["c2c3", "h7h6"], 20)],
+             (board.fen(), "c4f7"): [(["c4f7", "f8f7"], -250)],
+             (cut.fen(), None): [(["g5f7", "g8f7", "c2c3"], -250)]}
+    read = json.dumps({"kind": "hypothetical", "polar": True, "focus": [],
+                       "lines": [{"start": "current", "moves": ["Bxf7+"]}]})
+    model = Model(read, "Ne.")
+    coach = Coach(MemoryRepository(), model, DeepEngines(lines), make_settings())
+    result = asyncio.run(coach.ask("user-1", game, analysis, 12, [], "Is it a good idea to sacrifice my bishop?", "en"))
+    facts = plain(model.prompts[1])
+    assert "7. Bxf7+ Rxf7 8. Nxf7 Kxf7" in facts and "win only a pawn" not in facts, facts
+    assert "you lose a bishop and a knight but win a rook and a pawn" in facts
+    assert "two minor pieces are usually worth more than a rook and a pawn" in facts
+    line = next(v for v in result["answer"]["variants"] if v["id"] == "ask-line-1")
+    assert line["moves"][:4] == ["c4f7", "f8f7", "g5f7", "g8f7"]
+def test_a_threat_that_wins_a_piece_a_move_later_is_named_and_a_defended_piece_may_be_called_defended():
+    """"Co mi teď hrozí?" after 9… f6: 10. f4 attacks the pinned knight, which falls only on the next move (11. fxe5).
+    The answer may say so and may call the knight defended; a capture of a piece no fact mentions is rejected."""
+    game, analysis = open_game(PINNED_KNIGHT)
+    after = board_after(PINNED_KNIGHT)
+    lines = castle_lines()
+    lines[(after.fen(), None)] = [(["f2f4", "e8g8", "f4e5", "f6e5", "d5d6"], 260)]
+    read = json.dumps({"kind": "threat", "polar": False, "focus": [], "lines": []})
+    for lang, question, answer, claim in (
+        ("cs", "Co mi teď hrozí?",
+         "Hrozí ti 10. f4: soupeř pěšcem napadne tvého jezdce na e5. Jezdec je sice krytý, ale v ověřené variantě "
+         "ho soupeř sebere tahem 11. fxe5.",
+         "soupeř hrozí tahem 10. f4 a ve variantě pak tahem 11. fxe5 vezme tvého jezdce na e5"),
+        ("en", "What is my opponent threatening?",
+         "Your opponent threatens 10. f4, attacking your knight on e5. The knight is defended, but in the line your "
+         "opponent then takes it with 11. fxe5.",
+         "the opponent threatens 10. f4 and in the line then takes your knight on e5 with 11. fxe5"),
+    ):
+        model = Model(read, answer)
+        coach = Coach(MemoryRepository(), model, DeepEngines(lines), make_settings())
+        text = plain(asyncio.run(coach.ask("user-1", game, analysis, 18, [], question, lang))["answer"]["text"])
+        assert claim in plain(model.prompts[1]) and len(model.prompts) == 2 and text == plain(answer), text
+
+    wrong = "Hrozí ti 10. f4 a soupeř ti pak sebere dámu."
+    model = Model(read, wrong, wrong, wrong)
+    coach = Coach(MemoryRepository(), model, DeepEngines(lines), make_settings())
+    text = plain(asyncio.run(coach.ask("user-1", game, analysis, 18, [], "Co mi teď hrozí?", "cs"))["answer"]["text"])
+    assert len(model.prompts) == 4 and "dámu" not in text and "jezdce" in text, text
+
+def test_a_question_about_a_term_frees_general_sentences_but_not_the_term_applied_to_the_board():
+    """"Co je to vidlička?" may be answered in general; "here 8… d5 was a pawn fork" still needs a computed fact."""
+    from tomchess.coach.validate import Facts, check
+
+    board = board_after("e4 e5 Nf3 Nc6 Bc4 Bc5 c3 Nf6 d4 exd4 cxd4 Bb4+ Bd2 Bxd2+ Nbxd2 d5".split())
+    f = Facts(you=chess.WHITE)
+    f.root(board)
+    f.add_line(["exd5", "Jxd5"], board, endorse_from=0)
+    f.add_claim("8… d5 napadá tvého střelce na c4", "8… d5 attacks your bishop on c4")
+    f.allowed, f.open, f.standing = {"*"}, True, "level"
+    for text, ok in (("Vidlička je dvojí útok: jedna figura napadne dva cíle najednou.", True),
+                     ("Tady ti soupeř dal pěšcovou vidličku.", False),
+                     ("Soupeřův pěšec po 8… d5 napadá tvého střelce na c4.", True)):
+        assert (not check(text, f, "cs").rejected) == ok, text
+
+def test_a_free_capture_is_a_threat_even_when_the_position_is_already_lost():
+    """After 10. f4 it is your move and the game is lost either way, so the expected score hardly moves; fxe5 still
+    wins your pinned knight and must be named as the threat, not "no direct threat"."""
+    moves = PINNED_KNIGHT + ["f4"]
+    game, analysis = open_game(moves)
+    board = board_after(moves)
+    null = board.copy(stack=False)
+    null.push(chess.Move.null())
+    lines = {(board.fen(), None): [(["e8g8", "f4e5", "f6e5"], 700)],
+             (null.fen(), None): [(["f4e5", "f6e5", "d5d6"], 900)]}
+    read = json.dumps({"kind": "threat", "polar": False, "focus": [], "lines": []})
+    model = Model(read, "Hrozí ti 11. fxe5: soupeř ti vezme jezdce na e5.")
+    coach = Coach(MemoryRepository(), model, DeepEngines(lines), make_settings())
+    text = plain(asyncio.run(coach.ask("user-1", game, analysis, 19, [], "Co mi teď hrozí?", "cs"))["answer"]["text"])
+    facts = plain(model.prompts[1])
+    assert "soupeř hrozí tahem 11. fxe5 vzít tvého jezdce na e5" in facts and "nemá žádnou přímou" not in facts, facts
+    assert text == "Hrozí ti 11. fxe5: soupeř ti vezme jezdce na e5.", text

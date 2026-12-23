@@ -321,7 +321,7 @@ export const cs = {
   "ask.label": "Otázka k pozici na šachovnici",
   "ask.placeholder": "Třeba: Proč ne Jf3?",
   "ask.send": "Zeptat se",
-  "ask.sending": "Trenér odpovídá…",
+  "ask.sending": "Trenér přemýšlí…",
   "ask.at": "k pozici po {move}",
   "ask.atStart": "k výchozí pozici",
   "ask.checked": "Rozumím: ptáš se na tah {move}.",
