@@ -28,7 +28,7 @@ interface Options {
   /** The opponent is to move at the end of the line and should answer. */
   want: boolean;
   /** The answer to ``moves``; the caller keeps it only when the line is still the same. */
-  onReply: (moves: string[], reply: BranchReply) => void;
+  onReply: (moves: string[], reply: BranchReply | { gameOver: string }) => void;
 }
 
 /**
@@ -43,7 +43,6 @@ export function useBranchBot({ gameId, anchorPly, moves, want, onReply }: Option
   const ready = useRef(app.ensureReady);
   reply.current = onReply;
   ready.current = app.ensureReady;
-  const line = moves.join(" ");
 
   useEffect(() => {
     if (!want) {
@@ -52,7 +51,6 @@ export function useBranchBot({ gameId, anchorPly, moves, want, onReply }: Option
     }
     const controller = new AbortController();
     const { signal } = controller;
-    const asked = line ? line.split(" ") : [];
     const started = Date.now();
     setPhase("thinking");
     void (async () => {
@@ -60,19 +58,20 @@ export function useBranchBot({ gameId, anchorPly, moves, want, onReply }: Option
         if (!signal.aborted) setPhase("error");
         return;
       }
+      if (signal.aborted) return;
       for (let tries = 0; ; tries++) {
         try {
-          const answer = await api.branchReply(gameId, { ply: anchorPly, moves: asked }, signal);
+          const answer = await api.branchReply(gameId, { ply: anchorPly, moves }, signal);
           await sleep(Math.max(0, MIN_THINK_MS - (Date.now() - started)), signal);
           if (signal.aborted) return;
           setPhase("idle");
-          reply.current(asked, answer);
+          reply.current(moves, answer);
           return;
         } catch (error) {
           if (signal.aborted) return;
-          // The position ended or it is the player's move after all: nothing to answer.
-          if (error instanceof ApiError && (error.code === "game_over_position" || error.code === "not_bot_turn")) {
+          if (error instanceof ApiError && error.code === "game_over_position") {
             setPhase("idle");
+            reply.current(moves, { gameOver: typeof error.body.gameOver === "string" ? error.body.gameOver : "draw" });
             return;
           }
           if (!isTransient(error) || tries >= RETRY_MS.length) {
@@ -86,7 +85,7 @@ export function useBranchBot({ gameId, anchorPly, moves, want, onReply }: Option
       }
     })();
     return () => controller.abort();
-  }, [gameId, anchorPly, line, want, attempt]);
+  }, [gameId, anchorPly, moves, want, attempt]);
 
   return { phase: want ? phase : "idle", retry: () => setAttempt((n) => n + 1) };
 }

@@ -9,7 +9,7 @@ export interface LiveEval {
 }
 
 export interface LiveEvalState {
-  /** Latest evaluation; it may still belong to the previous position (see ``evalFor``). */
+  /** Latest evaluation, keyed so a render before the effect cannot show it for another position. */
   result: LiveEval | null;
   /** Key of the position ``result`` belongs to. */
   forKey: string | null;
@@ -42,14 +42,14 @@ export function useLiveEval(
   useEffect(() => {
     const mine = ++seq.current;
     if (!request || !key) {
-      setState((s) => ({ ...s, loading: false, error: null }));
+      setState({ result: null, forKey: null, loading: false, error: null });
       return;
     }
     if (stored) {
       setState({ result: stored, forKey: key, loading: false, error: null });
       return;
     }
-    setState((s) => ({ ...s, loading: true, error: null }));
+    setState({ result: null, forKey: key, loading: true, error: null });
     const controller = new AbortController();
     const timer = window.setTimeout(async () => {
       try {

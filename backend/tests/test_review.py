@@ -498,6 +498,59 @@ def test_alternative_game_bot_answers_from_any_review_position_and_stores_nothin
     assert coached.client.get(f"/api/games/{gid}").json()["moves"] == body["game"]["moves"]
 
 
+def test_alternative_game_reports_automatic_draw_before_or_after_the_reply(coached):
+    gid = finished_game(coached)["game"]["id"]
+    moves = ["g1f3", "g8f6", "f3g1", "f6g8"] * 4
+    coached.fake.scripted = [moves[-1]]
+    reply = coached.post(f"/api/games/{gid}/branch/reply", {"ply": 0, "moves": moves[:-1]})
+    assert reply.status_code == 200 and reply.json()["gameOver"] == "fivefold_repetition"
+    ended = coached.post(f"/api/games/{gid}/branch/reply", {"ply": 0, "moves": moves})
+    assert ended.status_code == 422 and ended.json() == {"error": "game_over_position", "gameOver": "fivefold_repetition"}
+    assert coached.post(f"/api/games/{gid}/evaluate", {"ply": 0, "moves": moves}).json()["gameOver"] == "fivefold_repetition"
+
+
+def test_review_questions_accept_the_full_input_length(coached):
+    path = f"/api/games/{finished_game(coached)['game']['id']}/coach/ask"
+    for length in (301, 400, 401):
+        question = "Proč ne Sxf7?".ljust(length, "?")
+        res = coached.post(path, {"ply": 0, "question": question})
+        if length > 400:
+            assert res.status_code == 422
+        else:
+            assert res.status_code == 200 and res.json()["question"] == question
+
+
+def test_alternative_game_keeps_playing_and_coaching_past_200_plies(coached):
+    from tomchess.review import MAX_BRANCH_MOVES
+
+    base = f"/api/games/{finished_game(coached)['game']['id']}"
+    cycle = ["g1f3", "g8f6", "f3g1", "f6g8"]
+    # Three knight cycles between pawn moves avoid both fivefold repetition and the 75-move rule.
+    moves = []
+    for rank in (2, 3):
+        for file in "abcdegh":
+            moves += cycle * 3 + [f"{file}{rank}{file}{rank+1}", f"{file}{9-rank}{file}{8-rank}"]
+    moves += cycle
+    assert len(moves) == 200
+    assert coached.post(f"{base}/evaluate", {"ply": 0, "moves": moves}).json()["gameOver"] is None
+    moves.append("g1f3")
+    coached.fake.scripted = ["g8f6"]
+    reply = coached.post(f"{base}/branch/reply", {"ply": 0, "moves": moves})
+    assert reply.status_code == 200 and reply.json()["uci"] == "g8f6"
+    moves.append(reply.json()["uci"])
+    context = {"ply": 0, "moves": moves}
+    for path in ("evaluate", "branch/comment", "coach/ask"):
+        payload = {**context, "at": 200, "question": "Jak pokračovat?"}
+        result = coached.post(f"{base}/{path}", payload)
+        assert result.status_code == 200, result.text
+        if path == "branch/comment":
+            assert result.json()["uci"] == "g1f3" and result.json()["ply"] == 200
+        if path == "coach/ask":
+            assert result.json()["moves"] == moves
+    oversized = {"ply": 0, "moves": ["g1f3"] * (MAX_BRANCH_MOVES + 1)}
+    assert coached.post(f"{base}/evaluate", oversized).json()["detail"][0]["type"] == "too_long"
+
+
 def test_alternative_game_bot_keeps_the_games_level_and_an_import_gets_the_nearest_maia():
     from tomchess.review import branch_opponent
 

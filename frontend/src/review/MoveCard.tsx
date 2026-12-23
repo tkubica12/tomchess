@@ -66,9 +66,9 @@ export function MoveCard(props: MoveCardProps) {
       <span className="card__tab rv-tab">{t("review.moveTab", { n: number.replace(/\.$/, "") })}</span>
       <div className="card__head rv-move__head">
         <h2 id="rv-move-title" className="card__title rv-move__title">
-          <span>{mine ? t("review.yourMove") : t("review.theirMove")}</span> <span className="san san--title"><span className="rv-move__number">{number} </span>{san}</span>
+          <span>{t(props.branchStep ? "review.original" : mine ? "review.yourMove" : "review.theirMove")}</span> <span className="san san--title"><span className="rv-move__number">{number} </span>{san}</span>
         </h2>
-        {a && <span className={`stamp rv-stamp rv-stamp--${a.cls}`}>{capitalize(t(classLabelKey(a.cls)))}</span>}
+        {a && !props.branchStep && <span className={`stamp rv-stamp rv-stamp--${a.cls}`}>{capitalize(t(classLabelKey(a.cls)))}</span>}
       </div>
 
       {(explanation || loading) && (

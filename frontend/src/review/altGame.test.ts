@@ -37,6 +37,14 @@ describe("alternative game", () => {
     expect(outcomeOf(FENS[2])).toBeNull();
   });
 
+  it("counts repetitions across the fork and distinguishes automatic from claimable draws", () => {
+    const fens = positionsAfter(START, Array(4).fill(["g1f3", "g8f6", "f3g1", "f6g8"]).flat());
+    expect(outcomeOf(fens[12], fens.slice(0, 12))).toBeNull();
+    expect(outcomeOf(fens[16], fens.slice(0, 16))).toEqual({ kind: "draw", reason: "fivefold_repetition" });
+    expect(outcomeOf(START.replace(" 0 1", " 149 80"))).toBeNull();
+    expect(outcomeOf(START.replace(" 0 1", " 150 80"))).toEqual({ kind: "draw", reason: "seventyfive_moves" });
+  });
+
   it("keeps the last alternative game for this game, and drops one that no longer fits it", () => {
     const alt: AltGame = {
       anchorPly: 2,

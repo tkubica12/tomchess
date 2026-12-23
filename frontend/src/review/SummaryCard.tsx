@@ -41,11 +41,15 @@ export function SummaryCard({ game, analysis, retrying, onRetryCoach, onShowVari
     <section className="card rv-card rv-summary" aria-labelledby="rv-summary-title">
       <span className="card__tab rv-tab">{score}</span>
       <div className="card__head rv-summary__head">
-        <h2 id="rv-summary-title" className="sr-only">
-          {t("review.summary")}
+        <h2 id="rv-summary-title" className={activeVariant ? "card__title" : "sr-only"}>
+          {t(activeVariant ? "review.original" : "review.summary")}
         </h2>
-        <span className={`stamp stamp--big ${STAMP_CLASS[outcome]}`}>{t(OUTCOME_KEY[outcome])}</span>
-        <span className="rv-summary__reason">{reasonText(game.result?.reason)}</span>
+        {!activeVariant && (
+          <>
+            <span className={`stamp stamp--big ${STAMP_CLASS[outcome]}`}>{t(OUTCOME_KEY[outcome])}</span>
+            <span className="rv-summary__reason">{reasonText(game.result?.reason)}</span>
+          </>
+        )}
       </div>
       <div className="rv-summary__body">
         {analysis.opening && (

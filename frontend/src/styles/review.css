@@ -1769,17 +1769,12 @@ button.san--best:hover {
   margin: 0 var(--space-4) var(--space-3);
 }
 
-.rv-alt__foot {
-  display: grid;
-  gap: 0;
-  padding: var(--space-1) var(--space-4) var(--space-3);
-  border-top: 1px solid var(--card-rule);
-}
-
 .rv-alt__switches {
   display: flex;
   flex-wrap: wrap;
-  gap: 0 var(--space-5);
+  gap: 0 var(--space-3);
+  margin: 0 var(--space-4);
+  border-bottom: 1px solid var(--card-rule);
 }
 
 .rv-alt__switches .toggle {
@@ -1803,6 +1798,8 @@ button.san--best:hover {
 }
 
 .rv-alt__note {
+  padding: var(--space-2) var(--space-4) var(--space-3);
+  border-top: 1px solid var(--card-rule);
   font-size: var(--step--1);
   line-height: 1.4;
   color: var(--card-ink-2);
@@ -2172,6 +2169,10 @@ a.result__analysis--link:hover .result__analysis-label {
     order: 4;
   }
 
+  .review:is(.review--alt, .review--variant) .review__side .rv-ask {
+    order: 2;
+  }
+
   .review__side .rv-list {
     order: 5;
   }
@@ -2301,6 +2302,14 @@ a.result__analysis--link:hover .result__analysis-label {
   /* The way back into an alternative game sits right under the move it left from. */
   .review__tools {
     order: 3;
+  }
+
+  .review--variant .review__tools {
+    order: 2;
+  }
+
+  .review--alt :is(.rv-ask__input, .rv-ask__send, .rv-alt__switches .toggle) {
+    scroll-margin-bottom: calc(8rem + env(safe-area-inset-bottom));
   }
 
   .review__side .rv-ask {

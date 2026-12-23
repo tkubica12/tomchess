@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from typing import Annotated
 
 import chess
 from fastapi import BackgroundTasks, Depends, FastAPI
@@ -30,11 +31,12 @@ INTERNAL_FIELDS = ("id", "type", "userId", "_etag", "_rid", "_self", "_attachmen
                    "recentTips")
 # Engine settings of the bot each level needs; a stored opponent without them (an older ladder) is looked up anew.
 ENGINE_KEYS = {"maia": ("selfElo", "oppoElo"), "stockfish": ("skillLevel",)}
+MAX_BRANCH_MOVES = 1000
 
 
 class BranchIn(BaseModel):
     ply: int = Field(ge=0, le=1000)
-    moves: list[str] = Field(default_factory=list, max_length=200)
+    moves: list[Annotated[str, Field(min_length=4, max_length=5)]] = Field(default_factory=list, max_length=MAX_BRANCH_MOVES)
 
 
 class TryIn(BaseModel):
@@ -44,7 +46,7 @@ class TryIn(BaseModel):
 
 class BranchCommentIn(BranchIn):
     """The player's move ``at`` (an index into ``moves``) of an alternative game."""
-    at: int = Field(ge=0, le=199)
+    at: int = Field(ge=0, lt=MAX_BRANCH_MOVES)
     comments: bool = True
     confirm: bool = False
 
@@ -54,7 +56,7 @@ class ExplainIn(BaseModel):
 
 
 class AskIn(BranchIn):
-    question: str = Field(min_length=1, max_length=300)
+    question: str = Field(min_length=1, max_length=400)
 
 
 def branch_opponent(doc: dict) -> dict:
@@ -222,10 +224,13 @@ def register_review(app: FastAPI, repo, engines, games: GameService, coach: Coac
         await no_live_rated_game(user.user_id)
         doc = await finished_game(user.user_id, game_id)
         board = board_at(doc, body.ply, body.moves)
-        if board.is_game_over(claim_draw=False):
-            raise GameError(422, "game_over_position")
+        outcome = board.outcome(claim_draw=False)
+        if outcome is not None:
+            raise GameError(422, "game_over_position", detail={"gameOver": outcome.termination.name.lower()})
         if color_name(board.turn) == doc["humanColor"]:
             raise GameError(409, "not_bot_turn")
+        if len(body.moves) >= MAX_BRANCH_MOVES:
+            raise GameError(409, "branch_too_long")
         level = branch_opponent(doc)
         if not await engines.ensure_ready(timeout=30):
             raise GameError(503, "engines_not_ready")

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import type { DrawShape } from "chessground/draw";
 import type { Key } from "chessground/types";
 import { api } from "../api/client";
-import type { AnalysedPosition, BranchReply, Color, Eval, KeyMoment, MoveRecord, TryResult, Variant } from "../api/types";
+import type { AnalysedPosition, BranchReply, CoachAnswer, Color, Eval, KeyMoment, MoveRecord, TryResult, Variant } from "../api/types";
 import { useApp } from "../app/context";
 import { IconBack, IconBranch, IconFirst, IconFlip, IconLast, IconNext, IconPrev, IconReturn, IconX } from "../app/icons";
 import { Board } from "../game/Board";
@@ -29,6 +29,7 @@ import { formatDate, t, tCode } from "../i18n";
 import { AltCard, type AltStatus } from "./AltCard";
 import { AskCard, type AskContext } from "./AskCard";
 import { ClassGlyph } from "./ClassGlyph";
+import { tMove } from "./CoachProse";
 import { EvalBar, PositionFacts } from "./EvalBar";
 import { EvalGraph, type GraphMarker } from "./EvalGraph";
 import { KeyMomentsCard } from "./KeyMomentsCard";
@@ -42,6 +43,7 @@ import {
   leaveGame,
   loadAlt,
   loadCoachComments,
+  MAX_BRANCH_MOVES,
   markAltSeen,
   moverAt,
   outcomeOf,
@@ -51,7 +53,7 @@ import {
   takeBack,
   type AltGame,
 } from "./altGame";
-import { branchPlay, branchSeek, movePrefix, plyOfFen, samePosition } from "./branch";
+import { branchPlay, branchSeek, lineAnchor, movePrefix, plyOfFen, samePosition } from "./branch";
 import { MARKED } from "./classes";
 import { expectedPoints } from "./evalFormat";
 import { TONE_BRUSH, type Anchor, type BranchKind, type ShownVariant, type Tone } from "./model";
@@ -122,6 +124,7 @@ export function ReviewScreen({ gameId, initialPly }: { gameId: string; initialPl
   const [queueError, setQueueError] = useState<string | null>(null);
   const trySeq = useRef(0);
   const stageRef = useRef<HTMLDivElement>(null);
+  const focusRef = useRef<HTMLDivElement>(null);
   const languageAsked = useRef(false);
 
   useEffect(() => {
@@ -174,6 +177,11 @@ export function ReviewScreen({ gameId, initialPly }: { gameId: string; initialPl
     saveAlt(gameId, mode.alt);
   }, [mode, gameId]);
 
+  // A long question thread can leave the desktop panel scrolled below the new game's controls.
+  useEffect(() => {
+    if (mode.kind === "alt" && focusRef.current) focusRef.current.scrollTop = 0;
+  }, [mode.kind]);
+
   const alt = mode.kind === "alt" ? mode.alt : null;
   const altMoves = alt?.branch.moves ?? NO_MOVES;
   const altSans = alt?.branch.sans ?? NO_MOVES;
@@ -187,18 +195,27 @@ export function ReviewScreen({ gameId, initialPly }: { gameId: string; initialPl
     }
   }, [altStart, altMoves]);
   const altTip = altFens[altFens.length - 1] ?? altStart;
-  const altOver = alt ? outcomeOf(altTip) : null;
+  const altOver = useMemo(() => alt
+    ? outcomeOf(altTip, [...fens.slice(0, alt.anchorPly), ...altFens.slice(0, -1)], alt.branch.gameOver)
+    : null, [alt, altTip, fens, altFens]);
 
   // The game's own bot answers for the opponent at the end of the line.
-  const botWanted = Boolean(alt && analysis && alt.respond && !altOver && turnOf(altTip) !== you);
-  const onBotReply = useCallback((asked: string[], reply: BranchReply) => {
+  const atLimit = altMoves.length >= MAX_BRANCH_MOVES;
+  const botWanted = Boolean(alt && analysis && alt.respond && altMoves.length && !atLimit && !altOver && turnOf(altTip) !== you);
+  const onBotReply = useCallback((asked: string[], reply: BranchReply | { gameOver: string }) => {
     setMode((m) => {
       if (m.kind !== "alt") return m;
       const b = m.alt.branch;
-      if (b.moves.length !== asked.length || !startsWith(b.moves, asked)) return m;
+      if (b.moves !== asked || b.gameOver) return m;
+      if (!("uci" in reply)) return { kind: "alt", alt: { ...m.alt, branch: { ...b, gameOver: reply.gameOver } } };
+      if (!m.alt.respond) return m;
       // Browsing an earlier move, the board stays there; at the end of the line it follows the answer.
       const atTip = b.cursor === b.moves.length;
-      return { kind: "alt", alt: { ...m.alt, branch: { moves: [...b.moves, reply.uci], sans: [...b.sans, reply.san], cursor: atTip ? b.cursor + 1 : b.cursor } } };
+      const branch = {
+        moves: [...b.moves, reply.uci], sans: [...b.sans, reply.san], cursor: atTip ? b.cursor + 1 : b.cursor,
+        gameOver: reply.gameOver ?? undefined,
+      };
+      return { kind: "alt", alt: { ...m.alt, branch } };
     });
   }, []);
   const bot = useBranchBot({ gameId, anchorPly: alt?.anchorPly ?? 0, moves: altMoves, want: botWanted, onReply: onBotReply });
@@ -256,7 +273,7 @@ export function ReviewScreen({ gameId, initialPly }: { gameId: string; initialPl
     fen = altFens[branch.cursor] ?? altStart;
     lastUci = branch.cursor > 0 ? branch.moves[branch.cursor - 1] : ucis[anchorPly - 1];
     const atTip = branch.cursor === branch.moves.length;
-    if (!(atTip && botBusy) && !outcomeOf(fen)) movable = turnOf(fen);
+    if (!atTip || (!botBusy && !altOver && !atLimit)) movable = turnOf(fen);
     offGame = { ply: anchorPly, moves: branch.moves.slice(0, branch.cursor) };
   } else {
     const p = mode.practice;
@@ -279,7 +296,12 @@ export function ReviewScreen({ gameId, initialPly }: { gameId: string; initialPl
   const live = useLiveEval(gameId, analysis ? evalRequest : null, storedEval);
   const liveKey = evalRequest ? `${evalRequest.ply}:${evalRequest.moves.join(" ")}` : null;
   const liveResult = evalFor(live, liveKey, storedEval);
-  const liveBusy = !storedEval && live.loading;
+  useEffect(() => {
+    if (alt && alt.branch.cursor === altMoves.length && !altOver && liveResult?.gameOver) {
+      onBotReply(altMoves, { gameOver: liveResult.gameOver });
+    }
+  }, [alt, altOver, altMoves, liveResult, onBotReply]);
+  const liveBusy = Boolean(evalRequest && !storedEval && live.loading);
   const shownEval: Eval | null = mode.kind === "game" ? positions?.[ply]?.eval ?? null : liveResult?.eval ?? null;
 
   if (mode.kind === "alt") {
@@ -327,7 +349,9 @@ export function ReviewScreen({ gameId, initialPly }: { gameId: string; initialPl
   };
 
   const leaveAlt = () => {
-    if (mode.kind === "alt") goGame(mode.alt.anchorPly);
+    if (mode.kind !== "alt") return;
+    goGame(mode.alt.anchorPly);
+    revealStage();
   };
 
   const setAlt = (next: AltGame) => {
@@ -387,16 +411,20 @@ export function ReviewScreen({ gameId, initialPly }: { gameId: string; initialPl
   // ---- side lines ---------------------------------------------------------------------------
   const showVariant = (variant: Variant, tone: Tone, anchor: Anchor | null, from: number | null, back?: AltGame) => {
     if (variant.moves.length === 0) return;
+    if (anchor && anchor.prefix.length + variant.moves.length > MAX_BRANCH_MOVES) return app.toast(t("alt.limit"));
     trySeq.current += 1;
     setPromotion(null);
-    setMode({ kind: "variant", shown: { variant, tone, anchor, from }, index: 1, back });
+    // Leave a suggested move for the player to make. An opponent's what-if move is already on the board.
+    const index = anchor && tone !== "mine" && turnOf(variant.fen) === you ? 0 : 1;
+    setMode({ kind: "variant", shown: { variant, tone, anchor, from }, index, back });
     revealStage();
   };
 
-  const activeVariantId = mode.kind === "variant" ? mode.shown.variant.id : null;
+  const activeVariant = mode.kind === "variant" ? mode.shown.variant : null;
+  const activeVariantId = activeVariant?.id ?? null;
 
   const showCoachLine = (variant: Variant, near: number) => {
-    if (activeVariantId === variant.id) return backToGame();
+    if (activeVariant === variant) return backToGame();
     showVariant(variant, "coach", anchorFor(variant.fen, near), null);
   };
 
@@ -407,6 +435,10 @@ export function ReviewScreen({ gameId, initialPly }: { gameId: string; initialPl
    */
   const startAlt = (at: number, line: string[], from?: AltGame) => {
     const left = leaveGame(ucis, at, line);
+    if (left.moves.length > MAX_BRANCH_MOVES) {
+      setSyncKey((k) => k + 1);
+      return app.toast(t("alt.limit"));
+    }
     if (left.moves.length === 0) {
       goGame(left.ply);
       return;
@@ -616,12 +648,7 @@ export function ReviewScreen({ gameId, initialPly }: { gameId: string; initialPl
     }
     return moveName(before, san);
   };
-  const askAt: { ply: number; moves: string[] } =
-    mode.kind === "variant" && mode.shown.anchor
-      ? { ply: mode.shown.anchor.ply, moves: [...mode.shown.anchor.prefix, ...mode.shown.variant.moves.slice(0, mode.index)] }
-      : mode.kind === "alt"
-        ? { ply: mode.alt.anchorPly, moves: mode.alt.branch.moves.slice(0, mode.alt.branch.cursor) }
-        : { ply: mode.kind === "practice" ? mode.practice.ply : ply, moves: [] };
+  const askAt = evalRequest ?? { ply, moves: [] };
   const askMove = contextMove(askAt.ply, askAt.moves);
   const askContext: AskContext = { ...askAt, move: askMove, label: askMove === null ? t("ask.atStart") : t("ask.at", { move: askMove }) };
 
@@ -644,16 +671,17 @@ export function ReviewScreen({ gameId, initialPly }: { gameId: string; initialPl
       };
       trySeq.current += 1;
       setPromotion(null);
-      setMode({ kind: "variant", shown: { variant, tone: "coach", anchor: { ply: left.ply, prefix: [] }, from: null }, index: left.moves.length });
+      setMode({ kind: "variant", shown: { variant, tone: "ask", anchor: { ply: left.ply, prefix: [] }, from: null }, index: left.moves.length });
     }
     revealStage();
   };
 
-  const showAnswerLine = (variant: Variant, context: AskContext) => {
-    if (activeVariantId === variant.id) return backToGame();
-    const at = safePlay(fens[context.ply] ?? startFen, context.moves);
-    const anchor = at && samePosition(variant.fen, at) ? { ply: context.ply, prefix: context.moves } : anchorFor(variant.fen, context.ply);
-    showVariant(variant, "coach", anchor, null, mode.kind === "alt" ? mode.alt : mode.kind === "variant" ? mode.back : undefined);
+  const showAnswerLine = (variant: Variant, answer: CoachAnswer, asked: AskContext) => {
+    // Variant IDs such as "ask-best" are local to one answer, not unique across the thread.
+    if (activeVariant === variant) return backToGame();
+    const anchor = lineAnchor(fens, variant.fen, answer) ?? lineAnchor(fens, variant.fen, asked) ?? anchorFor(variant.fen, answer.ply);
+    if (!anchor) return app.toast(t("error.invalid_branch"));
+    showVariant(variant, "ask", anchor, null, mode.kind === "alt" ? mode.alt : mode.kind === "variant" ? mode.back : undefined);
   };
 
   // ---- states without a game -----------------------------------------------------------------------------
@@ -684,6 +712,9 @@ export function ReviewScreen({ gameId, initialPly }: { gameId: string; initialPl
   const status = data.status;
   const working = status === "queued" || status === "running";
   const coachOn = Boolean(analysis && analysis.coach.status !== "disabled");
+  const showingAnswer = mode.kind === "variant" && mode.shown.tone === "ask";
+  const suggestion = mode.kind === "variant" && mode.index === 0 && mode.shown.tone !== "mine" && movable === you
+    ? moveName(fen, mode.shown.variant.san[0]) : null;
   const branchTone = mode.kind === "variant" && mode.shown.from === index && BRANCH_KINDS.has(mode.shown.tone) ? (mode.shown.tone as BranchKind) : null;
 
   /** "after 12. ♘f3" (or the "what if" of an opponent's move) for an alternative game. */
@@ -698,11 +729,12 @@ export function ReviewScreen({ gameId, initialPly }: { gameId: string; initialPl
   const caption: ReactNode = (() => {
     if (mode.kind === "variant") {
       const { tone, variant } = mode.shown;
-      const name =
-        tone === "coach" ? (variant.label && variantLabel(variant)) || t("branch.coach") : tone === "try" ? t("branch.try") : tone === "refutation" && analysis?.moves[index]?.by === "bot" ? t("branch.punish") : t(`branch.${tone}`);
+      const name = tone === "coach" || tone === "ask"
+        ? (variant.label && variantLabel(variant)) || t("branch.coach")
+        : tone === "refutation" && analysis?.moves[index]?.by === "bot" ? t("branch.punish") : t(`branch.${tone}`);
       return (
         <>
-          <span className="review__caption-name">{name}</span>
+          <span className="review__caption-name">{suggestion && variant.id === "ask-move" ? suggestion : name}</span>
           <span className="review__caption-step">{t("branch.step", { i: mode.index, n: variant.moves.length })}</span>
         </>
       );
@@ -746,9 +778,16 @@ export function ReviewScreen({ gameId, initialPly }: { gameId: string; initialPl
     if (altOver) {
       if (altOver.kind === "stalemate") return { kind: "over", text: t("alt.stalemate") };
       if (altOver.kind === "material") return { kind: "over", text: t("alt.material") };
+      if (altOver.kind === "draw") {
+        const reason = altOver.reason;
+        const text = reason === "fivefold_repetition" || reason === "seventyfive_moves"
+          ? `${t("result.draw")} · ${t(`reason.${reason}`)}` : t("result.draw");
+        return { kind: "over", text };
+      }
       const text = a.respond ? (altOver.winner === you ? t("alt.won") : t("alt.lost")) : t(altOver.winner === "white" ? "alt.whiteMates" : "alt.blackMates");
       return { kind: "over", text };
     }
+    if (atLimit) return { kind: "over", text: t("alt.limit") };
     if (botWanted) return bot.phase === "error" ? { kind: "failed" } : bot.phase === "waking" ? { kind: "waking" } : { kind: "thinking" };
     if (a.respond && turnOf(altTip) === you) return { kind: "turn" };
     return { kind: "side", white: turnOf(altTip) === "white" };
@@ -768,6 +807,7 @@ export function ReviewScreen({ gameId, initialPly }: { gameId: string; initialPl
       : null;
 
   const focusCard = (() => {
+    if (showingAnswer) return null;
     if (mode.kind === "alt") {
       const a = mode.alt;
       return (
@@ -913,6 +953,7 @@ export function ReviewScreen({ gameId, initialPly }: { gameId: string; initialPl
               fen={fen}
               player={you}
               ev={shownEval}
+              busy={liveBusy}
               result={mode.kind === "game" && ply === total ? game.result : null}
             />
             <div className="review__board">
@@ -975,7 +1016,7 @@ export function ReviewScreen({ gameId, initialPly }: { gameId: string; initialPl
             <EvalGraph
               values={values}
               markers={markers}
-              current={mode.kind === "practice" ? mode.practice.ply : mode.kind === "alt" ? mode.alt.anchorPly : ply}
+              current={mode.kind === "practice" ? mode.practice.ply : evalRequest?.ply ?? ply}
               onSeek={goGame}
               player={you}
               move={evalRequest ? contextMove(evalRequest.ply, evalRequest.moves) ?? t("review.start") : positionLabel(ply)}
@@ -983,7 +1024,11 @@ export function ReviewScreen({ gameId, initialPly }: { gameId: string; initialPl
             />
           )}
 
-          {analysis && mode.kind !== "alt" && (lastAlt?.branch.moves.length || !seen) ? (
+          {suggestion ? (
+            <div className="review__tools">
+              <p className="review__hint"><IconBranch />{tMove("variant.play", suggestion)}</p>
+            </div>
+          ) : analysis && mode.kind === "game" && (lastAlt?.branch.moves.length || !seen) ? (
             <div className="review__tools">
               {lastAlt && lastAlt.branch.moves.length > 0 ? (
                 <button type="button" className="btn btn--quiet review__resume" onClick={() => resumeAlt(lastAlt)}>
@@ -1004,15 +1049,15 @@ export function ReviewScreen({ gameId, initialPly }: { gameId: string; initialPl
         </div>
 
         <div className="review__side">
-          <div className="review__focus">
+          <div className="review__focus" ref={focusRef}>
             {focusCard}
-            {coachOn && mode.kind !== "practice" && (
-              <AskCard gameId={game.id} context={askContext} activeVariantId={activeVariantId} onJump={jumpToContext} onShowLine={showAnswerLine} />
+            {coachOn && (
+              <AskCard gameId={game.id} context={askContext} activeVariant={activeVariant} hidden={mode.kind === "practice"} onJump={jumpToContext} onShowLine={showAnswerLine} />
             )}
           </div>
           <div className="review__overview">
             {statusCard}
-            {analysis && (
+            {analysis && !alt && !showingAnswer && (
               <SummaryCard
                 game={game}
                 analysis={analysis}
@@ -1028,7 +1073,7 @@ export function ReviewScreen({ gameId, initialPly }: { gameId: string; initialPl
                 activeMove={mode.kind === "game" ? index : null}
               />
             )}
-            {analysis && (
+            {analysis && !alt && !showingAnswer && (
               <KeyMomentsCard
                 analysis={analysis}
                 activePly={mode.kind === "practice" ? mode.practice.ply : null}
@@ -1039,7 +1084,7 @@ export function ReviewScreen({ gameId, initialPly }: { gameId: string; initialPl
             <section className="card rv-card rv-list" aria-labelledby="rv-list-title">
               <div className="card__head">
                 <h2 id="rv-list-title" className="card__title">
-                  {t("game.moves")}
+                  {t(alt || mode.kind === "variant" ? "review.original" : "game.moves")}
                 </h2>
               </div>
               <ReviewMoveList
@@ -1048,7 +1093,7 @@ export function ReviewScreen({ gameId, initialPly }: { gameId: string; initialPl
                 startPly={startFen.split(" ")[1] === "b" ? 1 : 0}
                 firstMoveNumber={Number(startFen.split(" ")[5] ?? 1) || 1}
                 current={
-                  mode.kind === "practice" && mode.practice.phase !== "verdict" ? mode.practice.ply - 1 : mode.kind === "alt" ? mode.alt.anchorPly - 1 : index
+                  mode.kind === "practice" && mode.practice.phase !== "verdict" ? mode.practice.ply - 1 : evalRequest ? evalRequest.ply - 1 : index
                 }
                 onSelect={(i) => {
                   goGame(i + 1);

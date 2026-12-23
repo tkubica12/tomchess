@@ -55,11 +55,15 @@ export function CoachSwitch({ coach, label = t("live.switch") }: { coach: LiveCo
  * The coach's grades with their notes and prompt, and the prompt's buttons in a footer after them: the body of the
  * training game's card and of an alternative game's card in the review.
  */
-export function CoachFeed({ game, coach, view = null, empty }: { game: CoachedGame; coach: LiveCoach; view?: PromptView | null; empty?: string }) {
+export function CoachFeed({ game, coach, view = null, empty, playerLabel }: {
+  game: CoachedGame; coach: LiveCoach; view?: PromptView | null; empty?: string; playerLabel?: string;
+}) {
   const { enabled, thinking, comments, error } = coach;
   const label = (ply: number) => {
     const san = game.moves[ply]?.san;
-    return san ? moveLabel(game.startFen, ply, san) : "";
+    if (!san) return "";
+    const move = moveLabel(game.startFen, ply, san);
+    return playerLabel ? `${playerLabel}: ${move}` : move;
   };
   // Only the grade of the move on the board now is news; an older one waits in the compact list.
   const fresh = badgeTarget(game.moves, comments);

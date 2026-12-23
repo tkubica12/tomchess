@@ -121,7 +121,15 @@ export function AltCard(props: AltCardProps) {
         {props.opponent && <span className="rv-alt__who">{t("alt.opponent", { name: props.opponent })}</span>}
       </p>
 
-      <CoachFeed game={game} coach={coach} view={props.view} empty={t("alt.coachEmpty")} />
+      <div className="rv-alt__switches">
+        <label className="toggle">
+          <input type="checkbox" checked={respond} onChange={(event) => props.onRespond(event.target.checked)} />
+          <span>{t("alt.respond")}</span>
+        </label>
+        <CoachSwitch coach={coach} label={t("alt.comments")} />
+      </div>
+
+      <CoachFeed game={game} coach={coach} view={props.view} empty={t("alt.coachEmpty")} playerLabel={t("review.yourMove")} />
 
       {branch.moves.length > 0 && (
         <ol className="rv-line rv-alt__line" aria-label={t("alt.line")}>
@@ -179,16 +187,7 @@ export function AltCard(props: AltCardProps) {
         </div>
       )}
 
-      <div className="rv-alt__foot">
-        <div className="rv-alt__switches">
-          <label className="toggle">
-            <input type="checkbox" checked={respond} onChange={(event) => props.onRespond(event.target.checked)} />
-            <span>{t("alt.respond")}</span>
-          </label>
-          <CoachSwitch coach={coach} />
-        </div>
-        <p className="rv-alt__note">{t("alt.freePlay")}</p>
-      </div>
+      <p className="rv-alt__note">{t("alt.freePlay")}</p>
     </section>
   );
 }
