@@ -44,6 +44,11 @@ export interface BoardProps {
   label?: string;
   /** Engine arrows and marks drawn over the board (brush names from BOARD_BRUSHES). */
   shapes?: DrawShape[];
+  /**
+   * Whether a touch anywhere on a movable board is kept from scrolling the page (default). Off, only touching a piece
+   * (or a selected one's target) plays; a swipe over empty squares still scrolls, for a board read more than played.
+   */
+  blockTouchScroll?: boolean;
 }
 
 export function Board(props: BoardProps) {
@@ -88,7 +93,7 @@ export function Board(props: BoardProps) {
       draggable: { enabled: interactive, showGhost: true, distance: 3 },
       selectable: { enabled: interactive },
       drawable: { enabled: !props.mini, visible: true, brushes: BOARD_BRUSHES as DrawBrushes, autoShapes: props.shapes ?? [] },
-      blockTouchScroll: interactive,
+      blockTouchScroll: interactive && (props.blockTouchScroll ?? true),
     };
   };
 

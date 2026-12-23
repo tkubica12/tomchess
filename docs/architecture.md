@@ -270,7 +270,9 @@ Důvody (`reasons`) jsou kódy pro rozhraní a trenéra, např. `hanging_piece`,
 | `GET /api/games/{id}/analysis` | Stav a výsledek rozboru |
 | `POST /api/games/{id}/evaluate` | Živé hodnocení odbočky `{ply, moves}` |
 | `POST /api/games/{id}/try` | „Zkusit znovu“: posouzení náhradního tahu `{ply, uci}` |
-| `POST /api/games/{id}/continue` | „Dohrát odsud“: nová tréninková partie `{ply, moves, color?}`, originál se nemění |
+| `GET /api/games/{id}/analysis` → `branchOpponent` | Soupeř alternativní hry: bot partie, u importu Maia nejbližší ratingu soupeře |
+| `POST /api/games/{id}/branch/reply` | Tah soupeře v alternativní hře `{ply, moves}` → `{uci, san, fen, gameOver}`; nic neukládá |
+| `POST /api/games/{id}/branch/comment` | Známka a krátký komentář tahu alternativní hry `{ply, moves, at, comments, confirm}` |
 | `POST /api/games/{id}/coach/explain` | Čtení výkladu `{ply}` pro starší klienty, bez volání modelu |
 | `POST /api/games/{id}/coach/ask` | Volný dotaz `{ply, moves, question}`; zmíněný tah server nejprve ověří a propočítá, otázku v běžných slovech převede na varianty a spočítá je Stockfishem |
 | `POST /api/games/{id}/coach/review` | Spustí nebo obnoví přípravu výkladu na pozadí a vrátí aktuální stav |
@@ -281,9 +283,11 @@ Důvody (`reasons`) jsou kódy pro rozhraní a trenéra, např. `hanging_piece`,
 
 Tyto interakce vyřizuje API na vyžádání, ne automatická fronta celé partie. Server ověří přístup, režim hry a výchozí pozici. **U rozehrané ostré partie odmítne hodnocení i rady**, nestačí skrýt ovládání v klientovi.
 
-- **Analytická odbočka:** hráč zadává tahy obou barev. Ze zvoleného místa v historii server přehraje tahy odbočky, zkontroluje je a přes Stockfish vrátí živé hodnocení a nejlepší pokračování. Výsledek patří ke konkrétní pozici; opožděná odpověď nesmí přepsat novější hodnocení.
-- **Dohrát odsud:** API vytvoří novou tréninkovou partii proti botovi s vlastním identifikátorem. Zachová stranu na tahu a historii potřebnou pro pravidla i Maiu. Originální zápis, výsledek, hodiny, rating a rozbor se nemění.
-- **Trenér:** výklad tahu, volný dotaz i volitelný komentář po tahu v tréninku se vztahují k přesné pozici. U dotazu na jiný tah API nejprve ověří legalitu a získá propočet enginu. Varianty lze rozbalit, přehrát na desce a vrátit se k partii i pomocí Escape. Po vypnutí živých komentářů hráč dál vidí známku tahu, ale trenér už během hry nic neříká.
+- **Alternativní hra:** tah odlišný od partie založí v klientovi odbočku `{ply, moves}`. Na tahu soupeře klient zavolá `branch/reply`. Server přehraje odbočku, ověří ji a odpoví stejným botem a úrovní jako v partii, u importu Maiou nejbližší ratingu soupeře. Pravidla i Maia dostanou celou historii od začátku. Nic se neukládá: originální zápis, výsledek, hodiny, rating, profil i rozbor zůstanou beze změny. Poslední alternativní hru si drží jen klient v `localStorage`. Opožděná odpověď ke starší odbočce se zahodí. Při probouzení serveru nebo krátkém výpadku klient dvakrát zopakuje dotaz a pak nabídne *Zkusit znovu*.
+- **Hra za obě strany:** po vypnutí *Soupeř odpovídá* klient pro každou pozici volá `evaluate` a ukáže živé hodnocení a nejlepší pokračování. Výsledek patří ke konkrétní pozici; opožděná odpověď nesmí přepsat novější hodnocení.
+- **Konec odbočky:** automatická remíza při pátém opakování nebo po 75 tazích bez tahu pěšcem či braní ukončí hru stejně jako mat nebo pat. Klient zohlední i výsledek `gameOver` ze serveru, který zná historii před výchozí pozicí. Odbočka smí mít nejvýše 1 000 půltahů včetně odpovědí bota. Na této hranici lze stále procházet tahy, číst známky, ptát se a vzít tah zpět.
+- **Komentáře v alternativní hře:** `branch/comment` používá stejnou rychlou známku a text jako živý komentář v tréninku (`coach/live.py`). Předchozí komentáře posílá klient, protože odbočka na serveru neexistuje. Nečerpá `LLM_DAILY_LIMIT`.
+- **Trenér:** výklad tahu, volný dotaz (nejvýše 400 znaků) i volitelný komentář po tahu v tréninku se vztahují k přesné pozici. U dotazu na jiný tah API nejprve ověří legalitu a získá propočet enginu. Dotaz zůstává u odeslané pozice. Pro přehrání rady klient hledá její výchozí FEN v odpovědi `{ply, moves}`, včetně dřívějších pozic odbočky a tahů upřesněných v dotazu. Doporučený vlastní tah ukáže šipkou před provedením, soupeřův rovnou přehraje. Šipky přehrávače pouze procházejí variantu, tah na desce zahájí hru. Zpět lze přejít i pomocí Escape. Po vypnutí živých komentářů hráč dál vidí známku tahu, ale trenér už během hry nic neříká.
 
 **Implementace živých komentářů (fáze 3a).** Klient po přijetí hráčova tahu v tréninkové partii zavolá `POST /api/games/{id}/coach/comment {ply}`. Tah ani hodiny na komentář nečekají; klient zahodí odpověď, která patří ke starší pozici. Server odmítne volání mimo tréninkovou partii (`409 not_training`), u skončené partie (`409 game_not_active`) a u tahu bota (`422 invalid_ply`). Živý komentář model nevolá, a proto se nepočítá do `LLM_DAILY_LIMIT` a funguje i bez nastaveného modelu (kód `tomchess/coach/live.py`).
 

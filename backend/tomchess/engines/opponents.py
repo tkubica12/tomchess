@@ -33,6 +33,15 @@ def get_level(level_id: str | None) -> dict | None:
     return None
 
 
+def nearest_maia(rating: int | float | None) -> dict:
+    """The enabled Maia level whose ladder rating (``provisionalRating``) is nearest to ``rating``; the default level
+    without one. The ladder's scale is TomChess's own, so for another site's rating it is the nearest match there is."""
+    if not isinstance(rating, (int, float)) or isinstance(rating, bool):
+        return get_level(None)
+    maia = [lv for lv in enabled_levels() if lv["engine"] == "maia" and "provisionalRating" in lv]
+    return min(maia, key=lambda lv: (abs(lv["provisionalRating"] - rating), lv["provisionalRating"]))
+
+
 def sampling(level: dict, ply: int) -> tuple[float, float]:
     """Temperature and topP for a Maia move. Before ``openingPlies`` the plain model (1, 1) keeps openings varied,
     as in the calibration tournament, whose games began with four plies sampled at temperature 1."""

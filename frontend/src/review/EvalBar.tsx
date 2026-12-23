@@ -23,11 +23,12 @@ export function EvalBar({ ev, orientation, busy }: { ev: Eval | null; orientatio
 }
 
 /** A flag fall or resignation does not change the engine's assessment of the last board. */
-export function PositionFacts({ fen, ev, player, result }: {
+export function PositionFacts({ fen, ev, player, result, busy }: {
   fen: string;
   ev: Eval | null;
   player: Color;
   result: GameResult | null;
+  busy?: boolean;
 }) {
   const balance = materialBalance(fen, player);
   const menu = useRef<HTMLDetailsElement>(null);
@@ -56,7 +57,7 @@ export function PositionFacts({ fen, ev, player, result }: {
     <details className="position-facts" ref={menu}>
       <summary>
         <span>{t("eval.material")} <strong>{balance > 0 ? `+${balance}` : String(balance).replace("-", "−")}</strong></span>
-        <span>{t("eval.outlook")} <strong>{ev ? percent(outlook(ev, player)) : "–"}</strong></span>
+        <span aria-busy={busy}>{t("eval.outlook")} <strong>{busy ? "…" : ev ? percent(outlook(ev, player)) : "–"}</strong></span>
         <span className="position-facts__help" aria-hidden="true">?</span>
         <span className="sr-only">{t("eval.explain")}</span>
       </summary>

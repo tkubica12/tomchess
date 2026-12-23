@@ -29,7 +29,7 @@ TomChess je osobní šachová aplikace pro hru a výuku na webu a na Androidu. I
 4. **Denní trénink.** Na deset minut zopakuje pozici ze své dřívější chyby a vyřeší dvě úlohy na motiv, který mu nejde. Body získá za samostatné řešení.
 5. **Import historie.** Zadá své uživatelské jméno na chess.com nebo Lichess. Aplikace stáhne veřejné partie, rozebere je a ukáže první souhrn slabin s vyznačenou nejistotou.
 6. **Hra s přítelem (F5).** Vyzve pozvaného hráče k partii 10+5. Po výpadku spojení oba vidí stejnou pozici a čas.
-7. **Co kdybych zahrál jinak?** Hráč se vrátí před chybu a na analytické desce vyzkouší útok i obranu. Vidí, jak se hodnocení mění. Chce-li místo vlastní odpovědi černého zkusit obranu počítače, zvolí *Dohrát odsud*. Po tréninku se může vrátit k původní partii.
+7. **Co kdybych zahrál jinak?** Hráč se v rozboru vrátí před chybu a táhne přímo na šachovnici jinak než v partii. Tím začne alternativní hra: soupeř odpoví a hraje se dál, dokud hráč nezvolí *Zpět k rozboru*. Trenér známkuje jeho tahy jako v tréninku. Původní partie zůstane beze změny a alternativní hru lze později dohrát.
 
 ## 3. Funkční požadavky
 
@@ -93,8 +93,8 @@ TomChess je osobní šachová aplikace pro hru a výuku na webu a na Androidu. I
 | ROZ-6 | Přepínač větví ze stejné pozice: **Moje hra / Lepší pokračování / Tah člověka mé úrovně**. Poslední je předpověď Maie pro zvolenou úroveň, ne hlasování skutečných hráčů. Shodné tahy se nezdvojují. Každou větev lze krokovat i animovat 3–5 tahů dopředu a jedním klepnutím se vrátit do partie. | MVP, F2: přizpůsobení podle ratingu |
 | ROZ-7 | Praktickou šanci z Maia-3 bez spolehlivé kalibrace pro začátečníky nezobrazujeme. Maia předpovídá tahy, nikoli výsledek hráče. | Odloženo |
 | ROZ-8 | Stejný rozbor i pro importované partie. | F2 |
-| ROZ-9 | **Analytická odbočka:** ze zvolené pozice hráč táhne za obě barvy. Po každém tahu se aktualizuje hodnocení a nejlepší pokračování. Lze se vracet a zkoušet alternativy bez přepsání původního zápisu. | MVP |
-| ROZ-10 | **Dohrát odsud:** ze zvolené pozice včetně odbočky vznikne samostatná tréninková partie proti botovi. Výsledek, čas, zápis a rozbor originálu se nezmění. Trénink neovlivní rating. | MVP |
+| ROZ-9 | **Alternativní hra:** v kterékoli pozici rozboru hráč táhne na šachovnici jinak než v partii, tažením i klepnutím. Od toho místa vznikne alternativní hra a soupeřův bot ze stejné partie odpovídá (u importu úroveň Maia nejbližší ratingu soupeře). Tah soupeřovou figurou znamená „co kdyby soupeř zahrál X“. Tah shodný s partií jen posune rozbor. Spodní navigace ukáže, že jde o alternativní hru, a nabídne *Zpět k rozboru* na místo odbočení. Hra je bez hodin a nepočítá se do ratingu, statistik ani profilu. Lze brát tahy zpět a procházet je. Poslední alternativní hru lze v prohlížeči dohrát. | MVP |
+| ROZ-10 | **Hra za obě strany:** v alternativní hře lze vypnout *Soupeř odpovídá*. Hráč pak táhne za obě barvy a po každém tahu vidí hodnocení a nejlepší pokračování. Známky tahů, krátké komentáře trenéra a volný dotaz platí pro aktuální pozici alternativní hry. | MVP |
 
 ### 3.6 Trenér s jazykovým modelem
 

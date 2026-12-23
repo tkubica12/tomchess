@@ -243,6 +243,17 @@ export interface AnalysisResponse {
   analysis: Analysis | null;
   /** XP for opening the finished review; only the first time (GAM-1). */
   xp?: XpGain | null;
+  /** The bot that answers in an alternative game: the game's own, or for an import the nearest Maia level. */
+  branchOpponent?: Level | null;
+}
+
+/** The bot's move in an alternative game played from the review (nothing is stored on the server). */
+export interface BranchReply {
+  uci: string;
+  san: string;
+  fen: string;
+  /** Set when the move ended the game (checkmate, stalemate…). */
+  gameOver: string | null;
 }
 
 export interface EvaluateResult {
