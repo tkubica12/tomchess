@@ -42,7 +42,6 @@ describe("alternative game", () => {
       anchorPly: 2,
       branch: { moves: ["f1c4", "g8f6"], sans: ["Bc4", "Nf6"], cursor: 1 },
       respond: false,
-      returnPly: 3,
       serial: 7,
     };
     saveAlt("g1", alt);

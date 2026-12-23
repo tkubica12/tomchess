@@ -326,13 +326,8 @@ export function ReviewScreen({ gameId, initialPly }: { gameId: string; initialPl
     setMode(mode.kind === "variant" && mode.back ? { kind: "alt", alt: mode.back } : GAME);
   };
 
-  /** Back to the review where the alternative game left it. */
   const leaveAlt = () => {
-    if (mode.kind !== "alt") return backToGame();
-    trySeq.current += 1;
-    setPromotion(null);
-    setMode(GAME);
-    setPly(clamp(mode.alt.returnPly, 0, total));
+    if (mode.kind === "alt") goGame(mode.alt.anchorPly);
   };
 
   const setAlt = (next: AltGame) => {
@@ -410,7 +405,7 @@ export function ReviewScreen({ gameId, initialPly }: { gameId: string; initialPl
    * leaves the game (a move the game played only steps on in the review). A line that goes on from where ``from`` has
    * got to stays that game: its grades and switches carry on.
    */
-  const startAlt = (at: number, line: string[], returnPly: number, from?: AltGame | null) => {
+  const startAlt = (at: number, line: string[], from?: AltGame) => {
     const left = leaveGame(ucis, at, line);
     if (left.moves.length === 0) {
       goGame(left.ply);
@@ -426,7 +421,6 @@ export function ReviewScreen({ gameId, initialPly }: { gameId: string; initialPl
       anchorPly: left.ply,
       branch: { moves: left.moves, sans, cursor: left.moves.length },
       respond: same ? from.respond : true,
-      returnPly: same ? from.returnPly : returnPly,
       serial: same ? from.serial : Date.now(),
     });
     if (!seen) {
@@ -499,15 +493,12 @@ export function ReviewScreen({ gameId, initialPly }: { gameId: string; initialPl
   // ---- board moves ----------------------------------------------------------------------------
   const playMove = (uci: string) => {
     if (mode.kind === "game") {
-      startAlt(ply, [uci], ply);
+      startAlt(ply, [uci]);
     } else if (mode.kind === "variant") {
       const { anchor, variant } = mode.shown;
       if (!anchor) return;
-      if (variant.moves[mode.index] === uci) {
-        setMode({ ...mode, index: mode.index + 1 });
-        return;
-      }
-      startAlt(anchor.ply, [...anchor.prefix, ...variant.moves.slice(0, mode.index), uci], ply, mode.back);
+      // Arrows step through a suggestion; playing it on the board is a move against the original game.
+      startAlt(anchor.ply, [...anchor.prefix, ...variant.moves.slice(0, mode.index), uci], mode.back);
     } else if (mode.kind === "alt") {
       const a = mode.alt;
       // At the point where the line left the game, the game's own move rejoins the review.
@@ -526,7 +517,7 @@ export function ReviewScreen({ gameId, initialPly }: { gameId: string; initialPl
     } else if (mode.kind === "practice" && mode.practice.phase === "await") {
       submitTry(uci);
     } else if (mode.kind === "practice" && mode.practice.phase === "verdict" && mode.practice.uci) {
-      startAlt(mode.practice.ply, [mode.practice.uci, uci], mode.practice.ply + 1);
+      startAlt(mode.practice.ply, [mode.practice.uci, uci]);
     }
   };
 
@@ -816,7 +807,7 @@ export function ReviewScreen({ gameId, initialPly }: { gameId: string; initialPl
           onShowSolution={() => revealSolution(p.ply)}
           onShowWhy={p.result && !p.result.accepted && p.result.line?.moves.length ? () => showWhy(p) : null}
           onCancel={backToGame}
-          onPlayOn={p.uci && p.phase === "verdict" && analysis ? () => startAlt(p.ply, [p.uci as string], p.ply + 1) : null}
+          onPlayOn={p.uci && p.phase === "verdict" && analysis ? () => startAlt(p.ply, [p.uci as string]) : null}
         />
       );
     }

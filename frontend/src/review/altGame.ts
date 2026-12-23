@@ -11,8 +11,6 @@ export interface AltGame {
   anchorPly: number;
   branch: Branch;
   respond: boolean;
-  /** The review position to go back to. */
-  returnPly: number;
   /** Identity of this alternative game: the coach's grades belong to one. */
   serial: number;
 }
@@ -101,7 +99,6 @@ interface Stored {
   moves: string[];
   cursor: number;
   respond: boolean;
-  returnPly: number;
   serial: number;
 }
 
@@ -118,7 +115,6 @@ export function saveAlt(gameId: string, alt: AltGame | null): void {
       moves: alt.branch.moves,
       cursor: alt.branch.cursor,
       respond: alt.respond,
-      returnPly: alt.returnPly,
       serial: alt.serial,
     };
     window.localStorage.setItem(storageKey(gameId), JSON.stringify(stored));
@@ -143,12 +139,10 @@ export function loadAlt(gameId: string, fens: readonly string[]): AltGame | null
   const sans = sansOf(start, s.moves);
   if (!sans) return null;
   const cursor = Number.isInteger(s.cursor) ? Math.max(0, Math.min(s.moves.length, s.cursor as number)) : s.moves.length;
-  const returnPly = Number.isInteger(s.returnPly) ? Math.max(0, Math.min(fens.length - 1, s.returnPly as number)) : anchorPly;
   return {
     anchorPly,
     branch: { moves: s.moves, sans, cursor },
     respond: s.respond !== false,
-    returnPly,
     serial: typeof s.serial === "number" ? s.serial : 0,
   };
 }
