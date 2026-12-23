@@ -13,6 +13,8 @@ const VARIANT_SUFFIX: [string, MessageKey][] = [
 /** A variant's caption in the UI language; stored analyses carry Czech labels, the id says what the line is. */
 export function variantLabel(variant: Pick<Variant, "id" | "label" | "san">): string {
   if (variant.id === "ask-best") return t("variant.best");
+  if (variant.id.startsWith("ask-line-")) return t("variant.checked");
+  if (variant.id.startsWith("ask-take-")) return t("variant.capture");
   if (variant.id === "ask-move") return variant.san[0] ? t("variant.after", { move: variant.san[0] }) : variant.label;
   const known = VARIANT_SUFFIX.find(([suffix]) => variant.id.endsWith(suffix));
   if (known) return t(known[1]);

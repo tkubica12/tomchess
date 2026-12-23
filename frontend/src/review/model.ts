@@ -7,7 +7,7 @@ export interface Anchor {
 }
 
 export type BranchKind = "mine" | "better" | "human" | "refutation";
-export type Tone = BranchKind | "coach" | "try";
+export type Tone = BranchKind | "coach" | "ask" | "try";
 
 /** Board brush per side-line tone. */
 export const TONE_BRUSH: Record<Tone, string> = {
@@ -16,6 +16,7 @@ export const TONE_BRUSH: Record<Tone, string> = {
   human: "human",
   refutation: "blunder",
   coach: "line",
+  ask: "line",
   try: "line",
 };
 

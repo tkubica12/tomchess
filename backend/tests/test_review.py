@@ -455,7 +455,7 @@ def test_questions_are_answered_from_engine_calculation(coached):
     assert branch.status_code == 422
 
 
-def test_analysis_board_try_again_and_play_on_keep_the_original(coached):
+def test_analysis_board_and_try_again_keep_the_original(coached):
     body = finished_game(coached)
     gid = body["game"]["id"]
     evaluated = coached.post(f"/api/games/{gid}/evaluate", {"ply": 0, "moves": ["e2e4", "e7e5"]})
@@ -468,14 +468,138 @@ def test_analysis_board_try_again_and_play_on_keep_the_original(coached):
     assert tried.status_code == 200
     assert set(tried.json()) >= {"accepted", "cls", "best", "line"}
 
-    played = coached.post(f"/api/games/{gid}/continue", {"ply": 1, "moves": ["e7e5"]})
-    assert played.status_code == 201, played.text
-    branch = played.json()
-    assert branch["mode"] == "training" and branch["humanColor"] == "white" and branch["moves"] == []
-    assert branch["startFen"] == evaluated.json()["fen"]
-    assert branch["source"] == {"kind": "continue", "gameId": gid, "ply": 1, "moves": ["e7e5"]}
-    original = coached.client.get(f"/api/games/{gid}").json()
-    assert original["moves"] == body["game"]["moves"] and original["status"] == "finished"
+
+def test_alternative_game_bot_answers_from_any_review_position_and_stores_nothing(coached):
+    body = finished_game(coached)
+    gid = body["game"]["id"]
+    assert body["branchOpponent"]["id"] == "maia-800"
+    before = coached.client.get("/api/games").json()["games"]
+
+    coached.fake.scripted = ["b8c6"]
+    reply = coached.post(f"/api/games/{gid}/branch/reply", {"ply": 0, "moves": ["g1f3"]})
+    assert reply.status_code == 200, reply.text
+    assert reply.json() == {"uci": "b8c6", "san": "Nc6", "gameOver": None,
+                            "fen": "r1bqkbnr/pppppppp/2n5/8/8/5N2/PPPPPPPP/RNBQKB1R w KQkq - 2 2"}
+
+    # "What if the opponent had played …": the player moves the bot's piece, then plays on and the bot answers.
+    assert coached.post(f"/api/games/{gid}/branch/reply", {"ply": 1, "moves": ["e7e5"]}).json()["error"] == "not_bot_turn"
+    answered = coached.post(f"/api/games/{gid}/branch/reply", {"ply": 1, "moves": ["e7e5", "g1f3"]})
+    assert answered.status_code == 200 and answered.json()["fen"].split(" ")[1] == "w"
+
+    assert coached.post(f"/api/games/{gid}/branch/reply", {"ply": 0, "moves": ["e2e5"]}).json()["error"] == "invalid_branch"
+    mated = coached.post(f"/api/games/{gid}/branch/reply", {"ply": 0, "moves": ["f2f3", "e7e5", "g2g4", "d8h4"]})
+    assert mated.status_code == 422 and mated.json()["error"] == "game_over_position"
+    coached.fake.fail_count = 1
+    failed = coached.post(f"/api/games/{gid}/branch/reply", {"ply": 0, "moves": ["g1f3"]})
+    assert failed.status_code == 503 and failed.json()["error"] == "bot_error"
+
+    assert coached.client.get("/api/games").json()["games"] == before
+    assert coached.client.get("/api/games/active").json()["game"] is None
+    assert coached.client.get(f"/api/games/{gid}").json()["moves"] == body["game"]["moves"]
+
+
+def test_alternative_game_reports_automatic_draw_before_or_after_the_reply(coached):
+    gid = finished_game(coached)["game"]["id"]
+    moves = ["g1f3", "g8f6", "f3g1", "f6g8"] * 4
+    coached.fake.scripted = [moves[-1]]
+    reply = coached.post(f"/api/games/{gid}/branch/reply", {"ply": 0, "moves": moves[:-1]})
+    assert reply.status_code == 200 and reply.json()["gameOver"] == "fivefold_repetition"
+    ended = coached.post(f"/api/games/{gid}/branch/reply", {"ply": 0, "moves": moves})
+    assert ended.status_code == 422 and ended.json() == {"error": "game_over_position", "gameOver": "fivefold_repetition"}
+    assert coached.post(f"/api/games/{gid}/evaluate", {"ply": 0, "moves": moves}).json()["gameOver"] == "fivefold_repetition"
+
+
+def test_review_questions_accept_the_full_input_length(coached):
+    path = f"/api/games/{finished_game(coached)['game']['id']}/coach/ask"
+    for length in (301, 400, 401):
+        question = "Proč ne Sxf7?".ljust(length, "?")
+        res = coached.post(path, {"ply": 0, "question": question})
+        if length > 400:
+            assert res.status_code == 422
+        else:
+            assert res.status_code == 200 and res.json()["question"] == question
+
+
+def test_alternative_game_keeps_playing_and_coaching_past_200_plies(coached):
+    from tomchess.review import MAX_BRANCH_MOVES
+
+    base = f"/api/games/{finished_game(coached)['game']['id']}"
+    cycle = ["g1f3", "g8f6", "f3g1", "f6g8"]
+    # Three knight cycles between pawn moves avoid both fivefold repetition and the 75-move rule.
+    moves = []
+    for rank in (2, 3):
+        for file in "abcdegh":
+            moves += cycle * 3 + [f"{file}{rank}{file}{rank+1}", f"{file}{9-rank}{file}{8-rank}"]
+    moves += cycle
+    assert len(moves) == 200
+    assert coached.post(f"{base}/evaluate", {"ply": 0, "moves": moves}).json()["gameOver"] is None
+    moves.append("g1f3")
+    coached.fake.scripted = ["g8f6"]
+    reply = coached.post(f"{base}/branch/reply", {"ply": 0, "moves": moves})
+    assert reply.status_code == 200 and reply.json()["uci"] == "g8f6"
+    moves.append(reply.json()["uci"])
+    context = {"ply": 0, "moves": moves}
+    for path in ("evaluate", "branch/comment", "coach/ask"):
+        payload = {**context, "at": 200, "question": "Jak pokračovat?"}
+        result = coached.post(f"{base}/{path}", payload)
+        assert result.status_code == 200, result.text
+        if path == "branch/comment":
+            assert result.json()["uci"] == "g1f3" and result.json()["ply"] == 200
+        if path == "coach/ask":
+            assert result.json()["moves"] == moves
+    oversized = {"ply": 0, "moves": ["g1f3"] * (MAX_BRANCH_MOVES + 1)}
+    assert coached.post(f"{base}/evaluate", oversized).json()["detail"][0]["type"] == "too_long"
+
+
+def test_alternative_game_bot_keeps_the_games_level_and_an_import_gets_the_nearest_maia():
+    from tomchess.review import branch_opponent
+
+    played = {"mode": "training", "opponent": {"id": "maia-1300-t07", "engine": "maia", "selfElo": 1300, "oppoElo": 800,
+                                               "temperature": 0.7, "topP": 0.9}}
+    assert branch_opponent(played) is played["opponent"]
+    older = {"mode": "rated", "opponent": {"id": "maia-1000", "engine": "maia", "label": "Výzva"}}
+    assert branch_opponent(older)["id"] == "maia-800"
+    imported = {"mode": "imported", "opponent": {"id": "chesscom", "engine": "human", "rating": 950}}
+    assert branch_opponent(imported)["id"] == "maia-1300-t07"
+    assert branch_opponent({**imported, "opponent": {"id": "chesscom", "engine": "human", "rating": 2400}})["id"] == "maia-2500-t03"
+    assert branch_opponent({**imported, "opponent": {"id": "chesscom", "engine": "human", "rating": None}})["id"] == "maia-800"
+
+
+def test_alternative_game_grades_the_players_moves_on_the_reviews_own_values(coached):
+    body = finished_game(coached)
+    gid = body["game"]["id"]
+    user_id, _ = next(key for key in coached.repo._items if key[1] == f"analysis:{gid}")
+    calls = len(coached.llm.calls)
+    graded = coached.post(f"/api/games/{gid}/branch/comment", {"ply": 2, "moves": ["g1f3", "b8c6"], "at": 0})
+    assert graded.status_code == 200, graded.text
+    first = graded.json()
+    assert (first["ply"], first["uci"], first["san"], first["tier"]) == (0, "g1f3", "Nf3", "engine")
+    assert first["cls"] is not None and len(coached.llm.calls) == calls
+    silent = coached.post(f"/api/games/{gid}/branch/comment",
+                          {"ply": 2, "moves": ["g1f3", "b8c6"], "at": 0, "comments": False}).json()
+    assert silent["text"] == "" and "prompt" not in silent
+    assert coached.post(f"/api/games/{gid}/branch/comment",
+                        {"ply": 2, "moves": ["g1f3", "b8c6"], "at": 1}).json()["error"] == "invalid_ply"
+    assert coached.post(f"/api/games/{gid}/branch/comment", {"ply": 2, "moves": ["g1f3"], "at": 1}).status_code == 422
+
+    # The review said the first move lost a lot: the confirmed grade of the same move in an alternative game agrees,
+    # because the branch point keeps the review's values instead of a search of its own.
+    doc, etag = asyncio.run(coached.repo.get(user_id, f"analysis:{gid}"))
+    start = doc["positions"][0]
+    start["lines"] = [{**start["lines"][0], "uci": "e2e4", "san": "e4", "pv": ["e2e4"], "pvSan": ["e4"],
+                       "cp": 40, "mate": None, "wdl": [100, 850, 50]},
+                      {**start["lines"][0], "uci": "g2g4", "san": "g4", "pv": ["g2g4"], "pvSan": ["g4"],
+                       "cp": -400, "mate": None, "wdl": [0, 50, 950]}]
+    start["eval"] = {"cp": 40, "mate": None, "wdl": [100, 850, 50]}
+    asyncio.run(coached.repo.replace(doc, etag))
+    confirmed = coached.post(f"/api/games/{gid}/branch/comment",
+                             {"ply": 0, "moves": ["g2g4"], "at": 0, "confirm": True}).json()
+    assert confirmed["final"] is True and confirmed["cls"] in ("mistake", "blunder")
+
+    assert asyncio.run(coached.repo.get(user_id, f"comments:{gid}")) is None
+    stored, _ = asyncio.run(coached.repo.get(user_id, f"branchcomments:{gid}"))
+    assert stored["type"] == "comments" and stored["items"]
+    assert coached.client.get(f"/api/games/{gid}/analysis").json()["analysis"]["moves"] == body["analysis"]["moves"]
 
 
 def test_no_evaluation_or_advice_during_a_rated_game_and_limits(coached):
@@ -484,7 +608,9 @@ def test_no_evaluation_or_advice_during_a_rated_game_and_limits(coached):
     assert coached.client.get(f"/api/games/{gid}/analysis").json()["error"] == "rated_game_in_progress"
     for path, payload in (("evaluate", {"ply": 0, "moves": []}), ("try", {"ply": 0, "uci": "e2e4"}),
                           ("coach/review", {}), ("coach/explain", {"ply": 0}),
-                          ("coach/ask", {"ply": 0, "question": "Proč ne Jf3?"})):
+                          ("coach/ask", {"ply": 0, "question": "Proč ne Jf3?"}),
+                          ("branch/reply", {"ply": 0, "moves": ["g1f3"]}),
+                          ("branch/comment", {"ply": 0, "moves": ["g1f3"], "at": 0})):
         refused = coached.post(f"/api/games/{gid}/{path}", payload)
         assert refused.status_code == 409 and refused.json()["error"] == "rated_game_in_progress", path
     assert coached.post(f"/api/games/{live['id']}/abort").status_code == 200

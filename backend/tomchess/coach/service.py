@@ -779,7 +779,8 @@ class Coach:
 
     # ----------------------------------------------------------- live comments
 
-    async def comment(self, user_id: str, game: dict, ply: int, lang: str = "cs", confirm: bool = False) -> dict:
+    async def comment(self, user_id: str, game: dict, ply: int, lang: str = "cs", confirm: bool = False,
+                      item_id: str | None = None, known: dict[str, dict] | None = None) -> dict:
         """Grade of the human move ``ply`` of an active training game, by the review's rules, with a short
         verified comment or a question only at moments that matter (:mod:`live`). No language model is involved.
 
@@ -790,6 +791,10 @@ class Coach:
         own search of the positions around the move. Its values are saved with the game's comments and the review
         reuses them, so the confirmed grade is the review's grade. A confirmation that fails or cannot be saved
         stays an estimate (``unconfirmed``), never final.
+
+        An alternative game played from a review passes its own ``item_id`` (its grades never mix with the game's)
+        and ``known``: the review's searches of the game's positions, which win over any other saved value, so a move
+        there is graded on the very values the review showed.
         """
         if game.get("mode") != "training":
             raise CoachError(409, "not_training")
@@ -800,7 +805,11 @@ class Coach:
             raise CoachError(422, "invalid_ply")
         played = moves[ply]
         comments = bool(game.get("coachComments"))
-        item_id = live.comments_item_id(game["gameId"])
+        item_id = item_id or live.comments_item_id(game["gameId"])
+
+        def shared(current: dict) -> dict[str, dict]:
+            return {**live.shared(current), **(known or {})}
+
         found = await self.repo.get(user_id, item_id)
         cache, etag = found if found else ({"id": item_id, "type": "comments", "userId": user_id,
                                             "gameId": game["gameId"], "items": {}, "ttl": 14 * 24 * 3600}, None)
@@ -823,7 +832,7 @@ class Coach:
         quick: tuple[dict, dict] | None = None
         try:
             if deep:
-                values, searched = await live.confirm_values(self.engines, positions, ply, live.shared(items), params)
+                values, searched = await live.confirm_values(self.engines, positions, ply, shared(items), params)
             else:
                 if self.engines is None:
                     raise RuntimeError("no engines")
@@ -838,7 +847,7 @@ class Coach:
 
         def build(current: dict) -> tuple[dict, dict]:
             pos = live.replay(game, ply)
-            live.fill_earlier(pos, ply, live.shared(current), params, current)
+            live.fill_earlier(pos, ply, shared(current), params, current)
             if deep:
                 live.fill(pos, values)
             else:
@@ -874,7 +883,7 @@ class Coach:
         def rebuild(current: dict) -> dict:
             # Another write came first. A position it saved keeps that value (the first saved one wins), so the
             # grade is made again on it: each position has one value in every grade and in the review.
-            latest = live.shared(current)
+            latest = shared(current)
             for pos in positions:
                 key = position_key(pos["ply"], pos["fen"])
                 other = live.saved(latest, pos, params) if key in searched else None
