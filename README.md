@@ -57,8 +57,8 @@ The board shows the position **after** the selected move. **Material** counts th
 Suppose you played Black and the game began **1. e4 c5 2. d4 Nc6 3. d5**. The white pawn now attacks your knight on c6.
 
 1. Go back to the position after **2. d4** and ask the coach: *Does 2...e6 prevent 3.d5?* No. The pawn on d4 can still advance. **2...cxd4**, by contrast, takes that pawn.
-2. Open **Play through lines** to compare the game with a better choice or a typical human move. Use **Analyse** to move both sides. The original game stays intact.
-3. Choose **Play on from here** to practise the position against the bot, or **Try again** to replay a single mistake.
+2. Open **Play through lines** to compare the game with a better choice or a typical human move.
+3. Play a different move straight on the board, by dragging or tapping. An **Alternative game** starts there: the same bot answers and you play on, with the coach grading your moves, until you choose **Back to review**. The original game stays intact, and you can resume the alternative game later. Turn off **Opponent replies** to move both sides, or use **Try again** to replay a single mistake.
 
 ## What to practise next
 

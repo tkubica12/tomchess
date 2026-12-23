@@ -2,11 +2,15 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import type { DrawShape } from "chessground/draw";
 import type { Key } from "chessground/types";
 import { api } from "../api/client";
-import type { AnalysedPosition, Color, Eval, KeyMoment, TryResult, Variant } from "../api/types";
+import type { AnalysedPosition, BranchReply, Color, Eval, KeyMoment, MoveRecord, TryResult, Variant } from "../api/types";
 import { useApp } from "../app/context";
-import { IconBack, IconFirst, IconFlip, IconLast, IconNext, IconPrev, IconSearch, IconX } from "../app/icons";
+import { IconBack, IconBranch, IconFirst, IconFlip, IconLast, IconNext, IconPrev, IconReturn, IconX } from "../app/icons";
 import { Board } from "../game/Board";
+import type { PromptView } from "../game/CoachCard";
 import { PromotionPicker } from "../game/PromotionPicker";
+import { badgeTarget, gradeBadge, gradeLook } from "../game/liveCoach";
+import { hintShapes, promptPosition } from "../game/promptView";
+import { useCoachFeed } from "../game/useLiveCoach";
 import {
   figurine,
   isCheck,
@@ -22,7 +26,7 @@ import {
 } from "../lib/chess";
 import { linkProps, navigate, paths } from "../lib/router";
 import { formatDate, t, tCode } from "../i18n";
-import { AnalysisPanel } from "./AnalysisPanel";
+import { AltCard, type AltStatus } from "./AltCard";
 import { AskCard, type AskContext } from "./AskCard";
 import { ClassGlyph } from "./ClassGlyph";
 import { EvalBar, PositionFacts } from "./EvalBar";
@@ -32,12 +36,28 @@ import { MoveCard } from "./MoveCard";
 import { PracticeCard, type PracticePhase } from "./PracticeCard";
 import { ReviewMoveList } from "./ReviewMoveList";
 import { Dots, SummaryCard } from "./SummaryCard";
-import { branchPlay, branchSeek, emptyBranch, movePrefix, plyOfFen, samePosition, type Branch } from "./branch";
+import {
+  altSeen,
+  branchRecords,
+  leaveGame,
+  loadAlt,
+  loadCoachComments,
+  markAltSeen,
+  moverAt,
+  outcomeOf,
+  saveAlt,
+  saveCoachComments,
+  sansOf,
+  takeBack,
+  type AltGame,
+} from "./altGame";
+import { branchPlay, branchSeek, movePrefix, plyOfFen, samePosition } from "./branch";
 import { MARKED } from "./classes";
 import { expectedPoints } from "./evalFormat";
 import { TONE_BRUSH, type Anchor, type BranchKind, type ShownVariant, type Tone } from "./model";
 import { announceXp } from "../training/xp";
 import { errorCode, useReview } from "./useReview";
+import { useBranchBot } from "./useBranchBot";
 import { evalFor, useLiveEval, type LiveEval } from "./useLiveEval";
 import { opponentName, variantLabel } from "../i18n/labels";
 
@@ -52,15 +72,19 @@ interface Practice {
 
 type Mode =
   | { kind: "game" }
-  | { kind: "variant"; shown: ShownVariant; index: number }
-  | { kind: "analysis"; anchorPly: number; branch: Branch }
+  /** ``back``: the alternative game a line was opened from, to return to. */
+  | { kind: "variant"; shown: ShownVariant; index: number; back?: AltGame }
+  | { kind: "alt"; alt: AltGame }
   | { kind: "practice"; practice: Practice };
 
 const GAME: Mode = { kind: "game" };
 const BRANCH_KINDS = new Set<Tone>(["mine", "better", "human", "refutation"]);
+const NO_MOVES: string[] = [];
+const NO_RECORDS: MoveRecord[] = [];
 
 const other = (color: Color): Color => (color === "white" ? "black" : "white");
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
+const startsWith = (line: readonly string[], prefix: readonly string[]) => prefix.every((uci, i) => line[i] === uci);
 
 function safePlay(fen: string, ucis: string[]): string | null {
   try {
@@ -68,20 +92,6 @@ function safePlay(fen: string, ucis: string[]): string | null {
   } catch {
     return null;
   }
-}
-
-function sansFor(fen: string, ucis: string[]): string[] {
-  const sans: string[] = [];
-  let current = fen;
-  try {
-    for (const uci of ucis) {
-      sans.push(sanOf(current, uci));
-      current = play(current, [uci]);
-    }
-  } catch {
-    // An illegal tail is simply not named.
-  }
-  return sans;
 }
 
 function arrow(uci: string | undefined, brush: string): DrawShape[] {
@@ -144,11 +154,84 @@ export function ReviewScreen({ gameId, initialPly }: { gameId: string; initialPl
     [fens],
   );
 
+  // ---- the alternative game ------------------------------------------------------------------
+  const you: Color = game?.humanColor ?? "white";
+  const [lastAlt, setLastAlt] = useState<AltGame | null>(null);
+  const [seen, setSeen] = useState(altSeen);
+  const [altComments, setAltComments] = useState(loadCoachComments);
+  const altLoaded = useRef<string | null>(null);
+
+  // The last alternative game of this game waits to be continued until a new one starts, also after a reload.
+  useEffect(() => {
+    if (fens.length === 0 || altLoaded.current === gameId) return;
+    altLoaded.current = gameId;
+    setLastAlt(loadAlt(gameId, fens));
+  }, [gameId, fens]);
+
+  useEffect(() => {
+    if (mode.kind !== "alt") return;
+    setLastAlt(mode.alt);
+    saveAlt(gameId, mode.alt);
+  }, [mode, gameId]);
+
+  const alt = mode.kind === "alt" ? mode.alt : null;
+  const altMoves = alt?.branch.moves ?? NO_MOVES;
+  const altSans = alt?.branch.sans ?? NO_MOVES;
+  const altStart = alt ? fens[alt.anchorPly] ?? startFen : startFen;
+  const altFens = useMemo(() => {
+    if (!altStart) return [];
+    try {
+      return positionsAfter(altStart, altMoves);
+    } catch {
+      return [altStart];
+    }
+  }, [altStart, altMoves]);
+  const altTip = altFens[altFens.length - 1] ?? altStart;
+  const altOver = alt ? outcomeOf(altTip) : null;
+
+  // The game's own bot answers for the opponent at the end of the line.
+  const botWanted = Boolean(alt && analysis && alt.respond && !altOver && turnOf(altTip) !== you);
+  const onBotReply = useCallback((asked: string[], reply: BranchReply) => {
+    setMode((m) => {
+      if (m.kind !== "alt") return m;
+      const b = m.alt.branch;
+      if (b.moves.length !== asked.length || !startsWith(b.moves, asked)) return m;
+      // Browsing an earlier move, the board stays there; at the end of the line it follows the answer.
+      const atTip = b.cursor === b.moves.length;
+      return { kind: "alt", alt: { ...m.alt, branch: { moves: [...b.moves, reply.uci], sans: [...b.sans, reply.san], cursor: atTip ? b.cursor + 1 : b.cursor } } };
+    });
+  }, []);
+  const bot = useBranchBot({ gameId, anchorPly: alt?.anchorPly ?? 0, moves: altMoves, want: botWanted, onReply: onBotReply });
+  const botBusy = botWanted && bot.phase !== "error";
+
+  // The live coach grades the player's moves as in a training game; the review's own values come first.
+  const altRecords = useMemo(
+    () => (altMoves.length > 0 ? branchRecords(altStart, { moves: altMoves, sans: altSans }, you) : NO_RECORDS),
+    [altStart, altMoves, altSans, you],
+  );
+  const altCoach = useCoachFeed({
+    id: alt ? `${gameId}:${alt.anchorPly}:${alt.serial}` : null,
+    moves: altRecords,
+    active: Boolean(alt && analysis),
+    comments: altComments,
+    skipExisting: false,
+    fetch: (at, signal, confirm) =>
+      api.branchComment(gameId, { ply: alt?.anchorPly ?? 0, moves: altMoves.slice(0, at + 2), at, comments: altComments, confirm }, signal),
+    saveComments: async (on) => {
+      saveCoachComments(on);
+      setAltComments(on);
+    },
+  });
+  const altGraded = alt ? badgeTarget(altRecords, altCoach.comments) : null;
+  const altPrompt = altGraded && altCoach.enabled && gradeLook(altGraded.comment) !== "pending" ? altGraded.comment.prompt : undefined;
+  const altSolution = altPrompt && altCoach.revealed.solution ? altPrompt.solution : undefined;
+  const altHinted = altPrompt && altCoach.revealed.hint && !altCoach.revealed.solution ? altPrompt : undefined;
+
   // ---- what the board shows -------------------------------------------------------------
   let fen = fens[ply] ?? startFen;
   let lastUci: string | undefined = ply > 0 ? ucis[ply - 1] : undefined;
   let shapes: DrawShape[] = [];
-  let movable: Color | "both" | undefined;
+  let movable: Color | undefined;
   /** Off-game position as game position ``ply`` plus ``moves``; drives the live evaluation. */
   let offGame: { ply: number; moves: string[] } | null = null;
 
@@ -157,6 +240,8 @@ export function ReviewScreen({ gameId, initialPly }: { gameId: string; initialPl
     if (a) {
       shapes = [...arrow(a.uci, "played"), ...(a.best && a.best.uci !== a.uci ? arrow(a.best.uci, "best") : [])];
     }
+    // Any other move on the board starts an alternative game from here.
+    if (analysis) movable = turnOf(fen);
   } else if (mode.kind === "variant") {
     const { variant, anchor, tone } = mode.shown;
     const shown = variant.moves.slice(0, mode.index);
@@ -165,12 +250,14 @@ export function ReviewScreen({ gameId, initialPly }: { gameId: string; initialPl
     shapes = mode.index === 0 ? arrow(variant.moves[0], TONE_BRUSH[tone])
       : arrow(lastUci, tone === "refutation" && mode.index > 1 ? "line" : TONE_BRUSH[tone]);
     if (anchor) offGame = { ply: anchor.ply, moves: [...anchor.prefix, ...shown] };
-  } else if (mode.kind === "analysis") {
-    const line = mode.branch.moves.slice(0, mode.branch.cursor);
-    fen = safePlay(fens[mode.anchorPly] ?? startFen, line) ?? fen;
-    lastUci = line.length > 0 ? line[line.length - 1] : ucis[mode.anchorPly - 1];
-    movable = "both";
-    offGame = { ply: mode.anchorPly, moves: line };
+    if (anchor && analysis) movable = turnOf(fen);
+  } else if (mode.kind === "alt") {
+    const { branch, anchorPly } = mode.alt;
+    fen = altFens[branch.cursor] ?? altStart;
+    lastUci = branch.cursor > 0 ? branch.moves[branch.cursor - 1] : ucis[anchorPly - 1];
+    const atTip = branch.cursor === branch.moves.length;
+    if (!(atTip && botBusy) && !outcomeOf(fen)) movable = turnOf(fen);
+    offGame = { ply: anchorPly, moves: branch.moves.slice(0, branch.cursor) };
   } else {
     const p = mode.practice;
     fen = fens[p.ply];
@@ -179,6 +266,8 @@ export function ReviewScreen({ gameId, initialPly }: { gameId: string; initialPl
       fen = safePlay(fen, [p.uci]) ?? fen;
       lastUci = p.uci;
       if (p.phase === "verdict") offGame = { ply: p.ply, moves: [p.uci] };
+      // From the move just tried the game can go on as an alternative game.
+      if (p.phase === "verdict" && p.result && analysis) movable = turnOf(fen);
     } else if (p.phase === "await") {
       movable = turnOf(fen);
     }
@@ -192,7 +281,19 @@ export function ReviewScreen({ gameId, initialPly }: { gameId: string; initialPl
   const liveResult = evalFor(live, liveKey, storedEval);
   const liveBusy = !storedEval && live.loading;
   const shownEval: Eval | null = mode.kind === "game" ? positions?.[ply]?.eval ?? null : liveResult?.eval ?? null;
-  if (mode.kind === "analysis" && liveResult && !liveBusy) shapes = arrow(liveResult.lines[0]?.uci, "line");
+
+  if (mode.kind === "alt") {
+    const { branch, respond } = mode.alt;
+    // Moving both sides, the engine shows its move; against the bot that would give the game away.
+    const list: DrawShape[] = !respond && liveResult && !liveBusy ? arrow(liveResult.lines[0]?.uci, "line") : [];
+    list.push(...hintShapes(altHinted, fen));
+    const first = altSolution?.moves[0];
+    if (altSolution && first && samePosition(altSolution.fen, fen)) list.push(...arrow(first, "best"));
+    if (altGraded?.comment.cls && (branch.cursor === branch.moves.length || branch.cursor === altGraded.ply + 1)) {
+      list.push(gradeBadge(altGraded.uci.slice(2, 4) as Key, altGraded.comment.cls, gradeLook(altGraded.comment)));
+    }
+    shapes = list;
+  }
 
   const dests = useMemo(() => (movable ? legalDests(fen) : undefined), [movable, fen]);
 
@@ -221,7 +322,27 @@ export function ReviewScreen({ gameId, initialPly }: { gameId: string; initialPl
   const backToGame = () => {
     trySeq.current += 1;
     setPromotion(null);
+    // A line opened from an alternative game leads back into it.
+    setMode(mode.kind === "variant" && mode.back ? { kind: "alt", alt: mode.back } : GAME);
+  };
+
+  /** Back to the review where the alternative game left it. */
+  const leaveAlt = () => {
+    if (mode.kind !== "alt") return backToGame();
+    trySeq.current += 1;
+    setPromotion(null);
     setMode(GAME);
+    setPly(clamp(mode.alt.returnPly, 0, total));
+  };
+
+  const setAlt = (next: AltGame) => {
+    trySeq.current += 1;
+    setPromotion(null);
+    setMode({ kind: "alt", alt: next });
+  };
+
+  const seekAlt = (cursor: number) => {
+    if (mode.kind === "alt") setAlt({ ...mode.alt, branch: branchSeek(mode.alt.branch, cursor) });
   };
 
   const step = (delta: number | "first" | "last") => {
@@ -231,23 +352,21 @@ export function ReviewScreen({ gameId, initialPly }: { gameId: string; initialPl
       setMode({ ...mode, index: next });
       return;
     }
-    if (mode.kind === "analysis") {
-      const n = mode.branch.moves.length;
-      const next = delta === "first" ? 0 : delta === "last" ? n : mode.branch.cursor + delta;
-      setPromotion(null);
-      setMode({ ...mode, branch: branchSeek(mode.branch, next) });
+    if (mode.kind === "alt") {
+      const n = mode.alt.branch.moves.length;
+      seekAlt(delta === "first" ? 0 : delta === "last" ? n : mode.alt.branch.cursor + delta);
       return;
     }
     const cursor = mode.kind === "practice" ? mode.practice.ply : ply;
     goGame(delta === "first" ? 0 : delta === "last" ? total : cursor + delta);
   };
 
-  const canBack = mode.kind === "variant" ? mode.index > 0 : mode.kind === "analysis" ? mode.branch.cursor > 0 : ply > 0 || mode.kind === "practice";
+  const canBack = mode.kind === "variant" ? mode.index > 0 : mode.kind === "alt" ? mode.alt.branch.cursor > 0 : ply > 0 || mode.kind === "practice";
   const canForward =
     mode.kind === "variant"
       ? mode.index < mode.shown.variant.moves.length
-      : mode.kind === "analysis"
-        ? mode.branch.cursor < mode.branch.moves.length
+      : mode.kind === "alt"
+        ? mode.alt.branch.cursor < mode.alt.branch.moves.length
         : ply < total || mode.kind === "practice";
 
   const keyHandler = useRef<(event: KeyboardEvent) => void>(() => undefined);
@@ -259,6 +378,7 @@ export function ReviewScreen({ gameId, initialPly }: { gameId: string; initialPl
     else if (event.key === "ArrowRight") step(1);
     else if (event.key === "Home") step("first");
     else if (event.key === "End") step("last");
+    else if (event.key === "Escape" && mode.kind === "alt") leaveAlt();
     else if (event.key === "Escape" && mode.kind !== "game") backToGame();
     else return;
     event.preventDefault();
@@ -270,11 +390,11 @@ export function ReviewScreen({ gameId, initialPly }: { gameId: string; initialPl
   }, []);
 
   // ---- side lines ---------------------------------------------------------------------------
-  const showVariant = (variant: Variant, tone: Tone, anchor: Anchor | null, from: number | null) => {
+  const showVariant = (variant: Variant, tone: Tone, anchor: Anchor | null, from: number | null, back?: AltGame) => {
     if (variant.moves.length === 0) return;
     trySeq.current += 1;
     setPromotion(null);
-    setMode({ kind: "variant", shown: { variant, tone, anchor, from }, index: 1 });
+    setMode({ kind: "variant", shown: { variant, tone, anchor, from }, index: 1, back });
     revealStage();
   };
 
@@ -285,32 +405,39 @@ export function ReviewScreen({ gameId, initialPly }: { gameId: string; initialPl
     showVariant(variant, "coach", anchorFor(variant.fen, near), null);
   };
 
-  const enterAnalysis = () => {
-    if (mode.kind === "variant" && mode.shown.anchor) {
-      const { anchor, variant } = mode.shown;
-      setMode({
-        kind: "analysis",
-        anchorPly: anchor.ply,
-        branch: {
-          moves: [...anchor.prefix, ...variant.moves],
-          sans: [...sansFor(fens[anchor.ply], anchor.prefix), ...variant.san],
-          cursor: anchor.prefix.length + mode.index,
-        },
-      });
-    } else if (mode.kind === "practice" && mode.practice.uci && mode.practice.phase === "verdict") {
-      const p = mode.practice;
-      setMode({ kind: "analysis", anchorPly: p.ply, branch: { moves: [p.uci as string], sans: sansFor(fens[p.ply], [p.uci as string]), cursor: 1 } });
-    } else {
-      setMode({ kind: "analysis", anchorPly: mode.kind === "practice" ? mode.practice.ply : ply, branch: emptyBranch });
+  /**
+   * A move off the game's path, from game position ``at`` along ``line``, starts an alternative game where the line
+   * leaves the game (a move the game played only steps on in the review). A line that goes on from where ``from`` has
+   * got to stays that game: its grades and switches carry on.
+   */
+  const startAlt = (at: number, line: string[], returnPly: number, from?: AltGame | null) => {
+    const left = leaveGame(ucis, at, line);
+    if (left.moves.length === 0) {
+      goGame(left.ply);
+      return;
     }
-    trySeq.current += 1;
-    setPromotion(null);
+    const sans = sansOf(fens[left.ply] ?? startFen, left.moves);
+    if (!sans) {
+      setSyncKey((k) => k + 1);
+      return;
+    }
+    const same = from && from.anchorPly === left.ply && startsWith(left.moves, from.branch.moves.slice(0, from.branch.cursor));
+    setAlt({
+      anchorPly: left.ply,
+      branch: { moves: left.moves, sans, cursor: left.moves.length },
+      respond: same ? from.respond : true,
+      returnPly: same ? from.returnPly : returnPly,
+      serial: same ? from.serial : Date.now(),
+    });
+    if (!seen) {
+      markAltSeen();
+      setSeen(true);
+    }
   };
 
-  const openBranch = (anchorPly: number, line: string[]) => {
-    trySeq.current += 1;
-    setPromotion(null);
-    setMode({ kind: "analysis", anchorPly, branch: { moves: line, sans: sansFor(fens[anchorPly], line), cursor: line.length } });
+  const resumeAlt = (saved: AltGame, cursor = saved.branch.cursor) => {
+    setAlt({ ...saved, branch: branchSeek(saved.branch, cursor) });
+    revealStage();
   };
 
   // ---- practice ("Zkusit znovu") ----------------------------------------------------------------
@@ -371,7 +498,23 @@ export function ReviewScreen({ gameId, initialPly }: { gameId: string; initialPl
 
   // ---- board moves ----------------------------------------------------------------------------
   const playMove = (uci: string) => {
-    if (mode.kind === "analysis") {
+    if (mode.kind === "game") {
+      startAlt(ply, [uci], ply);
+    } else if (mode.kind === "variant") {
+      const { anchor, variant } = mode.shown;
+      if (!anchor) return;
+      if (variant.moves[mode.index] === uci) {
+        setMode({ ...mode, index: mode.index + 1 });
+        return;
+      }
+      startAlt(anchor.ply, [...anchor.prefix, ...variant.moves.slice(0, mode.index), uci], ply, mode.back);
+    } else if (mode.kind === "alt") {
+      const a = mode.alt;
+      // At the point where the line left the game, the game's own move rejoins the review.
+      if (a.branch.cursor === 0 && ucis[a.anchorPly] === uci) {
+        goGame(a.anchorPly + 1);
+        return;
+      }
       let san = uci;
       try {
         san = sanOf(fen, uci);
@@ -379,10 +522,18 @@ export function ReviewScreen({ gameId, initialPly }: { gameId: string; initialPl
         setSyncKey((k) => k + 1);
         return;
       }
-      setMode({ ...mode, branch: branchPlay(mode.branch, uci, san) });
+      setAlt({ ...a, branch: branchPlay(a.branch, uci, san) });
     } else if (mode.kind === "practice" && mode.practice.phase === "await") {
       submitTry(uci);
+    } else if (mode.kind === "practice" && mode.practice.phase === "verdict" && mode.practice.uci) {
+      startAlt(mode.practice.ply, [mode.practice.uci, uci], mode.practice.ply + 1);
     }
+  };
+
+  const takeBackAlt = () => {
+    if (mode.kind !== "alt") return;
+    const a = mode.alt;
+    setAlt({ ...a, branch: takeBack(a.branch, altStart, you, a.respond) });
   };
 
   const onBoardMove = (orig: Key, dest: Key) => {
@@ -477,15 +628,33 @@ export function ReviewScreen({ gameId, initialPly }: { gameId: string; initialPl
   const askAt: { ply: number; moves: string[] } =
     mode.kind === "variant" && mode.shown.anchor
       ? { ply: mode.shown.anchor.ply, moves: [...mode.shown.anchor.prefix, ...mode.shown.variant.moves.slice(0, mode.index)] }
-      : mode.kind === "analysis"
-        ? { ply: mode.anchorPly, moves: mode.branch.moves.slice(0, mode.branch.cursor) }
+      : mode.kind === "alt"
+        ? { ply: mode.alt.anchorPly, moves: mode.alt.branch.moves.slice(0, mode.alt.branch.cursor) }
         : { ply: mode.kind === "practice" ? mode.practice.ply : ply, moves: [] };
   const askMove = contextMove(askAt.ply, askAt.moves);
   const askContext: AskContext = { ...askAt, move: askMove, label: askMove === null ? t("ask.atStart") : t("ask.at", { move: askMove }) };
 
+  /** A question's position: in the game, in the alternative game it was asked in, or shown as a line to play on from. */
   const jumpToContext = (context: AskContext) => {
-    if (context.moves.length === 0) goGame(context.ply);
-    else openBranch(context.ply, context.moves);
+    const left = leaveGame(ucis, context.ply, context.moves);
+    const saved = mode.kind === "alt" ? mode.alt : lastAlt;
+    if (left.moves.length === 0) {
+      goGame(left.ply);
+    } else if (saved && saved.anchorPly === left.ply && startsWith(saved.branch.moves, left.moves)) {
+      resumeAlt(saved, left.moves.length);
+      return;
+    } else {
+      const variant: Variant = {
+        id: `ask-at-${left.ply}-${left.moves.join("-")}`,
+        label: t("review.position"),
+        fen: fens[left.ply] ?? startFen,
+        moves: left.moves,
+        san: sansOf(fens[left.ply] ?? startFen, left.moves) ?? [],
+      };
+      trySeq.current += 1;
+      setPromotion(null);
+      setMode({ kind: "variant", shown: { variant, tone: "coach", anchor: { ply: left.ply, prefix: [] }, from: null }, index: left.moves.length });
+    }
     revealStage();
   };
 
@@ -493,7 +662,7 @@ export function ReviewScreen({ gameId, initialPly }: { gameId: string; initialPl
     if (activeVariantId === variant.id) return backToGame();
     const at = safePlay(fens[context.ply] ?? startFen, context.moves);
     const anchor = at && samePosition(variant.fen, at) ? { ply: context.ply, prefix: context.moves } : anchorFor(variant.fen, context.ply);
-    showVariant(variant, "coach", anchor, null);
+    showVariant(variant, "coach", anchor, null, mode.kind === "alt" ? mode.alt : mode.kind === "variant" ? mode.back : undefined);
   };
 
   // ---- states without a game -----------------------------------------------------------------------------
@@ -520,12 +689,20 @@ export function ReviewScreen({ gameId, initialPly }: { gameId: string; initialPl
   if (!game || game.status === "active") return <ReviewSkeleton />;
 
   // ---- render ------------------------------------------------------------------------------------------------
-  const you = game.humanColor;
   const orientation: Color = flipped ? other(you) : you;
   const status = data.status;
   const working = status === "queued" || status === "running";
   const coachOn = Boolean(analysis && analysis.coach.status !== "disabled");
   const branchTone = mode.kind === "variant" && mode.shown.from === index && BRANCH_KINDS.has(mode.shown.tone) ? (mode.shown.tone as BranchKind) : null;
+
+  /** "after 12. ♘f3" (or the "what if" of an opponent's move) for an alternative game. */
+  const altFrom = (a: AltGame): string => {
+    const start = fens[a.anchorPly] ?? startFen;
+    if (a.branch.moves.length > 0 && moverAt(start, 0) !== you) return t("alt.whatIf", { move: moveName(start, a.branch.sans[0]) });
+    return a.anchorPly === 0 ? t("alt.fromStart") : t("alt.from", { move: moveName(fens[a.anchorPly - 1], sans[a.anchorPly - 1]) });
+  };
+  const altAnchorFrom = (a: AltGame): string =>
+    a.anchorPly === 0 ? t("alt.fromStart") : t("alt.from", { move: moveName(fens[a.anchorPly - 1], sans[a.anchorPly - 1]) });
 
   const caption: ReactNode = (() => {
     if (mode.kind === "variant") {
@@ -539,11 +716,24 @@ export function ReviewScreen({ gameId, initialPly }: { gameId: string; initialPl
         </>
       );
     }
-    if (mode.kind === "analysis") {
+    if (mode.kind === "alt") {
+      const { branch } = mode.alt;
+      const c = branch.cursor;
       return (
         <>
-          <span className="review__caption-name">{t("review.analysis")}</span>
-          <span className="review__caption-step">{t("branch.step", { i: mode.branch.cursor, n: mode.branch.moves.length })}</span>
+          {c === 0 ? (
+            <span className="review__caption-name">{t("alt.branchPoint")}</span>
+          ) : (
+            <span className="review__caption-move san">{moveName(altFens[c - 1] ?? altStart, branch.sans[c - 1])}</span>
+          )}
+          {botBusy ? (
+            <span className="review__caption-think">
+              <Dots />
+              <span className="sr-only">{t(bot.phase === "waking" ? "alt.waking" : "alt.thinking")}</span>
+            </span>
+          ) : (
+            <span className="review__caption-step">{t("branch.step", { i: c, n: branch.moves.length })}</span>
+          )}
         </>
       );
     }
@@ -560,22 +750,55 @@ export function ReviewScreen({ gameId, initialPly }: { gameId: string; initialPl
     );
   })();
 
+  const altStatus = (a: AltGame): AltStatus => {
+    if (a.branch.cursor < a.branch.moves.length) return { kind: "browsing" };
+    if (altOver) {
+      if (altOver.kind === "stalemate") return { kind: "over", text: t("alt.stalemate") };
+      if (altOver.kind === "material") return { kind: "over", text: t("alt.material") };
+      const text = a.respond ? (altOver.winner === you ? t("alt.won") : t("alt.lost")) : t(altOver.winner === "white" ? "alt.whiteMates" : "alt.blackMates");
+      return { kind: "over", text };
+    }
+    if (botWanted) return bot.phase === "error" ? { kind: "failed" } : bot.phase === "waking" ? { kind: "waking" } : { kind: "thinking" };
+    if (a.respond && turnOf(altTip) === you) return { kind: "turn" };
+    return { kind: "side", white: turnOf(altTip) === "white" };
+  };
+
+  // A prompt is about the position right before or after the graded move; the card can show it and come back.
+  const altPromptAt = altGraded && altCoach.enabled ? promptPosition(altGraded.comment.prompt?.solution?.fen, altGraded.ply, altFens) : null;
+  const altView: PromptView | null =
+    alt && altPromptAt
+      ? {
+          after: altPromptAt.after,
+          shown: alt.branch.cursor === altPromptAt.ply,
+          live: alt.branch.cursor === alt.branch.moves.length,
+          show: () => seekAlt(altPromptAt.ply),
+          back: () => seekAlt(alt.branch.moves.length),
+        }
+      : null;
+
   const focusCard = (() => {
-    if (mode.kind === "analysis") {
+    if (mode.kind === "alt") {
+      const a = mode.alt;
       return (
-        <AnalysisPanel
-          tab={t("review.moveTab", { n: movePrefix(fens[mode.anchorPly] ?? startFen).replace(/\.$/, "") })}
-          gameId={game.id}
-          anchorPly={mode.anchorPly}
-          anchorMove={mode.anchorPly > 0 ? moveName(fens[mode.anchorPly - 1], sans[mode.anchorPly - 1]) : undefined}
-          startFen={fens[mode.anchorPly] ?? startFen}
-          fen={fen}
-          branch={mode.branch}
+        <AltCard
+          game={{ moves: altRecords, startFen: altStart }}
+          branch={a.branch}
+          from={altFrom(a)}
+          opponent={data.branchOpponent ? opponentName(data.branchOpponent) : null}
+          status={altStatus(a)}
+          side={turnOf(altTip)}
+          respond={a.respond}
+          coach={altCoach}
+          view={altView}
+          canTakeBack={a.branch.moves.length > 0}
           live={liveResult}
-          loading={liveBusy}
-          error={live.error}
-          onSeek={(cursor) => setMode({ ...mode, branch: branchSeek(mode.branch, cursor) })}
-          onBack={backToGame}
+          evaluating={liveBusy}
+          evalError={live.error}
+          fen={fen}
+          onSeek={seekAlt}
+          onTakeBack={takeBackAlt}
+          onRetry={bot.retry}
+          onRespond={(on) => setAlt({ ...a, respond: on })}
         />
       );
     }
@@ -593,6 +816,7 @@ export function ReviewScreen({ gameId, initialPly }: { gameId: string; initialPl
           onShowSolution={() => revealSolution(p.ply)}
           onShowWhy={p.result && !p.result.accepted && p.result.line?.moves.length ? () => showWhy(p) : null}
           onCancel={backToGame}
+          onPlayOn={p.uci && p.phase === "verdict" && analysis ? () => startAlt(p.ply, [p.uci as string], p.ply + 1) : null}
         />
       );
     }
@@ -713,12 +937,26 @@ export function ReviewScreen({ gameId, initialPly }: { gameId: string; initialPl
                 syncKey={syncKey}
                 shapes={shapes}
                 label={t("review.board")}
+                blockTouchScroll={mode.kind === "alt" || mode.kind === "practice"}
               />
               {promotion && <PromotionPicker color={turnOf(promotion.fen)} onPick={onPromote} onCancel={cancelPromotion} />}
             </div>
           </div>
 
-          <nav className="review__nav" aria-label={t("review.position")}>
+          <nav className={`review__nav${alt ? " review__nav--alt" : ""}`} aria-label={t(alt ? "alt.title" : "review.position")}>
+            {alt && (
+              <div className="review__altbar">
+                <span className="review__alttag">
+                  <IconBranch />
+                  {t("alt.title")}
+                </span>
+                <span className="review__altfrom">{altAnchorFrom(alt)}</span>
+                <button type="button" className="btn btn--quiet review__altback" onClick={leaveAlt}>
+                  <IconReturn />
+                  {t("alt.back")}
+                </button>
+              </div>
+            )}
             <button type="button" className="btn btn--quiet btn--icon" aria-label={t("game.first")} disabled={!canBack} onClick={() => step("first")}>
               <IconFirst />
             </button>
@@ -726,9 +964,9 @@ export function ReviewScreen({ gameId, initialPly }: { gameId: string; initialPl
               <IconPrev />
             </button>
             {mode.kind === "variant" ? (
-              <button type="button" className="review__caption review__return" onClick={backToGame} title={t("review.backToGame")}>
+              <button type="button" className="review__caption review__return" onClick={backToGame} title={t(mode.back ? "alt.resume" : "review.backToGame")}>
                 <IconX />
-                <span className="sr-only">{t("review.backToGame")}: </span>
+                <span className="sr-only">{t(mode.back ? "alt.resume" : "review.backToGame")}: </span>
                 {caption}
               </button>
             ) : (
@@ -746,7 +984,7 @@ export function ReviewScreen({ gameId, initialPly }: { gameId: string; initialPl
             <EvalGraph
               values={values}
               markers={markers}
-              current={mode.kind === "practice" ? mode.practice.ply : ply}
+              current={mode.kind === "practice" ? mode.practice.ply : mode.kind === "alt" ? mode.alt.anchorPly : ply}
               onSeek={goGame}
               player={you}
               move={evalRequest ? contextMove(evalRequest.ply, evalRequest.moves) ?? t("review.start") : positionLabel(ply)}
@@ -754,14 +992,24 @@ export function ReviewScreen({ gameId, initialPly }: { gameId: string; initialPl
             />
           )}
 
-          {analysis && mode.kind !== "analysis" && (
+          {analysis && mode.kind !== "alt" && (lastAlt?.branch.moves.length || !seen) ? (
             <div className="review__tools">
-              <button type="button" className="btn btn--quiet" onClick={enterAnalysis}>
-                <IconSearch />
-                {t("review.analyse")}
-              </button>
+              {lastAlt && lastAlt.branch.moves.length > 0 ? (
+                <button type="button" className="btn btn--quiet review__resume" onClick={() => resumeAlt(lastAlt)}>
+                  <IconBranch />
+                  <span className="review__resume-text">
+                    {t("alt.resume")}
+                    <span className="review__resume-from">{altAnchorFrom(lastAlt)}</span>
+                  </span>
+                </button>
+              ) : (
+                <p className="review__hint">
+                  <IconBranch />
+                  {t("alt.hint")}
+                </p>
+              )}
             </div>
-          )}
+          ) : null}
         </div>
 
         <div className="review__side">
@@ -808,7 +1056,9 @@ export function ReviewScreen({ gameId, initialPly }: { gameId: string; initialPl
                 classes={sans.map((_, i) => analysis?.moves[i]?.cls ?? null)}
                 startPly={startFen.split(" ")[1] === "b" ? 1 : 0}
                 firstMoveNumber={Number(startFen.split(" ")[5] ?? 1) || 1}
-                current={mode.kind === "practice" && mode.practice.phase !== "verdict" ? mode.practice.ply - 1 : index}
+                current={
+                  mode.kind === "practice" && mode.practice.phase !== "verdict" ? mode.practice.ply - 1 : mode.kind === "alt" ? mode.alt.anchorPly - 1 : index
+                }
                 onSelect={(i) => {
                   goGame(i + 1);
                   revealStage();

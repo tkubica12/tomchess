@@ -1,5 +1,5 @@
 import type { KeyMoment, TryResult } from "../api/types";
-import { IconEye, IconRetry } from "../app/icons";
+import { IconBranch, IconEye, IconRetry } from "../app/icons";
 import { figurine, turnOf } from "../lib/chess";
 import { t } from "../i18n";
 import { ClassGlyph } from "./ClassGlyph";
@@ -21,10 +21,12 @@ interface PracticeCardProps {
   onShowSolution: () => void;
   onShowWhy: (() => void) | null;
   onCancel: () => void;
+  /** Play an alternative game on from the move just tried. */
+  onPlayOn?: (() => void) | null;
 }
 
 /** "Find the move": the decision with its answer covered, then the verdict on your attempt. */
-export function PracticeCard({ fen, kind, phase, result, error, onTry, onReveal, onShowSolution, onShowWhy, onCancel }: PracticeCardProps) {
+export function PracticeCard({ fen, kind, phase, result, error, onTry, onReveal, onShowSolution, onShowWhy, onCancel, onPlayOn }: PracticeCardProps) {
   const color = t(turnOf(fen) === "white" ? "review.toMove.white" : "review.toMove.black");
   const number = movePrefix(fen).replace(/\.$/, "");
   return (
@@ -118,6 +120,12 @@ export function PracticeCard({ fen, kind, phase, result, error, onTry, onReveal,
                     </button>
                   )}
                 </>
+              )}
+              {onPlayOn && (
+                <button type="button" className="btn btn--quiet" onClick={onPlayOn}>
+                  <IconBranch />
+                  {t("alt.playOn")}
+                </button>
               )}
             </div>
           </>

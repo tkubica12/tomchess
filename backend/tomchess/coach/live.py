@@ -164,6 +164,12 @@ def comments_item_id(game_id: str) -> str:
     return f"comments:{game_id}"
 
 
+def branch_comments_item_id(game_id: str) -> str:
+    """Grades of the alternative games played from a finished game's review: apart from the game's own, which the
+    review reads."""
+    return f"branchcomments:{game_id}"
+
+
 def review_params(settings) -> dict:
     return search_params(settings.analysis_depth, settings.analysis_max_time_s, REVIEW_LINES)
 

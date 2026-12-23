@@ -19,34 +19,55 @@ export interface PromptView {
   back: () => void;
 }
 
+/** The moves a coach feed labels its grades with. */
+export type CoachedGame = Pick<GameState, "moves" | "startFen">;
+
 /**
  * Training-game sidebar card: the grade of the player's latest move, large and at once, then with the
  * switch on the coach's short note and, for a miss, a question with a hint and the solution on demand.
  * Older moves (up to three in all) stay compact and dimmed below it.
  */
-export function CoachCard({ state, coach, view = null }: { state: GameState; coach: LiveCoach; view?: PromptView | null }) {
-  const { enabled, thinking, comments, error } = coach;
-  const label = (ply: number) => {
-    const san = state.moves[ply]?.san;
-    return san ? moveLabel(state.startFen, ply, san) : "";
-  };
-  // Only the grade of the move on the board now is news; an older one waits in the compact list.
-  const fresh = badgeTarget(state.moves, comments);
-  const prompt = fresh && enabled && gradeLook(fresh.comment) !== "pending" ? fresh.comment.prompt ?? null : null;
-  const reveal = usePromptReveal(coach, view);
-
+export function CoachCard({ state, coach, view = null }: { state: CoachedGame; coach: LiveCoach; view?: PromptView | null }) {
   return (
     <section className="card live" aria-labelledby="live-title">
       <div className="card__head live__head">
         <h2 className="card__title" id="live-title">
           {t("live.tab")}
         </h2>
-        <label className="toggle live__switch">
-          <input type="checkbox" checked={enabled} onChange={(event) => coach.setEnabled(event.target.checked)} />
-          <span>{t("live.switch")}</span>
-        </label>
+        <CoachSwitch coach={coach} />
       </div>
+      <CoachFeed game={state} coach={coach} view={view} />
+    </section>
+  );
+}
 
+/** The switch of the coach's short notes; the grades come either way. */
+export function CoachSwitch({ coach, label = t("live.switch") }: { coach: LiveCoach; label?: string }) {
+  return (
+    <label className="toggle live__switch">
+      <input type="checkbox" checked={coach.enabled} onChange={(event) => coach.setEnabled(event.target.checked)} />
+      <span>{label}</span>
+    </label>
+  );
+}
+
+/**
+ * The coach's grades with their notes and prompt, and the prompt's buttons in a footer after them: the body of the
+ * training game's card and of an alternative game's card in the review.
+ */
+export function CoachFeed({ game, coach, view = null, empty }: { game: CoachedGame; coach: LiveCoach; view?: PromptView | null; empty?: string }) {
+  const { enabled, thinking, comments, error } = coach;
+  const label = (ply: number) => {
+    const san = game.moves[ply]?.san;
+    return san ? moveLabel(game.startFen, ply, san) : "";
+  };
+  // Only the grade of the move on the board now is news; an older one waits in the compact list.
+  const fresh = badgeTarget(game.moves, comments);
+  const prompt = fresh && enabled && gradeLook(fresh.comment) !== "pending" ? fresh.comment.prompt ?? null : null;
+  const reveal = usePromptReveal(coach, view);
+
+  return (
+    <>
       <div className="live__body" aria-live="polite">
         {thinking && (
           <p className="live__thinking">
@@ -67,12 +88,12 @@ export function CoachCard({ state, coach, view = null }: { state: GameState; coa
             )}
           </ol>
         ) : (
-          !thinking && !error && <p className="live__hint">{enabled ? t("live.empty") : t("live.off")}</p>
+          !thinking && !error && <p className="live__hint">{enabled ? empty ?? t("live.empty") : t("live.off")}</p>
         )}
         {comments.length > 0 && !enabled && <p className="live__hint">{t("live.off")}</p>}
       </div>
       {prompt && <PromptActions prompt={prompt} revealed={coach.revealed} reveal={reveal} view={view} />}
-    </section>
+    </>
   );
 }
 

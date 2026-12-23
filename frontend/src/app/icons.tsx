@@ -104,6 +104,21 @@ export const IconPlay = (p: IconProps) => (
   </svg>
 );
 
+/** A line leaving the game's own: an alternative game. */
+export const IconBranch = (p: IconProps) => (
+  <svg {...base(p)}>
+    <path d="M7 4v16M17 9.5c0 4.5-4.5 5.5-9.6 8.2" />
+    <circle cx="17" cy="6.5" r="2.6" />
+  </svg>
+);
+
+/** Back to where the line left the game. */
+export const IconReturn = (p: IconProps) => (
+  <svg {...base(p)}>
+    <path d="M9 5L4 10l5 5M4 10h10a6 6 0 016 6v3" />
+  </svg>
+);
+
 export const IconEye = (p: IconProps) => (
   <svg {...base(p)}>
     <path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" />

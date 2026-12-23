@@ -57,7 +57,7 @@ Při měření se zaznamenává poslední herní aktivita, poslední požadavek 
 - Partii 10+5 i bez času lze dohrát na telefonu šířky 360 CSS px i na počítači, včetně rošády, braní mimochodem a všech proměn, a to bez vodorovného posouvání.
 - Tah za 12 s na začátku partie ponechá 9:53. Duplicitní ani opožděný tah nepřidá čas. Po třech minutách zamčeného telefonu sedí čas a vypršení času během uspání dá správný výsledek.
 - Po skončení partie se automaticky zařadí rozbor. Zápis a přehrávač jsou dostupné ihned, graf a klíčové momenty u partie o 40 tazích do 3 minut. Každý tah obou stran má hodnocení. Sada vzorových pozic pokryje všech deset známek z ROZ-3.
-- Na analytické desce lze hrát za obě barvy. Po každém tahu se zobrazí aktuální hodnocení a nejlepší pokračování. *Dohrát odsud* spustí samostatný trénink s botem. Zápis, výsledek i rozbor původní partie zůstanou beze změny.
+- Jiný tah na šachovnici rozboru spustí alternativní hru: soupeřův bot odpovídá, dokud se hráč nevrátí k rozboru. Po vypnutí *Soupeř odpovídá* lze hrát za obě barvy s hodnocením a nejlepším pokračováním po každém tahu. Zápis, výsledek i rozbor původní partie zůstanou beze změny.
 - Trenér odpovídá stručně, česky a hráči tyká. Výklad významných tahů připraví předem, u ostatních se hned zobrazí ověřená rada bez volání modelu. Výklad i odpovědi na volné otázky vycházejí z ověřených variant zvolené pozice. Bez předčítání.
 - V tréninku lze živé komentáře po tahu vypnout i znovu zapnout. V ostré partii až do konce odmítne pomoc i samotné API.
 - Na sadě ručně zkontrolovaných partií se nezobrazí žádná nelegální varianta ani neověřené tvrzení. Při výpadku modelu funguje přehrávač, graf i varianty.
