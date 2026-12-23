@@ -1252,6 +1252,8 @@ def test_move_lesson_rejects_free_prose_and_keeps_the_consequence_separate_from_
 
 # Black's knight on e5 is attacked by the queen on e2; 9… f6 defends it. Castling instead leaves it to 10. Qxe5.
 PINNED_KNIGHT = "e4 e5 Nf3 Nc6 Bb5 Nf6 O-O Bc5 Nc3 Bd4 Nxd4 exd4 Nd5 Nxd5 exd5 Ne5 Qe2 f6".split()
+# A beginner's castling question in their own words: it names the castling and asks about the knight and the queen.
+CASTLE_SACRIFICE_CS = "Když udělám rošádu, ztratím jezdce kvůli jeho dámě. Je to oběť?"
 READ_CASTLE = json.dumps({"kind": "hypothetical", "polar": True, "focus": ["e5"],
                           "lines": [{"start": "before", "moves": ["O-O", "Qxe5"]}]})
 
@@ -1284,11 +1286,11 @@ def test_castling_sacrifice_question_is_answered_from_the_engine_line():
     queen a sacrifice? The model reads it into a line, the engine computes it and the answer says no."""
     game, analysis = open_game(PINNED_KNIGHT)
     for lang, question, answer, wanted in (
-        ("cs", "Ale pokud udělám rošádu tak přijdu o jezdce jeho dámou, je to tedy oběť?",
+        ("cs", CASTLE_SACRIFICE_CS,
          "Ne, není to oběť. Po 9… O-O 10. Dxe5 přijdeš o jezdce a nic za něj nedostaneš. "
          "Proto bylo 9… f6 dobré: kryje tvého jezdce na e5.",
          ("Ne, ", "přijdeš o jezdce", "9… f6")),
-        ("en", "But if I castle I lose the knight to his queen, so is it a sacrifice?",
+        ("en", "If I castle, I'll lose my knight to the queen. Is that a sacrifice?",
          "No, it is not a sacrifice. After 9… O-O 10. Qxe5 you lose your knight and get nothing for it. "
          "That is why 9… f6 was good: it defends your knight on e5.",
          ("No, ", "you lose your knight", "9… f6")),
@@ -1565,9 +1567,10 @@ def test_a_free_capture_is_a_threat_even_when_the_position_is_already_lost():
     assert "soupeř hrozí tahem 11. fxe5 vzít tvého jezdce na e5" in facts and "nemá žádnou přímou" not in facts, facts
     assert text == "Hrozí ti 11. fxe5: soupeř ti vezme jezdce na e5.", text
 
-# 1.e4 e5 2.Nf3 Nc6 3.Bb5 Nf6 4.Nc3 Bb4 5.a3 Bc5 6.b4 Bd4 7.Nxd4 exd4 8.Nd5 Nxd5 9.exd5 Ne5 10.Qe2 f6: the player has
-# Black; 10… d6 is illegal (the d7 pawn is pinned by the bishop on b5) and castling lets the queen take on e5.
-G1 = "e4 e5 Nf3 Nc6 Bb5 Nf6 Nc3 Bb4 a3 Bc5 b4 Bd4 Nxd4 exd4 Nd5 Nxd5 exd5 Ne5 Qe2 f6".split()
+# A made-up Scotch game, 1.e4 e5 2.Nf3 Nc6 3.d4 exd4 4.Nxd4 Nf6 5.Nc3 Bc5 6.Nb3 Bb6 7.Nd5 Nxd5 8.exd5 Ne5 9.Bb5 h6
+# 10.Qe2 f6: the player has Black; 10… d6 is illegal (the d7 pawn is pinned by the bishop on b5), and castling instead
+# lets the queen take on e5, where 11… Re8 pins it to the king on e1.
+G1 = "e4 e5 Nf3 Nc6 d4 exd4 Nxd4 Nf6 Nc3 Bc5 Nb3 Bb6 Nd5 Nxd5 exd5 Ne5 Bb5 h6 Qe2 f6".split()
 STORED_CASTLE = {"uci": "e8g8", "san": "O-O", "pv": ["e8g8"], "pvSan": ["O-O"], "cp": 0, "mate": None,
                  "wdl": [0, 1000, 0]}
 
@@ -1734,7 +1737,7 @@ def test_a_line_never_ends_while_the_side_to_move_has_a_winning_capture():
 
     game, analysis = open_game(G1)
     for lang, ply, question, start_word, verdict in (
-        ("cs", 20, "Ale pokud udělám rošádu tak přijdu o jezdce jeho dámou, je to tedy oběť?", "before",
+        ("cs", 20, CASTLE_SACRIFICE_CS, "before",
          "na materiálu neztrácíš, takže 10… O-O není oběť"),
         ("en", 20, "If I castle instead of 10...f6, can White take my knight with the queen? Is that a sacrifice?",
          "board", "you are not behind in material, so 10… O-O is not a sacrifice"),
@@ -1851,7 +1854,7 @@ def test_an_answer_about_a_sacrifice_must_explain_the_tactic_that_wins_the_mater
     game, analysis = open_game(G1)
     read = json.dumps({"kind": "hypothetical", "polar": True, "focus": ["e5"],
                        "lines": [{"start": "before", "moves": ["O-O", "Qxe5"]}]})
-    question = "Ale pokud udělám rošádu tak přijdu o jezdce jeho dámou, je to tedy oběť?"
+    question = CASTLE_SACRIFICE_CS
     bare = "Ne, rošáda 10… O-O není oběť. Po 11. Dxe5 Ve8 12. De2 Vxe2+ 13. Sxe2 získáš dámu."
     pinned = ("Ne, rošáda 10… O-O není oběť. Po 11. Dxe5 Ve8 věž vazbou drží dámu u krále a po 12. De2 Vxe2+ "
               "13. Sxe2 získáš dámu.")
@@ -1876,24 +1879,21 @@ def test_an_answer_about_a_sacrifice_must_explain_the_tactic_that_wins_the_mater
 
 
 def test_the_piece_that_takes_is_not_swapped_for_the_piece_taken():
-    """Sol on q01: "Soupeř jezdcem brát nemusí" when White has no knight; it is the queen that need not take your
-    knight. A side said to take with a kind of piece must own one, in Czech (instrumental) and in English."""
-    game, analysis = open_game(G1)
-    for lang, start, question, swapped, right in (
-        ("cs", "before", "Ale pokud udělám rošádu tak přijdu o jezdce jeho dámou, je to tedy oběť?",
-         "Soupeř jezdcem brát nemusí: engine za něj volí 11. O-O.",
-         "Soupeř tvého jezdce dámou brát nemusí: engine za něj volí 11. O-O."),
-        ("en", "board", "If I castle instead of 10...f6, can White take my knight with the queen? Is that a sacrifice?",
-         "Your opponent doesn't have to take with the knight: the engine chooses 11. O-O.",
-         "Your opponent doesn't have to take your knight with the queen: the engine chooses 11. O-O."),
+    """Sol once wrote "Soupeř jezdcem brát nemusí" where the opponent had no knight left: it is the queen that takes
+    your knight. A side said to take with a kind of piece must own one, in Czech (instrumental) and in English. Here
+    White has traded both knights."""
+    game, analysis = open_game(PINNED_KNIGHT)
+    assert not board_after(PINNED_KNIGHT).pieces(chess.KNIGHT, chess.WHITE)
+    for lang, question, lead, swapped, right in (
+        ("cs", CASTLE_SACRIFICE_CS, "Ne, není to oběť. Po 9… O-O 10. Dxe5 přijdeš o jezdce. ",
+         "Soupeř ho vezme jezdcem.", "Soupeř ho vezme dámou."),
+        ("en", "If I castle, I'll lose my knight to the queen. Is that a sacrifice?",
+         "No, it is not a sacrifice. After 9… O-O 10. Qxe5 you lose your knight. ",
+         "Your opponent takes it with the knight.", "Your opponent takes it with the queen."),
     ):
-        read = json.dumps({"kind": "hypothetical", "polar": True, "focus": ["e5"],
-                           "lines": [{"start": start, "moves": ["O-O", "Qxe5"]}]})
-        lead = ("Ne, rošáda 10… O-O není oběť. Po 11. Dxe5 Ve8 věž vazbou drží dámu u krále. " if lang == "cs" else
-                "No, 10… O-O is not a sacrifice. After 11. Qxe5 Re8 the rook pins the queen to the king. ")
-        model = Model(read, lead + swapped, lead + right)
-        coach = Coach(MemoryRepository(), model, DeepEngines(castle_exchange(True)), make_settings())
-        result = asyncio.run(coach.ask("user-1", game, analysis, 20, [], question, lang))
+        model = Model(READ_CASTLE, lead + swapped, lead + right)
+        coach = Coach(MemoryRepository(), model, DeepEngines(castle_lines()), make_settings())
+        result = asyncio.run(coach.ask("user-1", game, analysis, 18, [], question, lang))
         assert len(model.prompts) == 3, "the swapped answer is rewritten"
         assert plain(result["answer"]["text"]) == lead + right
 
@@ -1904,7 +1904,7 @@ def test_an_answer_may_name_a_moment_inside_the_line_and_the_price_of_a_win():
     game, analysis = open_game(G1)
     read = json.dumps({"kind": "hypothetical", "polar": True, "focus": ["e5"],
                        "lines": [{"start": "before", "moves": ["O-O", "Qxe5"]}]})
-    question = "Ale pokud udělám rošádu tak přijdu o jezdce jeho dámou, je to tedy oběť?"
+    question = CASTLE_SACRIFICE_CS
     line = "10… O-O 11. Dxe5 Ve8 12. De2 Vxe2+ 13. Sxe2 d6"
     for text, kept in (
         (f"Ne, rošáda 10… O-O není oběť, ale po {line} získáš za jezdce a věž jeho dámu, takže na materiálu "
