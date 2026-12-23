@@ -351,13 +351,13 @@
   height: 100%;
 }
 
-/* Off the game's path the board's frame takes the colour of the side line. */
-.review--variant .review__board .board,
-.review--analysis .review__board .board {
+/* Off the game's path the board's frame takes the colour of the side line; an alternative game is play again. */
+.review--variant .review__board .board {
   --board-frame: var(--rv-accent);
 }
 
-.review--practice .review__board .board {
+.review--practice .review__board .board,
+.review--alt .review__board .board {
   --board-frame: var(--tab-play);
 }
 
@@ -411,8 +411,7 @@
   flex: none;
 }
 
-.review--variant .review__caption-name,
-.review--analysis .review__caption-name {
+.review--variant .review__caption-name {
   color: var(--rv-accent);
 }
 
@@ -449,6 +448,131 @@
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: var(--space-2);
+}
+
+/* ------------------------------------------------------- alternative game */
+
+/* Under the board the controls say plainly that a game goes on here, and lead back to the review. */
+.review__nav--alt {
+  flex-wrap: wrap;
+  row-gap: var(--space-1);
+}
+
+.review__altbar {
+  flex: 1 0 100%;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  animation: alt-in 320ms var(--ease-out);
+}
+
+/* The play tab, pulled out of the drawer: the same yellow as a new game and a try-again. */
+.review__alttag {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  height: 1.875rem;
+  padding: 1px 0.75rem 0 0.55rem;
+  border-radius: 4px;
+  background: var(--tab-play);
+  color: var(--tab-play-ink);
+  box-shadow: 0 2px 0 #b48f1d;
+  font-family: var(--font-display);
+  font-weight: 790;
+  font-stretch: 84%;
+  font-size: var(--step-0);
+  line-height: 1;
+}
+
+.review__alttag svg,
+.rv-alt__tab svg,
+.review__resume svg,
+.review__hint svg {
+  flex: none;
+  width: 1.05rem;
+  height: 1.05rem;
+  stroke-width: 2.6;
+}
+
+.review__altfrom {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: "Segoe UI", system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  font-size: var(--step--1);
+  font-weight: 700;
+  color: var(--ink-2);
+}
+
+.review__nav .review__altback {
+  flex: none;
+  margin-left: auto;
+  min-height: 2.5rem;
+  padding-inline: var(--space-3) var(--space-4);
+  border-color: color-mix(in srgb, var(--ink) 34%, transparent);
+  font-size: var(--step--1);
+}
+
+.review__altback svg {
+  width: 1.1rem;
+  height: 1.1rem;
+}
+
+.review__caption-think {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  min-width: 2.5rem;
+  justify-content: center;
+  color: var(--ink-2);
+}
+
+@keyframes alt-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+    filter: blur(2px);
+  }
+}
+
+/* The way back into the last alternative game, or how to start one. */
+.review__resume {
+  justify-content: flex-start;
+  min-height: 3rem;
+  padding-inline: var(--space-3) var(--space-4);
+  text-align: left;
+  white-space: normal;
+}
+
+.review__resume-text {
+  display: grid;
+  gap: 2px;
+}
+
+.review__resume-from {
+  font-family: "Segoe UI", system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  font-size: var(--step--1);
+  font-weight: 600;
+  color: var(--ink-2);
+}
+
+.review__hint {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--touch);
+  font-size: var(--step--1);
+  color: var(--ink-2);
+}
+
+.review__hint svg {
+  color: var(--ink-3);
 }
 
 /* --------------------------------------------------------------- eval bar */
@@ -1463,8 +1587,7 @@ button.san--best:hover {
 
 /* --------------------------------------------------------------- practice */
 
-.rv-practice__body,
-.rv-analysis__body {
+.rv-practice__body {
   display: grid;
   padding: 0 var(--space-4) var(--space-4);
 }
@@ -1524,16 +1647,162 @@ button.san--best:hover {
   color: var(--tone);
 }
 
-/* --------------------------------------------------------------- analysis */
+/* ------------------------------------------------------ alternative game card */
 
-.rv-analysis__nav {
+.rv-alt {
+  --tab-color: var(--tab-play);
+  --tab-color-ink: var(--tab-play-ink);
+}
+
+.rv-alt__tab {
+  gap: 0.35rem;
+}
+
+.rv-alt__tab svg {
+  width: 0.9rem;
+  height: 0.9rem;
+}
+
+/* The status never squeezes into a column: when it and the actions do not fit, the actions take their own row. */
+.rv-alt__head {
+  flex-wrap: wrap;
+  row-gap: 0;
+  padding-block: var(--space-2) var(--space-1);
+}
+
+/* What the game waits for is the card's title: the side to move as a dot, the words beside it. */
+.rv-alt__status {
+  flex: 1 1 13rem;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  line-height: 1.2;
+}
+
+.rv-alt .live__hint {
+  padding-block: var(--space-1);
+  line-height: 1.45;
+}
+
+.rv-alt__status .swatch {
+  flex: none;
+  width: 0.85rem;
+  height: 0.85rem;
+}
+
+.rv-alt__status .dots {
+  color: var(--cls-brilliant);
+}
+
+.rv-alt--failed .rv-alt__status {
+  color: var(--card-error);
+}
+
+.rv-alt--over .rv-alt__status {
+  font-size: var(--step-2);
+}
+
+.rv-alt--browsing .rv-alt__status {
+  font-family: var(--font-ui);
+  font-weight: 600;
+  font-stretch: 100%;
+  font-size: var(--step--1);
+  line-height: 1.35;
+  color: var(--card-ink-2);
+}
+
+.rv-alt__acts {
+  flex: none;
   display: flex;
-  gap: 2px;
+  gap: var(--space-1);
+  margin-left: auto;
   margin-right: calc(-1 * var(--space-2));
 }
 
-.rv-analysis__nav .btn {
+.card .rv-alt__act {
+  min-height: 2.5rem;
+  padding-inline: var(--space-2) var(--space-3);
   border-color: transparent;
+  background: transparent;
+  font-size: var(--step--1);
+}
+
+@media (hover: hover) {
+  .card .rv-alt__act:hover:not(:disabled) {
+    background: var(--card-raised);
+    border-color: color-mix(in srgb, var(--card-ink) 28%, transparent);
+  }
+}
+
+.rv-alt__act svg {
+  width: 1.05rem;
+  height: 1.05rem;
+}
+
+.rv-alt__from {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-3);
+  padding: var(--space-2) var(--space-4) 0;
+  font-size: var(--step--1);
+  line-height: 1.5rem;
+  color: var(--card-ink-2);
+}
+
+.rv-alt__where {
+  font-weight: 700;
+  color: var(--card-ink);
+}
+
+.rv-alt .live__body {
+  padding-top: var(--space-1);
+}
+
+.rv-alt__line {
+  margin: 0 var(--space-4);
+  padding: var(--space-2) 0;
+  border-top: 1px solid var(--card-rule);
+}
+
+.rv-alt__engine {
+  margin: 0 var(--space-4) var(--space-3);
+}
+
+.rv-alt__switches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-3);
+  margin: 0 var(--space-4);
+  border-bottom: 1px solid var(--card-rule);
+}
+
+.rv-alt__switches .toggle {
+  gap: var(--space-2);
+  font-size: var(--step--1);
+  color: var(--card-ink-2);
+}
+
+.rv-alt__switches .toggle input {
+  width: 2.75rem;
+  height: 1.625rem;
+}
+
+.rv-alt__switches .toggle input::after {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+.rv-alt__switches .toggle input:checked::after {
+  transform: translateX(1.125rem);
+}
+
+.rv-alt__note {
+  padding: var(--space-2) var(--space-4) var(--space-3);
+  border-top: 1px solid var(--card-rule);
+  font-size: var(--step--1);
+  line-height: 1.4;
+  color: var(--card-ink-2);
 }
 
 .rv-line {
@@ -1573,10 +1842,6 @@ button.san--best:hover {
 .rv-line__start[aria-current="true"] {
   background: var(--card-ink);
   color: var(--card);
-}
-
-.rv-analysis__hint {
-  font-size: var(--step--1);
 }
 
 .rv-engine {
@@ -1636,41 +1901,6 @@ button.san--best:hover {
   font-size: var(--step--1);
   font-weight: 700;
   color: var(--card-ink-2);
-}
-
-.rv-continue {
-  display: grid;
-  gap: var(--space-3);
-  margin-top: var(--space-4);
-  padding: var(--space-3);
-  border-radius: var(--radius-card);
-  background: var(--card-raised);
-  box-shadow: inset 0 0 0 2px var(--card-rule);
-}
-
-.rv-continue__title {
-  font-family: var(--font-display);
-  font-weight: 780;
-  font-stretch: 88%;
-  font-size: var(--step-1);
-  line-height: 1.2;
-}
-
-.rv-continue__legend {
-  width: 100%;
-  padding: 0;
-  margin-bottom: var(--space-2);
-  font-size: var(--step--1);
-  font-weight: 700;
-  color: var(--card-ink-2);
-}
-
-.rv-continue__hint {
-  grid-column: 2;
-}
-
-.rv-continue .rv-practice__actions {
-  margin-top: 0;
 }
 
 /* -------------------------------------------------------------------- ask */
@@ -1939,6 +2169,10 @@ a.result__analysis--link:hover .result__analysis-label {
     order: 4;
   }
 
+  .review:is(.review--alt, .review--variant) .review__side .rv-ask {
+    order: 2;
+  }
+
   .review__side .rv-list {
     order: 5;
   }
@@ -2065,8 +2299,17 @@ a.result__analysis--link:hover .result__analysis-label {
     order: 5;
   }
 
+  /* The way back into an alternative game sits right under the move it left from. */
   .review__tools {
-    order: 6;
+    order: 3;
+  }
+
+  .review--variant .review__tools {
+    order: 2;
+  }
+
+  .review--alt :is(.rv-ask__input, .rv-ask__send, .rv-alt__switches .toggle) {
+    scroll-margin-bottom: calc(8rem + env(safe-area-inset-bottom));
   }
 
   .review__side .rv-ask {
@@ -2203,6 +2446,34 @@ a.result__analysis--link:hover .result__analysis-label {
 
   body:has(.review) .toast {
     bottom: calc(env(safe-area-inset-bottom) + 5.25rem);
+  }
+
+  /* In an alternative game the pinned controls grow a row: its tab and the way back. */
+  .review.review--alt {
+    padding-bottom: calc(9rem + env(safe-area-inset-bottom));
+  }
+
+  .review__nav--alt {
+    row-gap: var(--space-2);
+    border-top-color: var(--tab-play);
+  }
+
+  .review__nav--alt .review__altbar {
+    gap: var(--space-2);
+  }
+
+  body:has(.review--alt) .toast {
+    bottom: calc(env(safe-area-inset-bottom) + 8.75rem);
+  }
+
+  .review__tools .review__resume {
+    flex: 1 1 auto;
+  }
+}
+
+@media (max-width: 480px) {
+  .review__altfrom {
+    visibility: hidden;
   }
 }
 

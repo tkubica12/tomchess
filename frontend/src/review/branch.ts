@@ -1,10 +1,13 @@
 import { positionsAfter } from "../lib/chess";
+import type { Anchor } from "./model";
 
 /** A client-side line on the analysis board; ``cursor`` is how many of its moves are shown. */
 export interface Branch {
   moves: string[];
   sans: string[];
   cursor: number;
+  /** Server verdict for the tip, kept when browsing but not when rewriting the line. */
+  gameOver?: string;
 }
 
 export const emptyBranch: Branch = { moves: [], sans: [], cursor: 0 };
@@ -36,6 +39,15 @@ export function plyOfFen(fens: string[], fen: string, near = 0): number {
     if (samePosition(fens[i], fen) && (best < 0 || Math.abs(i - near) < Math.abs(best - near))) best = i;
   }
   return best;
+}
+
+/** An answer may start before the last move, or after extra moves specified in the question. */
+export function lineAnchor(fens: string[], fen: string, { ply, moves }: { ply: number; moves: string[] }): Anchor | null {
+  if (!fens[ply]) return null;
+  const line = positionsAfter(fens[ply], moves);
+  const exact = line.lastIndexOf(fen);
+  const at = exact >= 0 ? exact : plyOfFen(line, fen, moves.length);
+  return at < 0 ? null : { ply, prefix: moves.slice(0, at) };
 }
 
 /** Move number prefix from the FEN before the move: "12." for White, "12…" for Black. */

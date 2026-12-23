@@ -28,9 +28,10 @@ interface Entry {
 interface AskCardProps {
   gameId: string;
   context: AskContext;
-  activeVariantId: string | null;
+  hidden: boolean;
+  activeVariant: Variant | null;
   onJump: (context: AskContext) => void;
-  onShowLine: (variant: Variant, context: AskContext) => void;
+  onShowLine: (variant: Variant, answer: CoachAnswer, asked: AskContext) => void;
 }
 
 const MAX = 400;
@@ -40,7 +41,7 @@ function ContextLabel({ context }: { context: AskContext }) {
 }
 
 /** Free questions about the position on the board; every answer stays pinned to its position. */
-export function AskCard({ gameId, context, activeVariantId, onJump, onShowLine }: AskCardProps) {
+export function AskCard({ gameId, context, hidden, activeVariant, onJump, onShowLine }: AskCardProps) {
   const [question, setQuestion] = useState("");
   const [thread, setThread] = useState<Entry[]>([]);
   const [busy, setBusy] = useState(false);
@@ -73,6 +74,7 @@ export function AskCard({ gameId, context, activeVariantId, onJump, onShowLine }
     }
   };
 
+  if (hidden) return null;
   return (
     <section className="card rv-card rv-ask" aria-labelledby="rv-ask-title">
       <div className="card__head">
@@ -93,7 +95,7 @@ export function AskCard({ gameId, context, activeVariantId, onJump, onShowLine }
               </p>
               {item.answer ? (
                 <div className="rv-thread__a">
-                  {item.answer.checked && (
+                  {item.answer.checked && (item.answer.checked.legal || !item.answer.answer.text.trim()) && (
                     <p className={`rv-thread__checked${item.answer.checked.legal ? "" : " is-illegal"}`}>
                       {!item.answer.checked.legal
                         ? tMove("ask.illegal", czechSanToFigurine(item.answer.checked.text))
@@ -105,13 +107,11 @@ export function AskCard({ gameId, context, activeVariantId, onJump, onShowLine }
                           : tMove("ask.checked", figurine(item.answer.checked.san))}
                     </p>
                   )}
-                  {item.answer.checked?.legal !== false && (
-                    <CoachProse
-                      text={item.answer.answer}
-                      activeId={activeVariantId}
-                      onShow={(variant) => onShowLine(variant, item.context)}
-                    />
-                  )}
+                  <CoachProse
+                    text={item.answer.answer}
+                    activeId={activeVariant && item.answer.answer.variants.includes(activeVariant) ? activeVariant.id : null}
+                    onShow={item.answer.checked?.legal === false ? undefined : (variant) => item.answer && onShowLine(variant, item.answer, item.context)}
+                  />
                 </div>
               ) : item.error ? (
                 <p className="rv-move__error" role="alert">

@@ -87,11 +87,51 @@ def _forced(board: chess.Board, move: chess.Move, facts: Facts, best: chess.Move
     return False, (cs, en)
 
 
+def reply_choices(part: N.Subject, before: chess.Board, move: chess.Move, after: chess.Board
+                  ) -> tuple[int | None, list[chess.Move]] | None:
+    """"Když zahraju 10… O-O, může jeho dáma vzít jezdce na e5?": a capture by the other side after the asked move,
+    not by the asked move itself. The named square (or the named victim) and the capturing piece, and the legal
+    replies that capture so; None when the capture is the asked move's own."""
+    if "capture" not in part.topics or len(part.squares) > 1:
+        return None
+    square = part.squares[0] if part.squares else None
+    if square is None and not part.victim:
+        return None
+    if before.is_capture(move) and (square is None or C.capture_square(before, move) == square):
+        return None
+    mover = before.piece_type_at(move.from_square)
+    reply = ((part.capture_side is not None and part.capture_side == after.turn)
+             or (part.capturer is not None and part.capturer != mover)
+             or (square is not None and before.color_at(square) == before.turn)
+             or (part.victim is not None and square is None and before.pieces(part.victim, before.turn)
+                 and not before.pieces(part.victim, after.turn)))
+    if not reply:
+        return None
+    choices = [m for m in after.generate_legal_captures()
+               if (square is None or C.capture_square(after, m) == square)
+               and (not part.capturer or after.piece_type_at(m.from_square) == part.capturer)
+               and (not part.victim or after.piece_type_at(C.capture_square(after, m)) == part.victim)]
+    return square, choices
+
+
+def _reply_claim(part: N.Subject, after: chess.Board, square: int | None, choices: list[chess.Move],
+                 where: tuple[str, str], you: chess.Color | None) -> tuple[bool, tuple[str, str]]:
+    if choices:
+        return True, C.capture_claim(after, choices[0], you, include_origin=True)
+    if square is None:
+        kind = C.EN[part.victim]
+        return False, (f"{where[0]} nemůže {'bílý' if after.turn else 'černý'} brát {C.CS[part.victim][1]}",
+                       f"{where[1]}, {'White' if after.turn else 'Black'} cannot take the {kind}")
+    return False, C.capture_option(after, square, part.capturer, False, where)
+
+
 def _capture(part: N.Subject, before: chess.Board, move: chess.Move | None, after: chess.Board,
              where: tuple[str, str], you: chess.Color | None, asked: bool) -> tuple[bool, tuple[str, str]] | None:
     """Distinguish a named capture from a possible reply on a named square."""
     if len(part.squares) > 1:
         return None
+    if asked and move is not None and (found := reply_choices(part, before, move, after)) is not None:
+        return _reply_claim(part, after, *found, where, you)
     # A prefix ("after exd5") sets the position even when the reply is on the same square.
     if part.squares and not asked:
         square = part.squares[0]

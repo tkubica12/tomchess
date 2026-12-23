@@ -46,6 +46,8 @@ TomChess reviews every finished game, even if you close the app. Start replaying
 
 The **game summary** tells the story in plain words: who was better after the opening, which move changed that, up to three turning points with a **Show on the board** button, how the game was decided and what to take away. It separates a missed chance from your own mistake, and the final position from the result: you can win on time while standing worse, or resign with the better position.
 
+**Ask the coach** about any position of the review or of an alternative game, in your own words: *What if I castle here?*, *Is that a sacrifice?*, *Could I have played d6 instead?* or *What is my opponent threatening?* Stockfish first plays out every move you mention and the best replies, and keeps going while a winning capture is left, so the answer can tell a real sacrifice from a piece that comes back through a pin. A move that isn't legal is explained, for example a pawn pinned to your king. Show any line from the answer on the board. If the AI service is unavailable, you still get the verified facts.
+
 The board shows the position **after** the selected move. **Material** counts the pieces. **Outlook** shows your side of the Stockfish evaluation, just like the bar and graph. At 50% the position is level; higher is better for you. It isn't a forecast of your result. Both numbers follow the board even when you flip it or explore a variation. A separate dot tracks the variation on the original game graph. Tap **?** for a short guide to the arrows and piece values.
 
 <a href="docs/screenshots/desktop-review.png"><img src="docs/screenshots/desktop-review.png" width="100%" alt="Desktop review of 16.Bxf7+ graded Faster win, with arrows for the move played and the mating queen capture, the evaluation graph and the game summary with its pressed Show on the board button"></a>
@@ -57,8 +59,8 @@ The board shows the position **after** the selected move. **Material** counts th
 Suppose you played Black and the game began **1. e4 c5 2. d4 Nc6 3. d5**. The white pawn now attacks your knight on c6.
 
 1. Go back to the position after **2. d4** and ask the coach: *Does 2...e6 prevent 3.d5?* No. The pawn on d4 can still advance. **2...cxd4**, by contrast, takes that pawn.
-2. Open **Play through lines** to compare the game with a better choice or a typical human move. Use **Analyse** to move both sides. The original game stays intact.
-3. Choose **Play on from here** to practise the position against the bot, or **Try again** to replay a single mistake.
+2. Open **Play through lines** to compare the game with a better choice or a typical human move.
+3. Play a different move straight on the board, by dragging or tapping. An **Alternative game** starts there: the same bot answers and you play on, with the coach grading your moves, until you choose **Back to review**. The original game stays intact, and you can resume the alternative game later. Turn off **Opponent replies** to move both sides, or use **Try again** to replay a single mistake.
 
 ## What to practise next
 
@@ -122,7 +124,7 @@ Open [localhost:5173](http://localhost:5173). The client defaults to `http://loc
 ### 3. Enable real analysis and coaching
 
 - **Chess engines:** For `ENGINE_MODE=real`, install CPU PyTorch separately, point `STOCKFISH_PATH` at the Stockfish executable and set `MAIA_CHECKPOINT` to the Maia-3 5M weights, or leave it empty for the pinned download. The [Dockerfile](backend/Dockerfile) packages both engines and the weights.
-- **Coach:** Set `AZURE_OPENAI_ENDPOINT` and `AZURE_OPENAI_DEPLOYMENT` (default `gpt-6.2-sol`) and provide an authorised Microsoft Entra identity through `DefaultAzureCredential`. Optionally set `AZURE_OPENAI_REVIEW_DEPLOYMENT` to write review explanations with a different deployment. Without the endpoint, reviews use the verified wording without AI phrasing.
+- **Coach:** Set `AZURE_OPENAI_ENDPOINT` and `AZURE_OPENAI_DEPLOYMENT` (default `gpt-6.2-sol`) and provide an authorised Microsoft Entra identity through `DefaultAzureCredential`. Optionally set `AZURE_OPENAI_REVIEW_DEPLOYMENT` to write review explanations with a different deployment, and `AZURE_OPENAI_ASK_DEPLOYMENT` (with `AZURE_OPENAI_ASK_EFFORT`, default `low`) to answer free-form coach questions with a different deployment. Without the endpoint, reviews use the verified wording without AI phrasing.
 - **Storage:** With `COSMOS_ENDPOINT` and `STORAGE_ACCOUNT_URL` unset, the API processes reviews in-process. The example uses `LOCAL_DATA_FILE` for local persistence; clear it to keep data only in memory. You don't need a separate worker for local development.
 
 ## Testing and documentation

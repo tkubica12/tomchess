@@ -1,6 +1,10 @@
-"""Review API: analysis results, analysis board, try-again, play-on-from-here and the coach."""
+"""Review API: analysis results, analysis board, try-again, alternative games and the coach."""
 
 from __future__ import annotations
+
+import asyncio
+import logging
+from typing import Annotated
 
 import chess
 from fastapi import BackgroundTasks, Depends, FastAPI
@@ -9,23 +13,30 @@ from pydantic import BaseModel, Field
 
 from .analysis.classify import BAD, refresh_review_grades
 from .analysis.grade import grade_move
-from .analysis.evaluate import ANALYSIS_VERSION, analysis_item_id, line_dict
+from .analysis.evaluate import ANALYSIS_VERSION, analysis_item_id, line_dict, position_key
 from .analysis.opening_names import localized
 from .analysis.recovery import requeue_if_lost
 from .auth import SessionUser, require_user
+from .coach import live
 from .coach.notation import UCI_TOKEN
 from .coach.service import Coach, CoachError
 from .engines import opponents
-from .games.service import GameError, GameService
+from .games.rules import color_name
+from .games.service import BOT_TIMEOUT_S, GameError, GameService
 from .i18n import account_lang
+
+log = logging.getLogger(__name__)
 
 INTERNAL_FIELDS = ("id", "type", "userId", "_etag", "_rid", "_self", "_attachments", "_ts", "ttl", "coachByLang",
                    "recentTips")
+# Engine settings of the bot each level needs; a stored opponent without them (an older ladder) is looked up anew.
+ENGINE_KEYS = {"maia": ("selfElo", "oppoElo"), "stockfish": ("skillLevel",)}
+MAX_BRANCH_MOVES = 1000
 
 
 class BranchIn(BaseModel):
     ply: int = Field(ge=0, le=1000)
-    moves: list[str] = Field(default_factory=list, max_length=200)
+    moves: list[Annotated[str, Field(min_length=4, max_length=5)]] = Field(default_factory=list, max_length=MAX_BRANCH_MOVES)
 
 
 class TryIn(BaseModel):
@@ -33,8 +44,11 @@ class TryIn(BaseModel):
     uci: str = Field(min_length=4, max_length=5)
 
 
-class ContinueIn(BranchIn):
-    color: str | None = Field(default=None, pattern="^(white|black)$")
+class BranchCommentIn(BranchIn):
+    """The player's move ``at`` (an index into ``moves``) of an alternative game."""
+    at: int = Field(ge=0, lt=MAX_BRANCH_MOVES)
+    comments: bool = True
+    confirm: bool = False
 
 
 class ExplainIn(BaseModel):
@@ -42,7 +56,28 @@ class ExplainIn(BaseModel):
 
 
 class AskIn(BranchIn):
-    question: str = Field(min_length=1, max_length=300)
+    question: str = Field(min_length=1, max_length=400)
+
+
+def branch_opponent(doc: dict) -> dict:
+    """The bot of an alternative game played from the review: the game's own opponent at its level; for a game
+    imported from chess.com, the Maia level nearest to the opponent's rating."""
+    opponent = doc.get("opponent") or {}
+    if doc.get("mode") == "imported":
+        return opponents.nearest_maia(opponent.get("rating"))
+    needs = ENGINE_KEYS.get(opponent.get("engine"))
+    if needs and all(key in opponent for key in needs):
+        return opponent
+    return opponents.get_level(opponent.get("id")) or opponents.get_level(None)
+
+
+def review_values(analysis: dict, ply: int, params: dict) -> dict[str, dict]:
+    """The review's own searches of the game's positions up to the branch point, in the live coach's format, so an
+    alternative move is graded on the values the review showed (only when the review searched as deep)."""
+    if (analysis.get("engine") or {}).get("depth") != params["depth"]:
+        return {}
+    return {position_key(pos["ply"], pos["fen"]): {"eval": pos["eval"], "lines": pos["lines"], **params}
+            for pos in analysis["positions"][:ply + 1] if "eval" in pos and "lines" in pos}
 
 
 def register_review(app: FastAPI, repo, engines, games: GameService, coach: Coach, enqueue, progress=None) -> None:
@@ -108,6 +143,20 @@ def register_review(app: FastAPI, repo, engines, games: GameService, coach: Coac
             board.push(move)
         return board
 
+    def branch_game(doc: dict, ply: int, moves: list[str], comments: bool) -> dict:
+        """An alternative game as the live coach reads a training game: the game's moves up to ``ply``, then the
+        branch, each move by the player's colour counted as the player's. Never stored."""
+        board = board_at(doc, ply, [])
+        played = [{"uci": m["uci"], "san": m["san"], "by": m["by"]} for m in doc["moves"][:ply]]
+        for uci in moves:
+            move = chess.Move.from_uci(uci)
+            by = "human" if color_name(board.turn) == doc["humanColor"] else "bot"
+            played.append({"uci": uci, "san": board.san(move), "by": by})
+            board.push(move)
+        return {"gameId": doc["gameId"], "mode": "training", "status": "active", "humanColor": doc["humanColor"],
+                "initialFen": doc.get("initialFen"), "setupMoves": list(doc.get("setupMoves") or []),
+                "moves": played, "coachComments": comments}
+
     @app.get("/api/games/{game_id}/analysis")
     async def get_analysis(game_id: str, user: SessionUser = Depends(require_user)):
         doc, _ = await games._load(user.user_id, game_id)
@@ -127,7 +176,8 @@ def register_review(app: FastAPI, repo, engines, games: GameService, coach: Coac
         if analysis is not None and progress is not None:
             xp = await progress.award(user.user_id, f"review:{game_id}", "review", counters={"reviews": 1})
         return {"status": (doc.get("analysis") or {}).get("status"), "game": games.public_state(doc),
-                "analysis": body, "xp": xp}
+                "analysis": body, "xp": xp,
+                "branchOpponent": None if doc["status"] == "active" else opponents.public_level(branch_opponent(doc))}
 
     @app.post("/api/games/{game_id}/evaluate")
     async def evaluate(game_id: str, body: BranchIn, user: SessionUser = Depends(require_user)):
@@ -167,20 +217,49 @@ def register_review(app: FastAPI, repo, engines, games: GameService, coach: Coac
             result["xp"] = await progress.award(user.user_id, f"fix:{game_id}:{body.ply}", "fix", counters={"fixes": 1})
         return result
 
-    @app.post("/api/games/{game_id}/continue", status_code=201)
-    async def continue_from(game_id: str, body: ContinueIn, user: SessionUser = Depends(require_user)):
+    @app.post("/api/games/{game_id}/branch/reply")
+    async def branch_reply(game_id: str, body: BranchIn, user: SessionUser = Depends(require_user)):
+        """The bot's answer in an alternative game played from the review (the line is the client's; nothing is
+        stored). Same bot and level as the game; no clock, no rating, no statistics."""
+        await no_live_rated_game(user.user_id)
         doc = await finished_game(user.user_id, game_id)
         board = board_at(doc, body.ply, body.moves)
-        if board.is_game_over(claim_draw=False):
-            raise GameError(422, "game_over_position")
-        level = opponents.get_level(doc["opponent"]["id"]) or opponents.get_level(None)
-        setup = list(doc.get("setupMoves") or []) + [m["uci"] for m in doc["moves"][:body.ply]] + list(body.moves)
-        color = body.color or ("white" if board.turn == chess.WHITE else "black")
-        return await games.create_game(user.user_id, {
-            "mode": "training", "levelId": level["id"], "color": color, "initialFen": doc.get("initialFen"),
-            "setupMoves": setup, "source": {"kind": "continue", "gameId": game_id, "ply": body.ply,
-                                            "moves": list(body.moves)},
-        })
+        outcome = board.outcome(claim_draw=False)
+        if outcome is not None:
+            raise GameError(422, "game_over_position", detail={"gameOver": outcome.termination.name.lower()})
+        if color_name(board.turn) == doc["humanColor"]:
+            raise GameError(409, "not_bot_turn")
+        if len(body.moves) >= MAX_BRANCH_MOVES:
+            raise GameError(409, "branch_too_long")
+        level = branch_opponent(doc)
+        if not await engines.ensure_ready(timeout=30):
+            raise GameError(503, "engines_not_ready")
+        try:
+            move = await asyncio.wait_for(engines.choose_move(board, level), BOT_TIMEOUT_S)
+        except Exception as exc:  # noqa: BLE001 - the client offers to ask again
+            log.warning("branch reply failed: %s", type(exc).__name__)
+            raise GameError(503, "bot_error") from exc
+        if move not in board.legal_moves:
+            raise GameError(503, "bot_error")
+        san = board.san(move)
+        board.push(move)
+        outcome = board.outcome(claim_draw=False)
+        return {"uci": move.uci(), "san": san, "fen": board.fen(),
+                "gameOver": outcome.termination.name.lower() if outcome else None}
+
+    @app.post("/api/games/{game_id}/branch/comment")
+    async def branch_comment(game_id: str, body: BranchCommentIn, user: SessionUser = Depends(require_user)):
+        """The live coach's grade of the player's move ``at`` in an alternative game, as in a training game."""
+        await no_live_rated_game(user.user_id)
+        doc, analysis = await ready_analysis(user.user_id, game_id)
+        board_at(doc, body.ply, body.moves)
+        if body.at >= len(body.moves):
+            raise GameError(422, "invalid_ply")
+        game = branch_game(doc, body.ply, body.moves, body.comments)
+        known = review_values(analysis, body.ply, live.review_params(coach.settings))
+        result = await coach.comment(user.user_id, game, body.ply + body.at, await account_lang(repo, user.user_id),
+                                     body.confirm, item_id=live.branch_comments_item_id(game_id), known=known)
+        return {**result, "ply": body.at}
 
     @app.post("/api/games/{game_id}/coach/explain")
     async def explain(game_id: str, body: ExplainIn, user: SessionUser = Depends(require_user)):

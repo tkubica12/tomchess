@@ -1,7 +1,8 @@
 """Azure OpenAI (Foundry) access with managed identity.
 
-``main`` serves explanations and questions, ``review`` writes the post-game review (``main`` unless
-AZURE_OPENAI_REVIEW_DEPLOYMENT names another deployment), ``fast`` serves short training comments.
+``main`` serves explanations, ``review`` writes the post-game review (``main`` unless
+AZURE_OPENAI_REVIEW_DEPLOYMENT names another deployment), ``ask`` reads and answers the player's own questions in the
+review (``main`` unless AZURE_OPENAI_ASK_DEPLOYMENT names another deployment), ``fast`` serves short training comments.
 The optional ``deep`` deployment remains available for compatibility with the deployment self-test.
 Every call logs its token usage and duration by purpose (comment, review, explain, ask; "-retry" when the
 validator sent the text back), so the cost of each function can be read from the logs.
@@ -15,7 +16,7 @@ import time
 log = logging.getLogger(__name__)
 
 SCOPE = "https://cognitiveservices.azure.com/.default"
-TIERS = ("main", "fast", "deep", "review")
+TIERS = ("main", "fast", "deep", "review", "ask")
 
 
 class LLMUnavailable(Exception):
@@ -40,6 +41,8 @@ class LLM:
             return s.azure_openai_deep_deployment
         if tier == "review" and getattr(s, "azure_openai_review_deployment", ""):
             return s.azure_openai_review_deployment
+        if tier == "ask" and getattr(s, "azure_openai_ask_deployment", ""):
+            return s.azure_openai_ask_deployment
         return s.azure_openai_deployment
 
     def _base_url(self) -> str:
@@ -60,8 +63,9 @@ class LLM:
         return self._client
 
     async def complete(self, instructions: str, prompt: str, tier: str = "main", max_output_tokens: int = 1500,
-                       effort: str | None = "low", purpose: str = "other") -> str:
-        """Return the model's text answer; reasoning tokens count toward ``max_output_tokens``."""
+                       effort: str | None = "low", purpose: str = "other", schema: dict | None = None) -> str:
+        """Return the model's text answer; reasoning tokens count toward ``max_output_tokens``. With ``schema``
+        (``{"name": ..., "schema": <JSON Schema>}``) the answer is JSON that follows it (structured output)."""
         import openai
 
         started = time.monotonic()
@@ -71,6 +75,9 @@ class LLM:
                         "max_output_tokens": max_output_tokens}
         if effort:
             kwargs["reasoning"] = {"effort": effort}
+        if schema:
+            kwargs["text"] = {"format": {"type": "json_schema", "name": schema["name"], "schema": schema["schema"],
+                                         "strict": True}}
         try:
             response = await client.responses.create(**kwargs)
         except openai.BadRequestError as exc:

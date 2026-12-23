@@ -2,9 +2,9 @@ import type {
   AnalysisResponse,
   AnalysisStatus,
   AppConfig,
+  BranchReply,
   CoachAnswer,
   CoachReview,
-  Color,
   EvaluateResult,
   FindResult,
   HumanMoves,
@@ -149,15 +149,21 @@ export const api = {
     request<{ continue: boolean }>("/api/heartbeat", { method: "POST", body: { kind, id } }),
 
   // Review (stage 2). ``ply`` addresses the position before move ``ply``; ``moves`` is an
-  // optional branch (UCI) played from there on the analysis board.
+  // optional branch (UCI) played from there in an alternative game.
   analysis: (id: string, signal?: AbortSignal) =>
     request<AnalysisResponse>(`/api/games/${encodeURIComponent(id)}/analysis`, { signal }),
   evaluate: (id: string, body: { ply: number; moves: string[] }, signal?: AbortSignal) =>
     request<EvaluateResult>(`/api/games/${encodeURIComponent(id)}/evaluate`, { method: "POST", body, signal }),
   tryMove: (id: string, body: { ply: number; uci: string }) =>
     request<TryResult>(`/api/games/${encodeURIComponent(id)}/try`, { method: "POST", body }),
-  continueFrom: (id: string, body: { ply: number; moves: string[]; color?: Color }) =>
-    request<GameState>(`/api/games/${encodeURIComponent(id)}/continue`, { method: "POST", body }),
+  branchReply: (id: string, body: { ply: number; moves: string[] }, signal?: AbortSignal) =>
+    request<BranchReply>(`/api/games/${encodeURIComponent(id)}/branch/reply`, { method: "POST", body, signal }),
+  /** The live coach's grade of the player's move ``at`` (an index into ``moves``) in an alternative game. */
+  branchComment: (
+    id: string,
+    body: { ply: number; moves: string[]; at: number; comments: boolean; confirm?: boolean },
+    signal?: AbortSignal,
+  ) => request<LiveComment>(`/api/games/${encodeURIComponent(id)}/branch/comment`, { method: "POST", body, signal }),
   ask: (id: string, body: { ply: number; moves: string[]; question: string }) =>
     request<CoachAnswer>(`/api/games/${encodeURIComponent(id)}/coach/ask`, { method: "POST", body }),
   retryReview: (id: string) =>
