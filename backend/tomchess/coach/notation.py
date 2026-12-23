@@ -165,6 +165,22 @@ NUMBER_HINT = re.compile(r"(\d{1,3})\s*(\.\.\.|…|\.\.|\.)\s*$")
 AFTER_HINT = re.compile(r"(?:\bpo|\bafter|\bfollowing)\s+(?:(?:tahu|move)\s+)?(?:\d{1,3}\s*(?:\.\.\.|…|\.\.|\.)\s*)?$",
                         re.IGNORECASE)
 SIDE_HINT = re.compile(r"\b(?P<w>bíl\w*|white|čern\w*|black)\b(?:\s+[\w’']+){0,2}\s*$", re.IGNORECASE)
+# "místo 10… f6", "namísto tahu f6", "instead of 10...f6", "rather than playing f6": the move the question replaces,
+# never the move it asks about.
+INSTEAD_BEFORE = re.compile(
+    r"(?:\b(?:na)?místo|\binstead\s+of|\brather\s+than)(?:\s+(?:tahu|tah|svého|mého|svůj|můj|svým|mým|playing|the|my"
+    r"|move))*\s*(?:\d{1,3}\s*(?:\.\.\.|…|\.\.|\.)\s*)?$", re.IGNORECASE)
+# "místo právě zahrané rošády", "místo mého posledního tahu", "instead of my last move", "instead of castling".
+INSTEAD_LAST = re.compile(
+    r"\b(?:na)?místo\s+(?:(?:právě|teď|posledního|předchozího|zahraného|zahrané|mého|svého|mé|své|tohoto|této|toho|"
+    r"té)\s+){0,3}(?P<cs>rošády)\b"
+    r"|\b(?:na)?místo\s+(?:(?:právě|teď|posledního|předchozího|zahraného|mého|svého|tohoto|toho)\s+){1,3}(?P<cs2>tahu)\b"
+    r"|\binstead\s+of\s+(?:(?:my|the|that|this|last|previous|just|played)\s+){1,3}(?P<en2>move)\b"
+    r"|\binstead\s+of\s+(?:(?:my|the|that)\s+)?(?P<en>castling)\b", re.IGNORECASE)
+# "Mohl jsem…", "Měl jsem…", "Co kdybych…", "Could I have…", "If I had…": the player's own previous move.
+PAST_MINE = re.compile(
+    r"\b(?:ne)?(?:mohl|měl)a?\s+jsem\b|\bkdybych\b|\bproč\s+jsem\b|\b(?:could|should)\s+I\s+have\b"
+    r"|\bif\s+I\s+had\b|\bif\s+I[’']d\b|\bI\s+(?:could|should)\s+have\b|\bwhy\s+didn[’']?t\s+I\b", re.IGNORECASE)
 PIECE_TYPE = (("pawn", chess.PAWN), ("pěš", chess.PAWN), ("knight", chess.KNIGHT), ("jezd", chess.KNIGHT),
               ("bishop", chess.BISHOP), ("střel", chess.BISHOP), ("rook", chess.ROOK), ("věž", chess.ROOK),
               ("queen", chess.QUEEN), ("dám", chess.QUEEN), ("king", chess.KING), ("král", chess.KING))
@@ -240,7 +256,7 @@ def _subject(text: str) -> Subject:
     for start, token in located_tokens(text):
         if _question_square(text, start, token):
             squares.append(chess.parse_square(token))
-        else:
+        elif not _replaced(text, start):
             tokens.append((start, token))
     if not topics and tokens and re.search(r"\b(?:can|could|may|můž\w*|lze|jde)\b", text[:tokens[-1][0]], re.I):
         if not text[tokens[-1][0] + len(tokens[-1][1]):].strip():
@@ -283,6 +299,8 @@ class Question:
     side: chess.Color | None = None
     number: int | None = None
     subjects: list[Subject] = field(default_factory=list)
+    # The move the question replaces ("místo 10… f6"): its token, "castle" or "last" ("místo právě zahraného tahu").
+    instead: str | None = None
 
     @property
     def label(self) -> str:
@@ -311,14 +329,24 @@ def parse_question(board: chess.Board, text: str) -> Question:
     side's move with the same letters."""
     parsed = _parse_moves(board, text)
     parsed.subjects = [_subject(part) for part in text.split("?") if part.strip()]
+    replaced = [token for start, token in located_tokens(text)
+                if not _question_square(text, start, token) and _replaced(text, start)]
+    if replaced:
+        parsed.instead = replaced[0]
+    elif last := INSTEAD_LAST.search(text):
+        parsed.instead = "castle" if (last.group("cs") or last.group("en")) else "last"
     return parsed
+
+
+def _replaced(text: str, start: int) -> bool:
+    return INSTEAD_BEFORE.search(text[:start]) is not None
 
 
 def _parse_moves(board: chess.Board, text: str) -> Question:
     found = []
     previous_end = None
     for start, token in located_tokens(text):
-        if _question_square(text, start, token):
+        if _question_square(text, start, token) or _replaced(text, start):
             continue
         side, number, after = _hints(text, start)
         # "po 9...d5 10.Df3 tahem dxc4": the contiguous sequence belongs to "po".

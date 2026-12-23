@@ -14,6 +14,7 @@ import json
 import logging
 import re
 import time
+from dataclasses import dataclass
 
 import chess
 
@@ -25,7 +26,7 @@ from . import claims as C
 from . import notation
 from . import live, questions, teaching
 from .study import CoachError, Study
-from .validate import Checked, Facts, check
+from .validate import TACTIC, Checked, Facts, check
 
 log = logging.getLogger(__name__)
 
@@ -412,7 +413,9 @@ def _referenced(text: str, variants: list[dict], fallback: bool) -> list[dict]:
     for var in variants:
         if not var or not var.get("moves"):
             continue
-        first = notation.bare(notation.czech_line(chess.Board(var["fen"]), var["moves"][:1])[0])
+        # "Kdyby soupeř bral" replays from the asked move, but it is the capture that the text names.
+        at = 1 if var["id"].startswith("ask-take") and len(var["moves"]) > 1 else 0
+        first = notation.bare(notation.czech_line(chess.Board(var["fen"]), var["moves"][:at + 1])[at])
         if any(re.search(rf"(?<![\w]){re.escape(san)}(?![\w])", text) for san in {first, notation.english_text(first)}):
             _add_variant(used, var)
     if not used and fallback:
@@ -556,14 +559,19 @@ class Coach:
         system = SYSTEM_EN if english else SYSTEM
         if '%"' in prompt:
             system += OUTLOOK_EN if english else OUTLOOK
+        extra = {"effort": self._ask_effort()} if tier == "ask" else {}
         try:
-            return await self.llm.complete(system, prompt, tier=tier,
-                                           max_output_tokens=max_tokens, purpose=task + ("-retry" if retry else ""))
+            return await self.llm.complete(system, prompt, tier=tier, max_output_tokens=max_tokens,
+                                           purpose=task + ("-retry" if retry else ""), **extra)
         except CoachError:
             raise
         except Exception as exc:  # noqa: BLE001 - any model failure is "unavailable" for the player
             log.warning("coach model call failed: %s", type(exc).__name__)
             raise CoachError(503, "coach_unavailable") from exc
+
+    def _ask_effort(self) -> str | None:
+        """Reasoning effort of the coach's answers to questions (AZURE_OPENAI_ASK_EFFORT), for every call of them."""
+        return getattr(self.settings, "azure_openai_ask_effort", "low") or None
 
     async def _checked(self, raw: str, facts: Facts, lang: str) -> Checked:
         """``check``, with Stockfish asked about moves claimed prevented that stay legal: a claim holds when the
@@ -581,9 +589,11 @@ class Coach:
         return check(raw, facts, lang)
 
     async def _answer(self, task: str, data: dict, facts: Facts, tier: str, max_tokens: int, lang: str,
-                      retries: int, plan: questions.AnswerPlan | None = None) -> str | None:
+                      retries: int, plan: questions.AnswerPlan | None = None, status: dict | None = None) -> str | None:
         """The model's text once it passes the check whole; a rejected text is written again with the reasons
-        (up to ``retries`` times). None when no attempt passed: the caller answers from the facts alone."""
+        (up to ``retries`` times). None when no attempt passed: the caller answers from the facts alone. Without
+        ``status`` the first model failure raises; with it the failure is recorded as ``status["outage"]`` and the
+        caller answers from the verified facts (a question must not end in an error while facts exist)."""
         required = tuple(plan.required) if plan else ()
         if required:
             data["povinnéCitace"] = [f"[{cid}]" for cid in required]
@@ -594,7 +604,10 @@ class Coach:
         for attempt in range(retries + 1):
             try:
                 raw = await self._complete(task, data, tier, max_tokens, lang, retry=previous)
-            except CoachError:
+            except CoachError as exc:
+                if status is not None and exc.status != 429:
+                    status["outage"] = True
+                    return None
                 if attempt == 0:
                     raise
                 return None
@@ -663,28 +676,18 @@ class Coach:
             if move is None or move not in board.legal_moves:
                 raise CoachError(422, "invalid_branch")
             board.push(move)
+        parsed = notation.parse_question(board, question)
+        you = _color(game["humanColor"])
+        stepped = _step_back(game, analysis, ply, branch, board, parsed, question, you)
+        if stepped is not None:
+            ply, branch, board, parsed = stepped
         if board.is_game_over():
             raise CoachError(422, "game_over_position")
-        parsed = notation.parse_question(board, question)
-        if parsed.problem in ("wrong_side", "wrong_number", "illegal") and not branch and ply > 0:
-            # "Proč ne 12. Jc3?" asked at the position after 12. Jf3 is about the move that led here.
-            earlier = _position(game, analysis, ply - 1)
-            again = notation.parse_question(earlier, question)
-            previous = analysis["moves"][ply - 1] if ply <= len(analysis["moves"]) else {}
-            known = {previous.get("uci"), (previous.get("best") or {}).get("uci")}
-            if (again.problem is None and (again.asked is not None or again.prefix)
-                    and (parsed.problem != "illegal" or (again.asked and again.asked.uci() in known))):
-                ply, board, parsed = ply - 1, earlier, again
         if parsed.problem == "illegal":
-            # "Po 2...cxd4 zabrání to 3.d5?" is answered yes when the move cannot be played.
-            prevent = bool(parsed.prefix) and any(s.polar and "prevent" in s.topics for s in parsed.subjects)
-            polar = any(s.polar and s.topics.intersection({"play", "capture", "check", "mate", "forced", "allow"})
-                        for s in parsed.subjects)
-            en = f"{'Yes, ' if prevent else 'No, ' if polar else ''}{parsed.token} cannot be played in this position."
-            cs = f"{'Ano, tah' if prevent else 'Ne, tah' if polar else 'Tah'} {parsed.token} v této pozici zahrát nejde."
             return {"question": question, "ply": ply, "moves": branch,
                     "checked": {"text": parsed.token, "legal": False},
-                    "answer": {"text": en if lang == "en" else cs, "variants": []}}
+                    "answer": {"text": _illegal_text(parsed, board, you, question, lang,
+                                                     None if branch else positions[ply]), "variants": []}}
         if parsed.problem is not None:
             return {"question": question, "ply": ply, "moves": branch, "checked": None,
                     "answer": {"text": _misread(parsed, board, lang), "variants": []}}
@@ -712,6 +715,13 @@ class Coach:
         # rošáda", "můžu vzít pěšce", "co mi hrozí") is read by the model into lines that Stockfish computes (asking).
         about_move = any(s.mine for s in parsed.subjects) or bool(topics & {
             "check", "mate", "forced_mate", "forced", "only_good"})
+        if asked is not None and self.enabled:
+            preset = _reply_reading(parsed, board, asked, you)
+            if preset is not None:
+                # "Když zahraju 10… O-O, může jeho dáma vzít jezdce na e5?": the capture is the reply, so the line
+                # asked move + that capture is computed and explained, never what the asked move itself takes.
+                return await self._open(user_id, game, analysis, ply, branch, board, question, lang, parsed,
+                                        preset=preset)
         if not precise and not about_move and self.enabled:
             return await self._open(user_id, game, analysis, ply, branch, board, question, lang, parsed)
 
@@ -787,17 +797,22 @@ class Coach:
         second = chess.Move.from_uci(top[1].pv[0]) if len(top) > 1 and top[1].pv else None
         plan = questions.plan(parsed, board, played, best_move, facts, verdict_id, second, agreed[0])
         text = None
+        status: dict = {}
         attack = questions.direct_attack(parsed, board, asked, facts.you) if asked and checked else None
         if attack:
             text = ("Yes, " + attack[1] if lang == "en" else "Ano, " + attack[0]) + "."
         elif not plan.unknown:
-            await self._spend(user_id)
-            text = await self._answer("ask", data, facts, "main", 1500, lang, retries=2, plan=plan)
+            if self.enabled:
+                await self._spend(user_id)
+                text = await self._answer("ask", data, facts, "ask", 1500, lang, retries=2, plan=plan, status=status)
+            else:
+                status["outage"] = True
         elif self.enabled:
             # Moves the reader found but no question it understands about them: read the whole question openly.
             return await self._open(user_id, game, analysis, ply, branch, board, question, lang, parsed)
         if not text:
-            text = _ask_fallback(facts, plan, lang)
+            text = _ask_fallback(facts, plan, lang, board, best_move,
+                                 outage=bool(status.get("outage")) or not self.enabled)
         return {"question": question, "ply": ply, "moves": branch, "checked": checked,
                 "answer": {"text": text, "variants": _referenced(text, variants, True), "tier": "main"}}
 
@@ -810,11 +825,12 @@ class Coach:
         raw = ""
         try:
             raw = await self.llm.complete(asking.READ_SYSTEM, prompt, tier="ask", max_output_tokens=2000,
-                                          effort=getattr(self.settings, "azure_openai_ask_effort", "low") or None,
+                                          effort=self._ask_effort(),
                                           purpose="ask-read", schema=asking.READ_SCHEMA)
         except Exception as exc:  # noqa: BLE001 - the deterministic reading still answers
             log.warning("coach ask reading failed: %s", type(exc).__name__)
-        return asking.reading_from(raw, board, before) or asking.reading_from_parse(parsed, board)
+        return (asking.reading_from(raw, board, before)
+                or asking.reading_from_parse(parsed, board, before, you, question))
 
     async def _best_at(self, analysis: dict, ply: int, branch: list[str], board: chess.Board) -> dict | None:
         """The engine's best line at the position before the last move: the review's own search when it is that
@@ -842,9 +858,12 @@ class Coach:
         return moves
 
     async def _open(self, user_id: str, game: dict, analysis: dict, ply: int, branch: list[str],
-                    board: chess.Board, question: str, lang: str, parsed: notation.Question) -> dict:
+                    board: chess.Board, question: str, lang: str, parsed: notation.Question,
+                    preset: "Preset | None" = None) -> dict:
         """A question in plain words (:mod:`asking`): the model reads it into lines, Stockfish computes them and the
-        model explains the computed facts; open-mode validation, rewrites, and an answer from the facts last."""
+        model explains the computed facts; open-mode validation, rewrites, and an answer from the facts last. A
+        ``preset`` reading (a question the code already read exactly) skips the model's reading and brings the
+        claim that answers it."""
         started = time.monotonic()
         english = lang == "en"
         human = game["humanColor"]
@@ -865,7 +884,7 @@ class Coach:
             null.push(chess.Move.null())
             if any(null.legal_moves):
                 threat_task = asyncio.create_task(self.engines.deep_eval(null, depth=12, max_time_s=0.7, multipv=1))
-        reading = await self._read(question, lang, board, before, you, parsed)
+        reading = preset.reading if preset else await self._read(question, lang, board, before, you, parsed)
         top = await top_task
         threat_lines = await threat_task if threat_task else None
         if reading.kind == "off_topic":
@@ -889,6 +908,7 @@ class Coach:
             recommend = facts.add_claim(f"nejsilnější tah soupeře je {best_label}",
                                         f"the opponent's strongest move is {notation.english_text(best_label)}")
         stand = facts.add_claim(*asking.standing(C.ROOT, ep(best, human)))
+        pin_ids = [facts.add_claim(*claim) for claim in asking.pin_mobility_claims(board, you)]
         fresh = [best] + [line_dict(board, ln) for ln in top[1:2] if ln.pv]
         _mates(facts, board, [best])
         _forced(facts, board, fresh)
@@ -908,6 +928,8 @@ class Coach:
             "position": words(stand),
             "bestMove": words(recommend),
         }
+        if pin_ids:
+            data["pins"] = [words(cid) for cid in pin_ids]
         priority: list[str] = []
         played_id = None
         if before is not None:
@@ -951,6 +973,11 @@ class Coach:
         checked_lines = []
         best_before = None
         yes_no = None
+        if preset is not None:
+            direct = [facts.add_claim(*claim) for claim in preset.claims]
+            data["directAnswer"] = [words(cid) for cid in direct]
+            priority = direct + priority
+            yes_no = preset.yes_no
         for index, line in enumerate(reading.lines):
             start = line.start
             line_mover = "white" if start.turn == chess.WHITE else "black"
@@ -993,18 +1020,28 @@ class Coach:
             text_all = _numbered(start, cz)
             grade_id = _grade_claim(facts, start, first, CLASS_CZ[cls])
             ids = [facts.add_claim(*claim) for claim in
-                   asking.material_claims(start, shown, you, text_all, first_label, cls, sacrifice)] + [grade_id]
+                   asking.material_claims(start, shown, you, text_all, first_label, cls, sacrifice)]
+            # A pin or fork along the line is what decides whether giving material is a sacrifice: right after the
+            # material, so even an answer from the facts alone explains it.
+            tactic_ids = [facts.add_claim(*claim) for claim in asking.technique_claims(start, shown)]
+            ids += (tactic_ids if sacrifice else []) + [grade_id]
             ids.append(facts.add_claim(*asking.standing(C.where_after(first_label), ep(own, human))))
             if end_score is not None:
                 upto = _numbered(start, cz[:len(named)])
                 ids.append(facts.add_claim(*asking.standing((f"po {upto}", f"after {notation.english_text(upto)}"),
                                                             ep(end_score, human))))
+            if not follows and len(named) > 1 and len(own["pv"]) > 1 and named[0] == pv[0] and named[1] != pv[1]:
+                # "Když bílý bere 11. Dxe5…": the opponent's move in the question is a choice, not forced.
+                after_first = start.copy(stack=False)
+                after_first.push(first)
+                facts.add_line(notation.czech_line(after_first, own["pv"][1:5]), after_first, endorse_from=0)
+                ids.append(facts.add_claim(*asking.not_forced_claim(after_first, named[1], pv[1], you)))
             probe = start.copy(stack=False)
             for move in named[:3]:
                 ids += [cid for cid in facts.about.get((probe.fen(), move.uci()), [])
                         if re.search(r" bere | takes |dává mat|is checkmate", facts.claims[cid].en + facts.claims[cid].cs)]
                 probe.push(move)
-            ids += [facts.add_claim(*claim) for claim in asking.technique_claims(start, shown)]
+            ids += [] if sacrifice else tactic_ids
             if threat_move is not None and null is not None and start.fen() == board.fen():
                 if first == best_move:
                     ids += [best_parry] if best_parry else []
@@ -1076,10 +1113,13 @@ class Coach:
                 "facts": [f"[{cid}] {words(cid)}" for cid in dict.fromkeys(ids)],
                 "_core": notation.bare(cz[0]),
                 "_ids": set(ids),
+                "_tactics": set(tactic_ids) if sacrifice else set(),
             }
             if bait_shown:
-                variants.append(variant(f"ask-take-{index + 1}", "Kdyby soupeř bral", after_first.fen(),
-                                        [m.uci() for m in bait_shown], [*_sans(after_first, bait_shown)]))
+                # From the position of the question, with the asked move first, so the board can replay it.
+                variants.append(variant(f"ask-take-{index + 1}", "Kdyby soupeř bral", start.fen(),
+                                        [first.uci()] + [m.uci() for m in bait_shown],
+                                        [*_sans(start, [first] + bait_shown)]))
                 item["ifOpponentTakes"] = line_text(bait_text)
             checked_lines.append(item)
 
@@ -1088,7 +1128,8 @@ class Coach:
                 ln.start.is_castling(m) for ln in reading.lines for m in ln.moves[:1]):
             # "Co když udělám rošádu?" without a legal castling line: say why castling is not possible.
             spot = before if board.turn != you and before is not None and before.turn == you else board
-            castle_ids = [facts.add_claim(*claim) for claim in asking.castling_claims(spot, you)]
+            instead_of = C.label(before, last) if spot is before else None
+            castle_ids = [facts.add_claim(*claim) for claim in asking.castling_claims(spot, you, instead_of)]
             if castle_ids:
                 data["castling"] = [words(cid) for cid in castle_ids]
                 priority = castle_ids + priority
@@ -1131,7 +1172,7 @@ class Coach:
             priority = priority + [recommend] + plan_ids + [stand]
         elif reading.kind == "weakness":
             mine_hit = [cid for cid in facts.claims if facts.claims[cid].en.startswith("in this position your")]
-            priority = priority + mine_hit + threat_ids + plan_ids + [stand]
+            priority = priority + mine_hit + pin_ids + threat_ids + plan_ids + [stand]
         elif reading.kind == "evaluation":
             priority = [stand] + priority + [recommend] + threat_ids
         else:
@@ -1144,16 +1185,16 @@ class Coach:
         system = asking.ANSWER_SYSTEM_EN if english else asking.ANSWER_SYSTEM_CS
         prompt = (asking.ANSWER_TASK[lang] + ("\n\nFacts (JSON):\n" if english else "\n\nFakta (JSON):\n")
                   + json.dumps(data, ensure_ascii=False))
-        text, previous, attempts = None, None, 0
+        text, previous, attempts, outage = None, None, 0, False
         for attempt in range(3):
             attempts = attempt + 1
             try:
                 raw = await self.llm.complete(system, prompt + (asking.retry_note(*previous, lang) if previous else ""),
-                                              tier="ask", max_output_tokens=2500,
-                                              effort=getattr(self.settings, "azure_openai_ask_effort", "low") or None,
+                                              tier="ask", max_output_tokens=2500, effort=self._ask_effort(),
                                               purpose="ask-answer" + ("-retry" if previous else ""))
             except Exception as exc:  # noqa: BLE001 - the answer from the facts still comes
                 log.warning("coach ask answer failed: %s", type(exc).__name__)
+                outage = True
                 break
             result = await self._checked(raw, facts, lang)
             rejected = list(result.rejected)
@@ -1164,6 +1205,10 @@ class Coach:
                     if not (core in result.text or notation.english_text(core) in result.text
                             or item["_ids"] & result.citations):
                         rejected.append((item["line"], "relevance"))
+                    # "Je to oběť?": the pin or fork that wins the material back is the explanation, not a detail.
+                    tactics = item["_tactics"]
+                    if tactics and not (tactics & result.citations or TACTIC.search(result.text)):
+                        rejected.append((words(sorted(tactics)[0]), "relevance"))
             if result.text and not rejected:
                 text = result.text
                 break
@@ -1172,6 +1217,8 @@ class Coach:
         fallback = not text
         if fallback:
             text = asking.fallback_text(facts, list(dict.fromkeys(cid for cid in priority if cid)), lang, yes_no)
+            if outage:
+                text = (text + " " + SHORT_NOTE[english]).strip() if text else RETRY_NOTE[english]
         log.info("coach ask-open kind=%s source=%s lines=%d attempts=%d fallback=%s seconds=%.2f", reading.kind,
                  reading.source, len(checked_lines), attempts, fallback, time.monotonic() - started)
         return {"question": question, "ply": ply, "moves": branch, "checked": None,
@@ -1342,6 +1389,128 @@ class Coach:
             return item, False
 
 
+@dataclass
+class Preset:
+    """A question the code read exactly: the lines to compute and the claim that answers it."""
+    reading: asking.Reading
+    claims: list[tuple[str, str]]
+    yes_no: str | None
+
+
+def _reply_reading(parsed: notation.Question, board: chess.Board, asked: chess.Move, you: chess.Color
+                   ) -> Preset | None:
+    """"Když zahraju 10… O-O, může jeho dáma vzít jezdce na e5?" / "If I play O-O, can his queen take my knight?":
+    the line asked move + the reply capture (or the asked move alone when no such capture is legal)."""
+    part = next((s for s in parsed.subjects if "capture" in s.topics), None)
+    if part is None:
+        return None
+    after = board.copy(stack=False)
+    after.push(asked)
+    found = questions.reply_choices(part, board, asked, after)
+    if found is None:
+        return None
+    square, choices = found
+    possible, claim = questions._reply_claim(part, after, square, choices, C.where_after(C.label(board, asked)), you)
+    if part.polar:
+        claim = (f"{'ano' if possible else 'ne'}, {claim[0]}", f"{'yes' if possible else 'no'}, {claim[1]}")
+    moves = [asked, choices[0]] if choices else [asked]
+    focus = [square] if square is not None else []
+    reading = asking.Reading("capture", part.polar, [asking.Line(board, moves, False)], focus, "parse")
+    return Preset(reading, [claim], ("ano" if possible else "ne") if part.polar else None)
+
+
+def _history(game: dict, analysis: dict, ply: int, branch: list[str], board: chess.Board, depth: int = 4
+             ) -> list[tuple[int, list[str], chess.Board, chess.Move | None, dict]]:
+    """Going back from the position on the board: (ply, branch, the position before the move, the move, the review's
+    record of it), through the branch first and then the game."""
+    out = []
+    current, rest, at = board, list(branch), ply
+    for _ in range(depth):
+        if rest:
+            earlier = current.copy()
+            last = earlier.pop()
+            rest = rest[:-1]
+            out.append((at, rest, earlier, last, {}))
+        elif at > 0:
+            earlier = _position(game, analysis, at - 1)
+            previous = analysis["moves"][at - 1] if at <= len(analysis["moves"]) else {}
+            try:
+                last = earlier.parse_uci(previous.get("uci") or "")
+            except ValueError:
+                last = None
+            at -= 1
+            out.append((at, [], earlier, last, previous))
+        else:
+            break
+        current = earlier
+    return out
+
+
+def _step_back(game: dict, analysis: dict, ply: int, branch: list[str], board: chess.Board,
+               parsed: notation.Question, question: str, you: chess.Color
+               ) -> tuple[int, list[str], chess.Board, notation.Question] | None:
+    """The position before an earlier move (of the branch or of the game) when the question is about that move's
+    alternative: "Mohl jsem místo 10…f6 zahrát 10…d6?" (also after the opponent's reply), "místo právě zahrané
+    rošády", "Could I have played d6?" while the opponent is to move, or a move of the side that just moved ("Proč ne
+    12. Jc3?" after 12. Jf3). The move the question names is then read for the side that played the replaced move,
+    never swapped for the replaced move itself or for a legal move of the other side."""
+    steps = _history(game, analysis, ply, branch, board)
+    if not steps:
+        return None
+    if parsed.instead is not None:
+        for back_ply, back_branch, earlier, last, _record in steps[:1] if parsed.instead == "last" else steps:
+            if last is None:
+                return None
+            if (parsed.instead == "last" or (earlier.is_castling(last) if parsed.instead == "castle"
+                                              else notation.parse_token(earlier, parsed.instead) == last)):
+                if earlier.is_game_over():
+                    return None
+                return back_ply, back_branch, earlier, notation.parse_question(earlier, question)
+        return None
+    back_ply, back_branch, earlier, last, record = steps[0]
+    if earlier.is_game_over():
+        return None
+    again = notation.parse_question(earlier, question)
+    if notation.PAST_MINE.search(question) and board.turn != you and earlier.turn == you and parsed.token:
+        if again.problem not in (None, "illegal"):
+            return None
+    elif parsed.problem in ("wrong_side", "wrong_number", "illegal"):
+        # "Proč ne 12. Jc3?" asked at the position after 12. Jf3 is about the move that led here.
+        known = {last.uci() if last else None, (record.get("best") or {}).get("uci")}
+        if not (again.problem is None and (again.asked is not None or again.prefix)
+                and (parsed.problem != "illegal" or (again.asked and again.asked.uci() in known))):
+            return None
+    else:
+        return None
+    return back_ply, back_branch, earlier, again
+
+
+def _illegal_text(parsed: notation.Question, board: chess.Board, you: chess.Color, question: str, lang: str,
+                  stored: dict | None) -> str:
+    """A move that cannot be played, answered without the model: why (a pin, a check, the king walking into an
+    attack, castling rights or a blocked path) and, in a position of the game, the engine's best move there."""
+    english = lang == "en"
+    # "Po 2...cxd4 zabrání to 3.d5?" is answered yes when the move cannot be played.
+    prevent = bool(parsed.prefix) and any(s.polar and "prevent" in s.topics for s in parsed.subjects)
+    polar = any(s.polar and (s.topics.intersection({"play", "capture", "check", "mate", "forced", "allow"})
+                             or notation.PAST_MINE.search(question)) for s in parsed.subjects)
+    token = notation.english_text(parsed.token) if english else parsed.token
+    parts = [f"{'Yes, ' if prevent else 'No, ' if polar else ''}{token} cannot be played in this position." if english
+             else f"{'Ano, tah' if prevent else 'Ne, tah' if polar else 'Tah'} {token} v této pozici zahrát nejde."]
+    at = board.copy(stack=False)
+    for move in parsed.prefix:
+        at.push(move)
+    reason = asking.illegal_reason(at, parsed.token, you)
+    if reason:
+        parts.append(reason[1] if english else reason[0])
+        best = ((stored or {}).get("lines") or [{}])[0].get("uci")
+        if best and not parsed.prefix and stored.get("fen") == board.fen():
+            lbl = C.label(board, chess.Move.from_uci(best))
+            parts.append(f"The engine's best move here is {notation.english_text(lbl)}." if english
+                         else f"Nejlepší tah tu podle enginu je {lbl}.")
+    return " ".join(parts)
+
+
 def _misread(parsed: notation.Question, board: chess.Board, lang: str) -> str:
     """A question naming a move of the side not on move, or another move number, is answered as such."""
     to_move_cs, to_move_en = ("bílý", "White") if board.turn == chess.WHITE else ("černý", "Black")
@@ -1361,15 +1530,33 @@ def _misread(parsed: notation.Question, board: chess.Board, lang: str) -> str:
             f"a na tahu je {to_move_cs}. Vyber v rozboru pozici, ke které se ptáš, nebo napiš tah bez čísla.")
 
 
-def _ask_fallback(facts: Facts, plan: questions.AnswerPlan, lang: str) -> str:
-    """Answer the question first, never substitute a line about a different move."""
+RETRY_NOTE = ("Trenér teď nemůže odpověď dopsat, zkus se prosím za chvíli zeptat znovu.",
+              "The coach can't finish the answer right now; please ask again in a moment.")
+SHORT_NOTE = ("Podrobnější výklad teď trenér nedopsal, zkus se za chvíli zeptat znovu.",
+              "The coach couldn't write a fuller explanation right now; ask again in a moment for more.")
+
+
+def _ask_fallback(facts: Facts, plan: questions.AnswerPlan, lang: str, board: chess.Board | None = None,
+                  best: chess.Move | None = None, outage: bool = False) -> str:
+    """Answer the question first, never substitute a line about a different move. Without facts that answer it:
+    on a model outage an honest request to ask again, otherwise how to ask with a real move of this position; never
+    a bare "I can't verify that"."""
     english = lang == "en"
     parts = _sentences(facts, plan.required, lang, len(plan.required), quiet=True)
     if plan.reasons:
         parts += _sentences(facts, plan.reasons, lang, 2)
     elif plan.unknown and plan.subject:
         parts += _sentences(facts, _move_ids(facts, *plan.subject), lang, 1)
-    if plan.unknown or not parts:
-        parts.insert(1 if plan.lead else 0, "I can't verify that reliably right now." if english else
-                     "Tohle teď neumím spolehlivě ověřit.")
+    answered = parts and not plan.unknown
+    if not answered:
+        if outage or board is None or best is None:
+            note = RETRY_NOTE[english]
+        else:
+            lbl = C.label(board, best)
+            note = (f"I couldn't tell which move or line you mean. Ask for example: \u201cWhat about "
+                    f"{notation.english_text(lbl)}?\u201d" if english else
+                    f"Z otázky jsem nepoznal, který tah nebo variantu myslíš. Zeptej se třeba: „Co po {lbl}?“")
+        parts.insert(1 if plan.lead and parts else 0, note)
+    elif outage:
+        parts.append(SHORT_NOTE[english])
     return C.points_once(" ".join(dict.fromkeys(parts)))

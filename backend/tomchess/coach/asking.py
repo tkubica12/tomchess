@@ -185,10 +185,17 @@ def reading_from(raw: str, board: chess.Board, before: chess.Board | None) -> Re
     return reading
 
 
-def reading_from_parse(parsed: notation.Question, board: chess.Board) -> Reading:
-    """Without the model: the moves the question names, and a kind guessed from its words."""
+def reading_from_parse(parsed: notation.Question, board: chess.Board, before: chess.Board | None = None,
+                       you: chess.Color | None = None, question: str = "") -> Reading:
+    """Without the model: the moves the question names, and a kind guessed from its words. Castling named only in
+    words ("co když udělám rošádu") is the player's castling, on the board or instead of the move just played."""
     topics = set().union(*(s.topics for s in parsed.subjects)) if parsed.subjects else set()
     lines = [Line(board, [parsed.asked], False)] if parsed.asked else []
+    if not lines and you is not None and CASTLING.search(question):
+        for start, is_before in ((board, False), (before, True)):
+            if start is not None and start.turn == you and (move := castle_move(start, question)) is not None:
+                lines.append(Line(start, [move], is_before))
+                break
     if "best" in topics:
         kind = "best"
     elif "capture" in topics:
@@ -249,8 +256,24 @@ def _list_en(kinds: list[int]) -> str:
     return C._join([f"a {C.EN[k]}" if n == 1 else f"{n} {C.EN[k]}s" for k, n in counts.items()], "and")
 
 
+def winning_capture(board: chess.Board) -> chess.Move | None:
+    """A capture the side to move would not leave on the board: a more valuable piece for a cheaper one (a rook taking
+    a pinned queen) or a loose piece of a knight's worth or more. A line that ends with one available is not over,
+    however quiet its last move looks (a short principal variation, or a longer one cut before the capture)."""
+    for move in board.legal_moves:
+        if not board.is_capture(move) or board.is_en_passant(move):
+            continue
+        victim = C.VALUES[board.piece_type_at(move.to_square)]
+        actor = board.piece_type_at(move.from_square)
+        cheaper = actor != chess.KING and victim > C.VALUES[actor]
+        if cheaper or (victim >= 3 and not board.is_attacked_by(not board.turn, move.to_square)):
+            return move
+    return None
+
+
 def unsettled(start: chess.Board, moves: list[chess.Move]) -> bool:
-    """The line ends inside an exchange or on a check (the engine's principal variation can stop there)."""
+    """The line ends inside an exchange, on a check, or with a winning capture left for the side to move (the engine's
+    principal variation can stop there)."""
     if not moves:
         return False
     board = start.copy(stack=False)
@@ -258,12 +281,13 @@ def unsettled(start: chess.Board, moves: list[chess.Move]) -> bool:
         board.push(move)
     capture = board.is_capture(moves[-1])
     board.push(moves[-1])
-    return not board.is_game_over() and (capture or board.is_check())
+    return not board.is_game_over() and (capture or board.is_check() or winning_capture(board) is not None)
 
 
 def quiet_end(start: chess.Board, pv: list[chess.Move], named: int) -> int:
-    """How many plies to show: the named moves and a few of the engine's, never ending right after a capture or on a
-    check that is not mate (so material at the end is not counted inside an exchange)."""
+    """How many plies to show: the named moves and a few of the engine's, never ending right after a capture, on a
+    check that is not mate or with a winning capture left (so material at the end is not counted inside an
+    exchange)."""
     n = min(len(pv), max(SHOWN, named + 2))
     while n < min(len(pv), QUIET_MAX):
         b = start.copy(stack=False)
@@ -271,7 +295,7 @@ def quiet_end(start: chess.Board, pv: list[chess.Move], named: int) -> int:
             b.push(move)
         capture = b.is_capture(pv[n - 1])
         b.push(pv[n - 1])
-        if b.is_checkmate() or not (capture or b.is_check()):
+        if b.is_checkmate() or not (capture or b.is_check() or winning_capture(b) is not None):
             break
         n += 1
     return n
@@ -285,6 +309,10 @@ def material_claims(start: chess.Board, moves: list[chess.Move], you: chess.Colo
     mine, theirs = lost[you], lost[not you]
     balance = _points(theirs) - _points(mine)
     en_line, en_first = notation.english_text(line_text), notation.english_text(first_label)
+    if unsettled(start, moves):
+        # Still inside an exchange (or a piece left hanging) at the end of the line: no count and no verdict.
+        return [(f"po {line_text} ještě není výměna dohraná, takže z této varianty konečný materiál neplyne",
+                 f"after {en_line} the exchange isn't finished yet, so this line doesn't show the final material")]
     out: list[tuple[str, str]] = []
     if balance <= -2:
         cs = f"po {line_text} přijdeš o {_list_cs(mine)}"
@@ -467,13 +495,29 @@ def delayed_threat_claim(board: chess.Board, first: chess.Move, at: chess.Board,
             f"{chess.square_name(square)} with {notation.english_text(take)}")
 
 CASTLING = re.compile(r"rošád|castl|\bO-O\b|\b0-0\b", re.IGNORECASE)
+LONG_CASTLING = re.compile(r"velk\w*\s+rošád|dlouh\w*\s+rošád|queen\W?side|long\s+castl|O-O-O|0-0-0", re.IGNORECASE)
+SHORT_CASTLING = re.compile(r"mal\w*\s+rošád|krátk\w*\s+rošád|king\W?side|short\s+castl", re.IGNORECASE)
+
+
+def castle_move(board: chess.Board, question: str) -> chess.Move | None:
+    """The legal castling of the side to move that the words name (kingside unless queenside is named)."""
+    wanted = ["O-O-O"] if LONG_CASTLING.search(question) else ["O-O"] if SHORT_CASTLING.search(question) \
+        else ["O-O", "O-O-O"]
+    for san in wanted:
+        try:
+            return board.parse_san(san)
+        except ValueError:
+            continue
+    return None
 WINGS = ((chess.G1, (chess.F1, chess.G1), (chess.F1, chess.G1), "krátkou", "kingside"),
          (chess.C1, (chess.B1, chess.C1, chess.D1), (chess.D1, chess.C1), "dlouhou", "queenside"))
 
 
-def castling_claims(board: chess.Board, you: chess.Color) -> list[tuple[str, str]]:
+def castling_claims(board: chess.Board, you: chess.Color, instead_of: str | None = None) -> list[tuple[str, str]]:
     """Whether the player may castle here and, if not, why: the king or rook has moved, check, a piece in the way or
-    a square the king crosses under attack."""
+    a square the king crosses under attack. With ``instead_of`` (the label of the move just played from this
+    position) the claims say what the player could have done instead of it, never "now" while the opponent is to
+    move."""
     if not board.has_castling_rights(you):
         if board.king(you) != (chess.E1 if you == chess.WHITE else chess.E8):
             return [("tvůj král už se pohnul z výchozího pole, takže rošádu už v této partii udělat nemůžeš",
@@ -484,6 +528,16 @@ def castling_claims(board: chess.Board, you: chess.Color) -> list[tuple[str, str
     turn.turn = you
     turn.ep_square = None
     flip = (lambda sq: sq) if you == chess.WHITE else chess.square_mirror
+    past = instead_of is not None
+    lbl, lbl_en = (instead_of, notation.english_text(instead_of)) if past else ("", "")
+
+    def cannot(cs_wing: str, en_wing: str, cs_reason: str, en_reason: str) -> tuple[str, str]:
+        if past:
+            return (f"místo {lbl} jsi {cs_wing} rošádu udělat nemohl, protože {cs_reason[1]}",
+                    f"instead of {lbl_en} you couldn't castle {en_wing}, because {en_reason[1]}")
+        return (f"{cs_wing} rošádu teď udělat nemůžeš, protože {cs_reason[0]}",
+                f"you cannot castle {en_wing} now, because {en_reason[0]}")
+
     out: list[tuple[str, str]] = []
     for target, between, crossed, cs_wing, en_wing in WINGS:
         right = (board.has_kingside_castling_rights(you) if target == chess.G1
@@ -494,26 +548,163 @@ def castling_claims(board: chess.Board, you: chess.Color) -> list[tuple[str, str
             continue
         king = turn.king(you)
         if turn.is_legal(chess.Move(king, flip(target))):
-            out.append((f"{cs_wing} rošádu teď udělat můžeš", f"you can castle {en_wing} now"))
+            out.append((f"místo {lbl} jsi mohl udělat {cs_wing} rošádu", f"instead of {lbl_en} you could have castled "
+                        f"{en_wing}") if past else
+                       (f"{cs_wing} rošádu teď udělat můžeš", f"you can castle {en_wing} now"))
             continue
         if turn.is_attacked_by(not you, king):
-            out.append((f"{cs_wing} rošádu teď udělat nemůžeš, protože jsi v šachu",
-                        f"you cannot castle {en_wing} now, because you are in check"))
+            out.append(cannot(cs_wing, en_wing, ("jsi v šachu", "jsi byl v šachu"),
+                              ("you are in check", "you were in check")))
             continue
         blockers = [flip(sq) for sq in between if turn.piece_at(flip(sq))]
         if blockers:
             cs = C._join([f"{C.CS[turn.piece_type_at(sq)][0]} na {chess.square_name(sq)}" for sq in blockers], "a")
             en = C._join([f"the {C.EN[turn.piece_type_at(sq)]} on {chess.square_name(sq)}" for sq in blockers], "and")
-            out.append((f"{cs_wing} rošádu teď udělat nemůžeš, protože mezi králem a věží stojí {cs}",
-                        f"you cannot castle {en_wing} now, because {en} {'stands' if len(blockers) == 1 else 'stand'} "
-                        "between the king and the rook"))
+            one = len(blockers) == 1
+            out.append(cannot(cs_wing, en_wing,
+                              (f"mezi králem a věží stojí {cs}", f"mezi králem a věží {'stál' if one else 'stály'} {cs}"),
+                              (f"{en} {'stands' if one else 'stand'} between the king and the rook",
+                               f"{en} {'stood' if one else 'stood'} between the king and the rook")))
             continue
         hit = [flip(sq) for sq in crossed if turn.is_attacked_by(not you, flip(sq))]
         if hit:
             names = C._join([chess.square_name(sq) for sq in hit], "a")
             names_en = C._join([chess.square_name(sq) for sq in hit], "and")
-            out.append((f"{cs_wing} rošádu teď udělat nemůžeš, protože král by šel přes napadené pole {names}",
-                        f"you cannot castle {en_wing} now, because the king would cross the attacked square {names_en}"))
+            out.append(cannot(cs_wing, en_wing, (f"král by šel přes napadené pole {names}",) * 2,
+                              (f"the king would cross the attacked square {names_en}",
+                               f"the king would have crossed the attacked square {names_en}")))
+    return out
+
+
+SAN_SHAPE = re.compile(r"^(?P<piece>[KQRBN])?(?P<file>[a-h])?(?P<rank>[1-8])?(?P<x>x)?(?P<to>[a-h][1-8])"
+                       r"(?:=?(?P<promo>[QRBN]))?[+#!?]*$")
+# Czech instrumental case ("vázaný střelcem z b5").
+INSTRUMENTAL = {chess.PAWN: "pěšcem", chess.KNIGHT: "jezdcem", chess.BISHOP: "střelcem", chess.ROOK: "věží",
+                chess.QUEEN: "dámou", chess.KING: "králem"}
+
+
+def _shaped(board: chess.Board, token: str) -> list[chess.Move]:
+    """Pseudo-legal moves of the side to move that the typed token describes, ignoring the king's safety."""
+    for candidate in dict.fromkeys([notation.to_english(token, True), notation.to_english(token, False)]):
+        shape = SAN_SHAPE.match(notation.bare(candidate) if not candidate.startswith("O-O") else "")
+        if shape is None:
+            continue
+        kind = chess.Piece.from_symbol(shape["piece"]).piece_type if shape["piece"] else chess.PAWN
+        to = chess.parse_square(shape["to"])
+        found = []
+        for move in board.generate_pseudo_legal_moves():
+            if move.to_square != to or board.piece_type_at(move.from_square) != kind:
+                continue
+            if shape["file"] and chess.square_file(move.from_square) != "abcdefgh".index(shape["file"]):
+                continue
+            if shape["rank"] and chess.square_rank(move.from_square) != int(shape["rank"]) - 1:
+                continue
+            if kind == chess.PAWN and not shape["file"] and chess.square_file(move.from_square) != chess.square_file(to):
+                continue
+            if shape["promo"] and move.promotion != chess.Piece.from_symbol(shape["promo"]).piece_type:
+                continue
+            found.append(move)
+        if found:
+            return found
+    return []
+
+
+def illegal_reason(board: chess.Board, token: str, you: chess.Color) -> tuple[str, str] | None:
+    """Why a move a piece could otherwise make is illegal here: a pin to its own king, a check it does not parry, the
+    king walking into an attack, or castling (moved king or rook, check, a piece in the way, an attacked square).
+    None when no piece can make that move at all: the plain "cannot be played" says it then."""
+    mover = board.turn
+    if notation.to_english(token).startswith("O-O"):
+        if mover != you:
+            return None
+        wing = "dlouhou" if notation.to_english(token).startswith("O-O-O") else "krátkou"
+        found = [claim for claim in castling_claims(board, you) if wing in claim[0] or
+                 (wing == "krátkou" and "obě věže" in claim[0]) or "král už se pohnul" in claim[0]]
+        return (found[0][0][0].upper() + found[0][0][1:] + ".", found[0][1][0].upper() + found[0][1][1:] + ".") \
+            if found else None
+    moves = _shaped(board, token)
+    if not moves:
+        return None
+    move = moves[0]
+    kind = board.piece_type_at(move.from_square)
+    nom, _acc, _few, _many, gender = C.CS[kind]
+    owner_cs = C._owner_cs(mover, you, "nom", gender)
+    owner_en = C._owner_en(mover, you)
+    origin = chess.square_name(move.from_square)
+    king = board.king(mover)
+    if kind == chess.KING:
+        target = chess.square_name(move.to_square)
+        return (f"{owner_cs[0].upper() + owner_cs[1:]} král by na {target} stál v šachu.",
+                f"{owner_en[0].upper() + owner_en[1:]} king would be in check on {target}.")
+    if king is not None and board.is_pinned(mover, move.from_square):
+        ray = chess.SquareSet(board.pin(mover, move.from_square))
+        pinners = [sq for sq in ray if board.color_at(sq) == (not mover)
+                   and board.piece_type_at(sq) in (chess.BISHOP, chess.ROOK, chess.QUEEN)]
+        if pinners:
+            pinner = pinners[0]
+            pinner_kind = board.piece_type_at(pinner)
+            pinner_gender = C.CS[pinner_kind][4]
+            by_cs = ("soupeřovou" if pinner_gender == "f" else "soupeřovým") if mover == you else \
+                ("tvou" if pinner_gender == "f" else "tvým")
+            by_en = "the opponent's" if mover == you else "your"
+            square = chess.square_name(pinner)
+            king_name = chess.square_name(king)
+            return (f"{owner_cs[0].upper() + owner_cs[1:]} {nom} na {origin} je {'vázaná' if gender == 'f' else 'vázaný'} "
+                    f"{by_cs} {INSTRUMENTAL[pinner_kind]} z {square} ke králi na {king_name}: tím tahem by "
+                    f"{'odkryla' if gender == 'f' else 'odkryl'} krále a ten by stál v šachu.",
+                    f"{owner_en[0].upper() + owner_en[1:]} {C.EN[kind]} on {origin} is pinned by {by_en} "
+                    f"{C.EN[pinner_kind]} on {square} to the king on {king_name}: moving it would expose the king "
+                    "to check.")
+    if board.is_check():
+        checker = next(iter(board.checkers()))
+        checker_kind = board.piece_type_at(checker)
+        square = chess.square_name(checker)
+        if mover == you:
+            return (f"Teď jsi v šachu ({C.CS[checker_kind][0]} na {square}) a tenhle tah ho neodvrací.",
+                    f"You are in check from the {C.EN[checker_kind]} on {square}, and this move doesn't deal with it.")
+        return (f"Soupeř je v šachu ({C.CS[checker_kind][0]} na {square}) a tenhle tah ho neodvrací.",
+                f"The opponent is in check from the {C.EN[checker_kind]} on {square}, and this move doesn't deal with it.")
+    return (f"Po tom tahu by {C._owner_cs(mover, you, 'nom', 'm')} král stál v šachu.",
+            f"After that move {owner_en} king would be in check.")
+
+
+def not_forced_claim(board: chess.Board, asked: chess.Move, engine: chess.Move, you: chess.Color) -> tuple[str, str]:
+    """The move a question assumes ("když bílý vezme 11. Dxe5") is a choice: the engine plays another one there."""
+    a, e = C.label(board, asked), C.label(board, engine)
+    a_en, e_en = notation.english_text(a), notation.english_text(e)
+    if board.turn == you:
+        return (f"tah {a} tam hrát nemusíš, engine za tebe volí {e}",
+                f"you don't have to play {a_en} there; the engine chooses {e_en} for you")
+    return (f"soupeř tam tah {a} hrát nemusí, engine za něj volí {e}",
+            f"the opponent doesn't have to play {a_en} there; the engine chooses {e_en} for them")
+
+
+def pin_mobility_claims(board: chess.Board, you: chess.Color) -> list[tuple[str, str]]:
+    """What a piece pinned to its king may still do: nothing at all (a pinned knight), or move only along the line
+    of the pin (a pawn or a slider on that line), so "it can't move" is never said of a piece that can."""
+    out = []
+    for square, piece in sorted(board.piece_map().items()):
+        if piece.piece_type == chess.KING or not board.is_pinned(piece.color, square):
+            continue
+        turned = board.copy(stack=False)
+        turned.turn = piece.color
+        turned.ep_square = None
+        targets = sorted({m.to_square for m in turned.legal_moves if m.from_square == square})
+        nom, _acc, _few, _many, gender = C.CS[piece.piece_type]
+        owner_cs = C._owner_cs(piece.color, you, "nom", gender)
+        owner_en = C._owner_en(piece.color, you)
+        name = chess.square_name(square)
+        if not targets:
+            out.append((f"{owner_cs} {nom} na {name} se kvůli vazbě ke králi nemůže vůbec pohnout",
+                        f"{owner_en} {C.EN[piece.piece_type]} on {name} cannot move at all because of the pin to "
+                        "the king"))
+        else:
+            where = C._join([chess.square_name(sq) for sq in targets[:3]], "nebo")
+            where_en = C._join([chess.square_name(sq) for sq in targets[:3]], "or")
+            out.append((f"{owner_cs} {nom} na {name} je {'vázaná' if gender == 'f' else 'vázaný'} ke králi, ale táhnout "
+                        f"může po linii vazby: na {where}",
+                        f"{owner_en} {C.EN[piece.piece_type]} on {name} is pinned to the king but can still move along "
+                        f"the line of the pin: to {where_en}"))
     return out
 
 
@@ -553,6 +744,8 @@ variantu z faktů.
 - Fakt můžeš převzít i citací [T4] jako samostatnou větu; kód za ni dosadí přesné znění.
 - Nemluv o „faktech“, JSON ani o tom, co v datech chybí. Když fakta něco z otázky nerozhodují, řekni jen to, co víš.
 - Neříkej „ověřená varianta“ ani „ve variantě“; piš „když soupeř zahraje…“, „po 11. f4…“ nebo „engine ukazuje…“.
+- Když varianta obsahuje vazbu, vidličku nebo jinou taktiku, vysvětli ji: právě ta ukazuje, proč se materiál vrátí \
+nebo ztratí. Neříkej, že tah nedává šach, pokud se na šach hráč neptá.
 - Neoslovuj hráče jménem. Prostý text bez Markdownu."""
 
 ANSWER_SYSTEM_EN = """You are a chess coach in the TomChess app. The player is rated roughly 400–800 (chess.com \
@@ -573,6 +766,8 @@ in a row only as a continuous line from the facts.
 what you know.
 - Don't say "the checked line" or "in the line"; write "if your opponent plays…", "after 11. f4…" or "the engine \
 shows…".
+- When a line contains a pin, a fork or another tactic, explain it: it shows why the material comes back or is lost. \
+Don't say that a move is not check unless the player asks about check.
 - Never address the player by name. Plain text without Markdown."""
 
 ANSWER_TASK = {
@@ -662,7 +857,8 @@ def _shared_line(previous: list[str], words: str) -> str:
         before = before[:1].lower() + before[1:]
         common = 0
         for a, b in zip(before.split(" "), tokens):
-            if a != b:
+            # Only the line itself is shared: "after … d6 you lose" and "after … d6 you are" keep their "you".
+            if a != b or not (common == 0 or re.search(r"\d|O-O", b)):
                 break
             common += 1
         if common >= 3 and common < len(tokens):

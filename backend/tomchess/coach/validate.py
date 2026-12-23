@@ -563,7 +563,7 @@ FORCING = re.compile(
     re.IGNORECASE)
 THREAT = re.compile(r"\b(?:hroz(?:í|íš|ba|by|bu|bou|eb|bě|ící\w*|il\w*)|ohrož\w*|ohroz\w*|threat\w*)\b", re.IGNORECASE)
 TACTIC = re.compile(
-    r"\b(?:vaz(?:ba|by|bu|bou|eb|bě)|vázan\w*|váže|vidli\w*|past(?:i|í|ích|mi)?|pins?|pinn\w*|forks?|forking|forked"
+    r"\b(?:vaz(?:ba|by|bu|bou|eb|bě)|vázan\w*|vázal\w*|vázat|váže|vidli\w*|past(?:i|í|ích|mi)?|pins?|pinn\w*|forks?|forking|forked"
     r"|skewer\w*|trap\w*|odtažn\w*|discovered|x-ray|rentgen\w*)\b", re.IGNORECASE)
 CHECK_WORD = re.compile(r"\b(?:šach(?:u|em|ů|uj\w*|ov(?:at|al\w*|ání\w*)|ující\w*)?|checks?|checking|checked)\b",
                         re.IGNORECASE)
@@ -1228,6 +1228,47 @@ def _overlaps(span: tuple[int, int], spans: list[tuple[int, int]]) -> bool:
     return any(s < span[1] and span[0] < e for s, e in spans)
 
 
+# "kvůli vazbě se nemůže pohnout", "the pinned pawn can't move": a piece that has no legal move. A condition after it
+# ("can't move without losing the queen", "nemůže uhnout, aniž…") is advice, not a fact about legality.
+IMMOBILE = re.compile(
+    r"\b(?:ne(?:může|můžeš|mohou|můžou)|nedokáže)\s+(?:se\s+)?(?:vůbec\s+|teď\s+|ani\s+)?"
+    r"(?:pohnout|hnout|táhnout|uhnout|ustoupit|odtáhnout|odejít|utéct)\b(?P<cs>.*)"
+    r"|\b(?:can[’']?t|cannot|can\s+not|is\s+unable\s+to|isn[’']t\s+able\s+to)\s+(?:even\s+|now\s+)?"
+    r"(?:move|retreat|go\s+anywhere|get\s+away|step\s+aside)\b(?P<en>.*)"
+    r"|\bis\s+(?:completely\s+)?(?:stuck|frozen|paralysed|paralyzed)\b(?P<en2>.*)", re.IGNORECASE)
+IMMOBILE_CONDITION = re.compile(r"\b(?:bez|aniž|jinak|pokud|kdyby|dokud|mimo|z\s+linie|ze\s+sloupce|z\s+řady"
+                                r"|z\s+diagonály|without|unless|or\s+else|otherwise|off\s+the|away\s+from|until)\b",
+                                re.IGNORECASE)
+
+
+def _can_move(board: chess.Board, square: int) -> bool:
+    piece = board.piece_at(square)
+    turned = board.copy(stack=False)
+    turned.turn = piece.color
+    turned.ep_square = None
+    return any(move.from_square == square for move in turned.legal_moves)
+
+
+def _mobility_ok(clause: str, offset: int, mentions: list[Mention], history: list[list[Placed]], facts: Facts,
+                 state: dict) -> bool:
+    """A piece said to have no move must have none: "pěšec na e3 je vázaný, takže se nemůže pohnout" is false when
+    the pawn can still advance along the line of the pin. The piece is the one named in the clause, else the one
+    named last before it in the sentence; without one the clause is not about a piece."""
+    found = list(PIECE_AT.finditer(clause))
+    immobile = IMMOBILE.search(clause)
+    named = [chess.parse_square((m.group("sq") or m.group("sq2")).lower()) for m in found
+             if immobile is None or m.start() < immobile.start()]
+    square = named[-1] if named else state.get("piece_square")
+    if found:
+        state["piece_square"] = chess.parse_square((found[-1].group("sq") or found[-1].group("sq2")).lower())
+    if immobile is None or square is None:
+        return True
+    if IMMOBILE_CONDITION.search(immobile.group("cs") or immobile.group("en") or immobile.group("en2") or ""):
+        return True
+    positions = [b for b in _positions(offset + immobile.start(), mentions, history, facts) if b.piece_at(square)]
+    return not positions or not all(_can_move(b, square) for b in positions)
+
+
 # Only connective language, verified move evaluations and general coaching can remain after the
 # concrete, replayed parts of a clause have been accounted for. Unknown descriptions fail closed.
 LINKS = frozenset("""
@@ -1318,6 +1359,8 @@ def _clause_problem(clause: str, offset: int, local: list[Mention], groups: list
                     return name
     if not _pieces_ok(clause, offset, mentions, seen, facts):
         return "piece_on"
+    if not _mobility_ok(clause, offset, mentions, seen, facts, state):
+        return "deed"
     return _wording_problem(clause, local, spans, generic, facts)
 
 

@@ -492,7 +492,10 @@ def test_no_evaluation_or_advice_during_a_rated_game_and_limits(coached):
     coached.llm.down = True
     question = {"ply": 0, "question": "Proč ne Jf3?"}
     down = coached.post(f"/api/games/{gid}/coach/ask", question)
-    assert down.status_code == 503 and down.json()["error"] == "coach_unavailable"
+    # A model outage still answers from the engine's verified facts and says honestly that more can come later.
+    text = down.json()["answer"]["text"]
+    assert down.status_code == 200 and "Jf3" in text and "zkus se za chvíli zeptat znovu" in text, text
+    assert "neumím" not in text
     assert coached.client.get(f"/api/games/{gid}/analysis").json()["analysis"]["moves"]
     coached.llm.down = False
     codes = [coached.post(f"/api/games/{gid}/coach/ask", question).status_code for _ in range(3)]
