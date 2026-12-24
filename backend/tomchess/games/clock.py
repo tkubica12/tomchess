@@ -46,8 +46,8 @@ def is_flagged(clock: dict | None, side_to_move: str, now_ms: int) -> bool:
 def apply_move(clock: dict, side: str, now_ms: int, increment_ms: int, charge_ms: int | None = None) -> ClockMove:
     """Charge the mover, add the increment exactly once and start the opponent's clock.
 
-    ``charge_ms`` lets the bot be charged only for its own computation when a
-    move is recovered after server downtime.
+    ``charge_ms`` excludes storage waits after the server received the human
+    move, or server downtime when recovering a bot move.
     """
     spent = now_ms - clock["turnStartedAt"] if charge_ms is None else charge_ms
     remaining = clock[f"{side}Ms"] - spent

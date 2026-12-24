@@ -196,22 +196,27 @@ sequenceDiagram
     A->>D: načte partii
     A->>A: ověří hráče, revizi, čas a legalitu
     A->>D: uloží tah, hodiny a revizi (If-Match)
+    A-->>K: potvrzený stav po tahu hráče
     opt partie pokračuje a bot je na tahu
+        K->>A: GET /api/games/{gameId}?after=revize&wait=3
         A->>B: pozice, historie a časový limit výpočtu
         B-->>A: tah
         A->>A: ověří tah a případné hodiny
         A->>D: uloží tah soupeře (If-Match)
+        A-->>K: aktuální stav (při čekání nejdéle 3 s na bota)
     end
-    A-->>K: potvrzený stav partie
 ```
 
 **Hodiny.** U hry bez času se neodečítá čas, nepřičítá přírůstek a nevyhodnocuje prohra na čas. Limit na výpočet tahu enginu platí i v tomto režimu. U časované partie server ukládá zbývající čas obou stran, stranu na tahu a okamžik `turnStartedAt`, kdy jí začaly běžet hodiny.
 
 - Aktuální zůstatek strany na tahu: `zbývá − (teď − turnStartedAt)`.
-- Při přijetí tahu: `spotřeba = teď − turnStartedAt`. Je-li spotřeba větší nebo rovna zbývajícímu času, partie skončila na čas. Jinak `zbývá = zbývá − spotřeba + přírůstek`, nastaví se nové `turnStartedAt` a hodiny se předají soupeři. Stejné pravidlo platí pro počítačového soupeře, jeho limit na výpočet se odvozuje od jeho zbývajícího času.
+- Hodiny počítá výhradně server: `spotřeba = čas přijetí tahu − turnStartedAt`. Čas přijetí zaznamená před čtením databáze. Souběžné pokusy o tentýž tah na stejné instanci sdílejí čas prvního přijetí. Čekání na databázi hráči čas neubere, ale výpadek sítě před doručením tahu hodiny nezastaví.
+- Je-li spotřeba větší nebo rovna zbývajícímu času, partie skončila na čas. Jinak `zbývá = zbývá − spotřeba + přírůstek`, nastaví se nové `turnStartedAt` a hodiny se předají soupeři. Botovi se započítá přemýšlení, nikoliv dlouhá odstávka serveru.
 - Vypršení času server vyhodnotí při dalším čtení nebo zápisu podle uložených časů. K vyhodnocení tedy není potřeba ani telefon, ani nepřetržitě běžící server. Remízu při nedostatku matovacího materiálu posoudí python-chess.
 
 **Revize a idempotence.** Klient načte stav přes `GET /api/games/{gameId}`. V těle `POST /api/games/{gameId}/moves` pošle jedinečné `requestId`, očekávanou revizi `expectedRevision` a tah `uci`. Opakovaný požadavek dostane uložený výsledek, i když je už na tahu soupeř. Zastaralá revize vrátí aktuální stav. Dva souběžné tahy ke stejné revizi nemohou oba uspět.
+
+**Výpadek přenosu.** Pokud do 2 s nedorazí celé potvrzení včetně těla, klient ukáže „Obnovuji spojení…“ a po 250 ms opakuje tentýž požadavek. Prodlevu postupně zdvojnásobí až na 10 s, limit samotného přenosu až na 15 s kvůli pomalému spojení. Dotaz na odpověď bota má na klientovi limit 6 s. Návrat online ukončí čekání mezi pokusy, odchod ze hry zruší další pokusy. V živém logu API jsou `move` (výsledek, počet pokusů o změnu, doba změny a celkem) a `bot_turn` (výsledek, doba enginu a celkem), bez identifikátorů a zápisu tahů.
 
 **Obnova.** Pokud replika spadne po uložení tahu hráče, ale před tahem soupeře, další požadavek na partii zjistí chybějící tah a dopočítá ho. Opožděná odpověď enginu nesmí přepsat novější revizi ani ukončenou partii. Když engine selže, služba ohlásí chybu a hráči nepřipíše prohru.
 

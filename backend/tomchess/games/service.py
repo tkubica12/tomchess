@@ -80,6 +80,7 @@ class GameService:
         self.sleep = sleep
         self._bot_tasks: dict[str, asyncio.Task] = {}
         self._bot_errors: dict[str, int] = {}
+        self._move_receipts: dict[tuple[str, str, str, int, str], int] = {}
 
     # ----------------------------------------------------------------- helpers
 
@@ -323,40 +324,58 @@ class GameService:
     # ------------------------------------------------------------------- moves
 
     async def submit_move(self, user_id: str, game_id: str, request_id: str, expected_revision: int, uci: str) -> dict:
-        outcome: dict[str, str] = {}
+        started = time.monotonic()
+        # A retry can win the ETag race while the first request is still waiting for storage.
+        key = (user_id, game_id, request_id, expected_revision, uci)
+        first = key not in self._move_receipts
+        received = self._move_receipts.setdefault(key, self.now())
+        kind = "error"
+        attempts = 0
 
         def fn(doc: dict) -> bool:
+            nonlocal kind, attempts
+            attempts += 1
             if any(r["id"] == request_id for r in doc.get("requests", [])):
-                outcome["kind"] = "duplicate"
+                kind = "duplicate"
                 return False
-            now = self.now()
             board = self.board(doc)
-            changed = self._settle_timeout(doc, board, now)
+            changed = self._settle_timeout(doc, board, received)
             if doc["status"] != "active":
-                outcome["kind"] = "game_over"
+                kind = "game_over"
                 if changed:
                     self._remember(doc, request_id)
                 return changed
             if expected_revision != doc["revision"]:
-                outcome["kind"] = "stale_revision"
-                return changed
+                kind = "stale_revision"
+                return False
             if color_name(board.turn) != doc["humanColor"]:
-                outcome["kind"] = "not_your_turn"
-                return changed
+                kind = "not_your_turn"
+                return False
             move = parse_move(board, uci)
             if move is None:
-                outcome["kind"] = "illegal_move"
-                return changed
+                kind = "illegal_move"
+                return False
+            clock = doc.get("clock")
+            charge = max(0, received - clock["turnStartedAt"]) if clock else None
             doc["paused"] = False
-            self._apply(doc, board, move, "human", now)
+            self._apply(doc, board, move, "human", self.now(), charge)
             self._remember(doc, request_id)
-            outcome["kind"] = "accepted"
+            kind = "accepted"
             return True
 
-        doc, just_finished = await self._mutate(user_id, game_id, fn)
-        await self._after_change(user_id, doc, just_finished)
-        state = self.public_state(doc)
-        kind = outcome["kind"]
+        saved = None
+        try:
+            doc, just_finished = await self._mutate(user_id, game_id, fn)
+            saved = time.monotonic()
+            await self._after_change(user_id, doc, just_finished)
+            state = self.public_state(doc)
+        finally:
+            if first:
+                del self._move_receipts[key]
+            end = time.monotonic()
+            log.info("move outcome=%s attempts=%d mutation_ms=%.0f total_ms=%.0f",
+                     kind if saved is not None else "error", attempts,
+                     ((saved or end) - started) * 1000, (end - started) * 1000)
         if kind in ("accepted", "duplicate"):
             return state
         raise GameError(422 if kind == "illegal_move" else 409, kind, state=state)
@@ -384,14 +403,22 @@ class GameService:
         return task
 
     async def _bot_turn(self, user_id: str, game_id: str) -> None:
+        begin = time.monotonic()
+        engine_ms = None
+        outcome = "error"
         try:
             doc, _ = await self._load(user_id, game_id)
             board = self.board(doc)
             if doc["status"] != "active" or color_name(board.turn) == doc["humanColor"]:
+                outcome = "skipped"
                 return
             revision = doc["revision"]
             started = self.now()
-            move = await asyncio.wait_for(self.engines.choose_move(board, doc["opponent"]), BOT_TIMEOUT_S)
+            engine_start = time.monotonic()
+            try:
+                move = await asyncio.wait_for(self.engines.choose_move(board, doc["opponent"]), BOT_TIMEOUT_S)
+            finally:
+                engine_ms = round((time.monotonic() - engine_start) * 1000)
             if move not in board.legal_moves:
                 raise RuntimeError("engine proposed an illegal move")
             delay = self._think_ms(doc, board) - (self.now() - started)
@@ -399,8 +426,10 @@ class GameService:
                 await self.sleep(delay / 1000)
 
             def fn(d: dict) -> bool:
+                nonlocal outcome
                 b = self.board(d)
                 if d["status"] != "active" or d["revision"] != revision or color_name(b.turn) == d["humanColor"]:
+                    outcome = "superseded"
                     return False
                 now = self.now()
                 charge = None
@@ -410,13 +439,18 @@ class GameService:
                 return True
 
             doc, just_finished = await self._mutate(user_id, game_id, fn)
+            if outcome != "superseded":
+                outcome = "completed"
             self._bot_errors.pop(game_id, None)
             await self._after_change(user_id, doc, just_finished, schedule=False)
         except GameError:
             raise
-        except Exception:  # noqa: BLE001 - surfaced to the client as bot error, never as a loss
-            log.exception("bot move failed")
+        except Exception as exc:  # noqa: BLE001 - surfaced to the client as bot error, never as a loss
+            log.error("bot move failed: %s", type(exc).__name__)
             self._bot_errors[game_id] = self.now()
+        finally:
+            log.info("bot_turn outcome=%s engine_ms=%s total_ms=%.0f",
+                     outcome, engine_ms, (time.monotonic() - begin) * 1000)
 
     async def _after_change(self, user_id: str, doc: dict, just_finished: bool, schedule: bool = True) -> None:
         queued = (doc.get("analysis") or {}).get("status") == "queued"

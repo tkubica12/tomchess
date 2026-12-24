@@ -136,8 +136,8 @@ export const api = {
     const query = after === undefined ? "" : `?after=${after}&wait=${wait}`;
     return request<GameState>(`/api/games/${encodeURIComponent(id)}${query}`, { signal });
   },
-  move: (id: string, body: { requestId: string; expectedRevision: number; uci: string }) =>
-    request<GameState>(`/api/games/${encodeURIComponent(id)}/moves`, { method: "POST", body }),
+  move: (id: string, body: { requestId: string; expectedRevision: number; uci: string }, signal?: AbortSignal) =>
+    request<GameState>(`/api/games/${encodeURIComponent(id)}/moves`, { method: "POST", body, signal }),
   resign: (id: string, requestId: string) =>
     request<GameState>(`/api/games/${encodeURIComponent(id)}/resign`, { method: "POST", body: { requestId } }),
   claimDraw: (id: string) => request<GameState>(`/api/games/${encodeURIComponent(id)}/draw`, { method: "POST" }),

@@ -1,6 +1,8 @@
+import logging
 import uuid
 
 import chess
+import pytest
 
 from tomchess.games.rules import timeout_result
 
@@ -15,6 +17,69 @@ def test_first_move_after_12_seconds_leaves_9_53(player):
     assert state["moves"][0]["clockMs"] == 593_000
     assert state["clock"]["whiteMs"] == 593_000
     assert state["clock"]["running"] == "black"
+
+
+@pytest.mark.parametrize("saved", [False, True], ids=["before-save", "after-save"])
+def test_retry_during_20_second_stall_commits_one_move_increment_and_reply(player, monkeypatch, caplog, saved):
+    game = player.new_game()
+    player.clock.advance(12_000)
+    rid = uuid.uuid4().hex
+    games = player.app.state.games
+    replace = player.repo.replace
+    retries = []
+
+    async def stall(doc, etag):
+        # Let the retry and the bot finish before the original write/ack resumes.
+        monkeypatch.setattr(player.repo, "replace", replace)
+        if saved:
+            new_etag = await replace(doc, etag)
+        player.clock.advance(2_250)
+        retry = await games.submit_move(doc["userId"], game["id"], rid, game["revision"], "d2d4")
+        retries.append(await games.get_state(doc["userId"], game["id"], retry["revision"], wait_s=5))
+        player.clock.advance(17_750)
+        return new_etag if saved else await replace(doc, etag)
+
+    monkeypatch.setattr(player.repo, "replace", stall)
+    caplog.set_level(logging.INFO, logger="tomchess.games.service")
+    response = player.move(game, "d2d4", request_id=rid)
+    assert response.status_code == 200
+    assert len(retries) == 1
+    final = player.client.get(f"/api/games/{game['id']}").json()
+    assert final["revision"] == retries[0]["revision"] == game["revision"] + 2
+    assert [m["by"] for m in final["moves"]] == ["human", "bot"]
+    assert final["moves"][0]["spentMs"] == 12_000
+    assert final["moves"][0]["clockMs"] == 593_000
+    timings = [r.message for r in caplog.records if r.name == "tomchess.games.service"]
+    assert sum("move outcome=duplicate" in line for line in timings) == 1
+    assert sum("bot_turn outcome=completed" in line for line in timings) == 1
+    assert all(game["id"] not in line and rid not in line and "d2d4" not in line for line in timings)
+
+
+def test_server_read_delay_cannot_flag_an_on_time_move(player, monkeypatch):
+    game = player.new_game()
+    player.clock.advance(599_000)
+    get = player.repo.get
+
+    async def delayed_read(*args):
+        monkeypatch.setattr(player.repo, "get", get)
+        player.clock.advance(20_000)
+        return await get(*args)
+
+    monkeypatch.setattr(player.repo, "get", delayed_read)
+    state = player.move(game, "d2d4").json()
+    assert state["moves"][0]["clockMs"] == 6_000
+    assert state["clock"]["blackMs"] == 600_000
+
+
+@pytest.mark.parametrize("elapsed", [600_000, 600_001])
+def test_move_received_at_or_just_after_flag_fall_gets_no_increment(player, elapsed):
+    game = player.new_game()
+    player.clock.advance(elapsed)
+    response = player.move(game, "d2d4")
+    assert response.status_code == 409
+    assert response.json()["state"]["result"]["reason"] == "timeout"
+    assert response.json()["state"]["clock"]["whiteMs"] == 0
+    assert response.json()["state"]["moves"] == []
 
 
 def test_duplicate_request_does_not_add_time_twice(player):
