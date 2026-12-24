@@ -112,14 +112,17 @@ def derive(board: chess.Board, pv: list[str]) -> Idea:
     """The idea of the first move of ``pv`` (a legal, verified solution line from ``board``).
 
     Castling is worked out with the rook (it is the rook that may give check), but the hint points to the king on its
-    starting square, because castling is a king move; a castling without check or mate is about the king's safety.
+    starting square, because castling is a king move. Its hint follows the board right after it: mate, check, or
+    otherwise the king's safety (never a check that only comes later in the line).
     """
     idea = _derive(board, pv)
     move = chess.Move.from_uci(pv[0])
     if not board.is_castling(move):
         return idea
-    motif = idea.motif if idea.motif in ("mate", "mate_attack", "check", "check_win") else "king_safety"
-    return Idea(motif, chess.KING, move.from_square, None, idea.check, castling=True)
+    after = board.copy(stack=False)
+    after.push(move)
+    motif = "mate" if after.is_checkmate() else "check" if after.is_check() else "king_safety"
+    return Idea(motif, chess.KING, move.from_square, None, after.is_check(), castling=True)
 
 
 def _derive(board: chess.Board, pv: list[str]) -> Idea:

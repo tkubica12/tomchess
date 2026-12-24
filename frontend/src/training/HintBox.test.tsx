@@ -165,7 +165,7 @@ it.each([
   ["en", "Solved!", "You've tried this puzzle before, so your rating doesn't change."],
 ] as const)("a repeat solved alone reads as plainly solved with one note about the rating (%s)", (lang, title, note) => {
   setLanguage(lang);
-  const outcome = { solved: true, hinted: false, firstAttempt: false, ratingChange: null, puzzleRating: null, xp: null, rating: 1500, themes: [] } as unknown as PuzzleOutcome;
+  const outcome: PuzzleOutcome = { solved: true, hinted: false, firstAttempt: false, ratingChange: null, puzzleRating: null, xp: null, rating: 1500, themes: [] };
   const run = { ...startRun(PUZZLE), phase: "solved", outcome } as PuzzleRun;
   act(() => root.render(<><PuzzleVerdict run={run} solution={null} /><OutcomeFacts outcome={outcome} /></>));
   expect(el.querySelector(".rv-verdict__text")?.textContent).toBe(title);

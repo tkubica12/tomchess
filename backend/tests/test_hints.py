@@ -161,3 +161,14 @@ def test_an_ordinary_castling_is_about_the_kings_safety_without_naming_the_move(
     assert texts["en"] == ["Think about the safety of your king.", "Think about your king on e8 – where would it be safe?"]
     for text in texts["cs"] + texts["en"]:
         assert not any(word in text for word in ("g8", "rošád", "castl", "věž", "rook"))
+
+
+def test_a_castling_that_only_prepares_a_later_mate_claims_no_check():
+    board = chess.Board("7k/p7/4B3/6NN/8/8/8/4K2R w K - 0 1")
+    line = ["e1g1", "a7a6", "f1f8"]
+    idea = hints.derive(board, line)
+    assert (idea.motif, idea.piece, idea.square, idea.check) == ("king_safety", chess.KING, chess.E1, False)
+    assert [hints.hint(board, line, level)["text"] for level in (1, 2)] == [
+        "Mysli na bezpečí svého krále.", "Zamysli se nad svým králem na e1 – kde by byl v bezpečí?"]
+    assert [hints.hint(board, line, level, "en")["text"] for level in (1, 2)] == [
+        "Think about the safety of your king.", "Think about your king on e1 – where would it be safe?"]
