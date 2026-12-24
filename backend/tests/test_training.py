@@ -382,6 +382,17 @@ def test_a_puzzle_solved_with_a_hint_is_not_rated_and_giving_up_shows_the_soluti
     assert not given_up["outcome"]["solved"] and given_up["outcome"]["ratingChange"] < 0
 
 
+@pytest.mark.parametrize("first_try", ["solved", "failed"])
+def test_a_repeat_solved_alone_is_not_reported_as_hinted(player, first_try):
+    view = player.client.get("/api/puzzles/next").json()
+    player.post(f"/api/puzzles/{view['id']}/hint", {"moves": [], "level": 2})
+    first = (solve if first_try == "solved" else fail)(player, view)["outcome"]
+    assert first["firstAttempt"] and first["hinted"] == (first_try == "solved")
+    again = solve(player, player.client.get(f"/api/puzzles/{view['id']}").json())["outcome"]
+    assert again["solved"] and not again["hinted"] and not again["firstAttempt"]
+    assert again["ratingChange"] is None
+
+
 def test_after_a_hint_neither_a_wrong_move_nor_giving_up_changes_the_rating(player):
     wrong = player.client.get("/api/puzzles/next").json()
     player.post(f"/api/puzzles/{wrong['id']}/hint", {"moves": [], "level": 1})

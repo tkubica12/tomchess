@@ -140,11 +140,24 @@ def test_a_move_along_the_line_of_its_own_pin_still_attacks():
     assert hints.derive(board, ["e2e4"]).motif == "attack_queen"
 
 
-def test_castling_that_gives_check_points_to_the_rook_and_not_to_a_discovered_check():
+def test_castling_that_gives_check_points_to_the_king_and_says_the_rook_gives_the_check():
     board = chess.Board("5k2/8/8/8/8/8/8/4K2R w K - 0 1")
     idea = hints.derive(board, ["e1g1"])
-    assert (idea.motif, idea.piece, idea.square) == ("check", chess.ROOK, chess.H1)
+    assert (idea.motif, idea.piece, idea.square) == ("check", chess.KING, chess.E1)
     assert hints.hint(board, ["e1g1"], 1)["text"] == "Prohlédni si šachy, které můžeš dát."
-    assert hints.hint(board, ["e1g1"], 2) == {"level": 2, "of": 2, "motif": "check", "square": "h1",
-                                              "text": "Zamysli se nad svou věží na h1 – dokázala by dát šach?"}
-    assert hints.hint(board, ["e1g1"], 2, "en")["text"] == "Think about your rook on h1 – could it give check?"
+    assert hints.hint(board, ["e1g1"], 2) == {"level": 2, "of": 2, "motif": "check", "square": "e1",
+                                              "text": "Zamysli se nad svým králem na e1 – jak bys jeho tahem mohl "
+                                                      "dát šach věží?"}
+    assert hints.hint(board, ["e1g1"], 2, "en")["text"] == ("Think about your king on e1 – how could moving it let "
+                                                            "your rook give check?")
+
+
+def test_an_ordinary_castling_is_about_the_kings_safety_without_naming_the_move():
+    board = chess.Board("r1bqk2r/pppp1ppp/8/1B1Pn3/1P1p4/P7/2PPQPPP/R1B1K2R b KQkq - 0 10")
+    idea = hints.derive(board, ["e8g8"])
+    assert (idea.motif, idea.piece, idea.square) == ("king_safety", chess.KING, chess.E8)
+    texts = {lang: [hints.hint(board, ["e8g8"], level, lang)["text"] for level in (1, 2)] for lang in ("cs", "en")}
+    assert texts["cs"] == ["Mysli na bezpečí svého krále.", "Zamysli se nad svým králem na e8 – kde by byl v bezpečí?"]
+    assert texts["en"] == ["Think about the safety of your king.", "Think about your king on e8 – where would it be safe?"]
+    for text in texts["cs"] + texts["en"]:
+        assert not any(word in text for word in ("g8", "rošád", "castl", "věž", "rook"))

@@ -308,7 +308,8 @@ def register_training(app: FastAPI, repo, engines, store: ProgressStore, now,
             gains: list[dict | None] = []
             first = p.id not in doc["seen"]
             helped = store.hint_level(doc, puzzle_hint_key(p.id)) > 0
-            hinted = solved and helped
+            # Only a first attempt counts the help: a hint noted for the puzzle earlier says nothing about a repeat.
+            hinted = solved and helped and first
             change = None
             if first and helped:
                 # With help the rating stays as it is either way; a success still earns a fair few XP.

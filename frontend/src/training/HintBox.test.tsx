@@ -1,11 +1,11 @@
 import { act, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import type { Hint, PuzzleMoveResult, PuzzleView } from "../api/types";
+import type { Hint, PuzzleMoveResult, PuzzleOutcome, PuzzleView } from "../api/types";
 import { setLanguage } from "../i18n";
 import { HintBox, hintShapes } from "./HintBox";
 import { puzzleReducer, startRun, type PuzzleRun } from "./model";
-import { usePuzzleHints } from "./PuzzleScreen";
+import { OutcomeFacts, PuzzleVerdict, usePuzzleHints } from "./PuzzleScreen";
 import { usePuzzleRun } from "./usePuzzleRun";
 
 const hint = (level: number, square: string | null = null): Hint => ({
@@ -158,4 +158,19 @@ it("a late hint stays with the move it was asked for", async () => {
   expect(hints[0]).toEqual([hint(1)]);
   await act(async () => root.render(<HintsHarness run={before} expose={expose} />));
   expect(hints[0]).toEqual([hint(2, "a1")]);
+});
+
+it.each([
+  ["cs", "Vyřešeno!", "Úlohu jsi už zkoušel, hodnocení se nemění."],
+  ["en", "Solved!", "You've tried this puzzle before, so your rating doesn't change."],
+] as const)("a repeat solved alone reads as plainly solved with one note about the rating (%s)", (lang, title, note) => {
+  setLanguage(lang);
+  const outcome = { solved: true, hinted: false, firstAttempt: false, ratingChange: null, puzzleRating: null, xp: null, rating: 1500, themes: [] } as unknown as PuzzleOutcome;
+  const run = { ...startRun(PUZZLE), phase: "solved", outcome } as PuzzleRun;
+  act(() => root.render(<><PuzzleVerdict run={run} solution={null} /><OutcomeFacts outcome={outcome} /></>));
+  expect(el.querySelector(".rv-verdict__text")?.textContent).toBe(title);
+  expect(el.querySelector(".rv-verdict__sub")).toBeNull();
+  expect(el.textContent).not.toMatch(/nápověd|hint/i);
+  expect(el.querySelectorAll(".solve__note")).toHaveLength(1);
+  expect(el.querySelector(".solve__note")?.textContent).toBe(note);
 });

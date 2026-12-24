@@ -39,6 +39,7 @@ class Idea:
     square: int
     target: int | None = None
     check: bool = False
+    castling: bool = False
 
 
 def _mates_in_one(board: chess.Board) -> bool:
@@ -90,7 +91,8 @@ def _new_pin(board: chess.Board, after: chess.Board, to: int) -> int | None:
 
 
 def _actor(board: chess.Board, move: chess.Move) -> tuple[int, int, int]:
-    """The piece that does the work, with its squares before and after: in castling the rook, not the king."""
+    """The piece that does the work, with its squares before and after: in castling the rook (the player still moves
+    the king, see ``derive``)."""
     if board.is_castling(move):
         rank = chess.square_rank(move.from_square)
         kingside = board.is_kingside_castling(move)
@@ -107,7 +109,20 @@ def _threatens(after: chess.Board, attacker: int, square: int) -> bool:
 
 
 def derive(board: chess.Board, pv: list[str]) -> Idea:
-    """The idea of the first move of ``pv`` (a legal, verified solution line from ``board``)."""
+    """The idea of the first move of ``pv`` (a legal, verified solution line from ``board``).
+
+    Castling is worked out with the rook (it is the rook that may give check), but the hint points to the king on its
+    starting square, because castling is a king move; a castling without check or mate is about the king's safety.
+    """
+    idea = _derive(board, pv)
+    move = chess.Move.from_uci(pv[0])
+    if not board.is_castling(move):
+        return idea
+    motif = idea.motif if idea.motif in ("mate", "mate_attack", "check", "check_win") else "king_safety"
+    return Idea(motif, chess.KING, move.from_square, None, idea.check, castling=True)
+
+
+def _derive(board: chess.Board, pv: list[str]) -> Idea:
     line = [chess.Move.from_uci(u) for u in pv]
     move = line[0]
     if move not in board.legal_moves:
@@ -212,6 +227,8 @@ IDEA = {
                      "Can you attack one of your opponent's pieces that isn't safe?"),
     "escape_check": ("Jsi v šachu. Jak se z něj dostaneš nejlépe?",
                      "You are in check. What is the best way out?"),
+    "king_safety": ("Mysli na bezpečí svého krále.",
+                    "Think about the safety of your king."),
     "quiet": ("Nespěchej s braním ani šachy. Hledej tah, který zlepší tvou pozici.",
               "No need to rush with captures or checks. Look for a move that improves your position."),
 }
@@ -219,6 +236,14 @@ IDEA = {
 
 def _question(idea: Idea, lang: str) -> str:
     """Level 2: the question about the piece; ``{p}`` is the past-tense ending (dokázal/dokázala)."""
+    if idea.castling:
+        if idea.motif == "king_safety":
+            return "kde by byl v bezpečí?" if lang != "en" else "where would it be safe?"
+        if idea.motif == "mate":
+            return "jak bys jeho tahem mohl dát mat věží?" if lang != "en" else \
+                "how could moving it let your rook deliver mate?"
+        return "jak bys jeho tahem mohl dát šach věží?" if lang != "en" else \
+            "how could moving it let your rook give check?"
     target_cs = CS[idea.target][2] if idea.target else ""
     target_en = EN[idea.target] if idea.target else ""
     cs, en = {
