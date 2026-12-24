@@ -77,6 +77,8 @@ export interface PuzzleRun {
   wrong: string | null;
   solution: string[];
   outcome: PuzzleOutcome | null;
+  /** The player gave up and asked for the solution. */
+  revealed: boolean;
 }
 
 export type PuzzleAction =
@@ -84,10 +86,11 @@ export type PuzzleAction =
   | { type: "send"; uci: string }
   | { type: "rejected" }
   | { type: "result"; result: PuzzleMoveResult }
-  | { type: "replyDone" };
+  | { type: "replyDone" }
+  | { type: "revealed"; result: PuzzleMoveResult };
 
 export function startRun(puzzle: PuzzleView): PuzzleRun {
-  return { puzzle, phase: "setup", line: [], moves: [], pending: null, reply: null, wrong: null, solution: [], outcome: null };
+  return { puzzle, phase: "setup", line: [], moves: [], pending: null, reply: null, wrong: null, solution: [], outcome: null, revealed: false };
 }
 
 export function puzzleReducer(run: PuzzleRun, action: PuzzleAction): PuzzleRun {
@@ -100,6 +103,10 @@ export function puzzleReducer(run: PuzzleRun, action: PuzzleAction): PuzzleRun {
       return run.phase === "checking" ? { ...run, phase: "await", pending: null } : run;
     case "replyDone":
       return run.phase === "reply" && run.reply ? { ...run, phase: "await", line: [...run.line, run.reply], reply: null } : run;
+    case "revealed":
+      return run.phase === "await"
+        ? { ...run, phase: "failed", wrong: null, solution: action.result.solution ?? [], outcome: action.result.outcome, revealed: true }
+        : run;
     case "result": {
       if (run.phase !== "checking" || !run.pending) return run;
       const { result } = action;

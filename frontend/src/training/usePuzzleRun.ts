@@ -68,5 +68,21 @@ export function usePuzzleRun(puzzle: PuzzleView | null, options: Options) {
     }
   }, []);
 
-  return { run, move, resetKey, error };
+  /** Give up on the current move: ``ask`` fetches the solution from the server. */
+  const reveal = useCallback(async (ask: (run: PuzzleRun) => Promise<PuzzleMoveResult>) => {
+    const before = current.current;
+    if (!before || before.phase !== "await") return;
+    setError(null);
+    try {
+      const result = await ask(before);
+      if (current.current?.puzzle.id !== before.puzzle.id) return;
+      dispatch({ type: "revealed", result });
+      opts.current.onResult?.(result, before);
+    } catch (err) {
+      if (current.current?.puzzle.id !== before.puzzle.id) return;
+      setError(errorText(err));
+    }
+  }, []);
+
+  return { run, move, reveal, resetKey, error };
 }

@@ -1382,3 +1382,107 @@
     transition: none;
   }
 }
+
+/* ------------------------------------------------------ on-click hints */
+
+/* Hints share the blue of the circle the second hint draws round the piece on the board. */
+.hint-box {
+  display: grid;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+
+.hint-box__list {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hint {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid color-mix(in srgb, var(--hint-ink) 35%, var(--card-rule));
+  border-left: 4px solid var(--hint-ink);
+  border-radius: var(--radius-card);
+  background: color-mix(in srgb, var(--hint-ink) 9%, var(--card-raised));
+  animation: hint-in 240ms var(--ease-out);
+}
+
+.hint__label {
+  font-family: var(--font-display);
+  font-weight: 760;
+  font-stretch: 86%;
+  font-size: var(--step--1);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--hint-text);
+}
+
+.hint__text {
+  margin: 0;
+  font-size: var(--step-0);
+  line-height: 1.5;
+  color: var(--card-ink);
+  text-wrap: pretty;
+}
+
+.hint-box__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.hint-box__btn {
+  min-height: var(--touch);
+  padding-inline: var(--space-4);
+}
+
+.hint-box__btn svg {
+  color: var(--hint-text);
+}
+
+.hint-box__cost {
+  font-size: var(--step--1);
+  color: var(--card-ink-2);
+}
+
+.hint-chip {
+  display: inline-block;
+  margin-left: 0.5em;
+  padding: 0.1em 0.55em;
+  border-radius: 999px;
+  font-family: var(--font-ui);
+  font-size: var(--step--1);
+  font-weight: 650;
+  font-stretch: 100%;
+  line-height: 1.4;
+  vertical-align: 0.15em;
+  color: var(--hint-text);
+  background: color-mix(in srgb, var(--hint-ink) 16%, transparent);
+}
+
+.rv-verdict--shown {
+  --tone: var(--hint-text);
+}
+
+.rv-verdict--shown .solve__mark svg {
+  width: 1.6rem;
+  height: 1.6rem;
+}
+
+@keyframes hint-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hint {
+    animation: none;
+  }
+}

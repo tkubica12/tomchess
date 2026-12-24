@@ -1,12 +1,14 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { IconEye } from "../app/icons";
 import { api } from "../api/client";
-import type { MotifCode, PuzzleOutcome, PuzzleView, Variant } from "../api/types";
+import type { Hint, MotifCode, PuzzleOutcome, PuzzleView, Variant } from "../api/types";
 import { Dots } from "../review/SummaryCard";
 import { tMove } from "../review/CoachProse";
 import { figurine } from "../lib/chess";
 import { linkProps, paths } from "../lib/router";
 import { t } from "../i18n";
 import { arrow, errorText, goNext, motifName, namedThemes, safePlay, sansFor, tabStyle, themeName, useTrainingHeartbeat } from "./common";
+import { HintBox, hintShapes } from "./HintBox";
 import { LineSteps } from "./LineSteps";
 import { isOver, puzzleStart, runFen, runLastMove, runStep, type PuzzleRun } from "./model";
 import { SolveFrame } from "./SolveFrame";
@@ -48,7 +50,7 @@ export function PuzzleScreen({ source }: { source: PuzzleSource }) {
   }, [sourceKey, reload]);
 
   const puzzle = load.kind === "ready" ? load.puzzle : null;
-  const { run, move, resetKey, error } = usePuzzleRun(puzzle, {
+  const { run, move, reveal, resetKey, error } = usePuzzleRun(puzzle, {
     setupMs: SETUP_MS,
     replyMs: REPLY_MS,
     send: (current, uci) => api.puzzleMove(current.puzzle.id, { moves: current.line, uci, mode: current.puzzle.mode }),
@@ -58,6 +60,7 @@ export function PuzzleScreen({ source }: { source: PuzzleSource }) {
   });
 
   const solution = useMemo(() => failedLine(run), [run]);
+  const [hints, setHints] = usePuzzleHints(run);
 
   const view = useMemo(() => {
     if (!run) return null;
@@ -66,8 +69,8 @@ export function PuzzleScreen({ source }: { source: PuzzleSource }) {
       const shapes = index === 0 ? [...arrow(run.wrong, "blunder"), ...arrow(solution.moves[0], "best")] : arrow(solution.moves[index], "best");
       return { fen, lastMove: index > 0 ? solution.moves[index - 1] : run.line[run.line.length - 1] ?? run.puzzle.setup, shapes };
     }
-    return { fen: runFen(run), lastMove: runLastMove(run), shapes: [] };
-  }, [run, solution, index]);
+    return { fen: runFen(run), lastMove: runLastMove(run), shapes: run.phase === "await" ? hintShapes(hints) : [] };
+  }, [run, solution, index, hints]);
 
   const next = async () => {
     if (!run) return;
@@ -131,6 +134,16 @@ export function PuzzleScreen({ source }: { source: PuzzleSource }) {
           {run && (
             <PuzzleSide
               run={run}
+              hintBox={
+                <HintBox
+                  hints={hints}
+                  onHint={(hint) => setHints((list) => [...list, hint])}
+                  load={(level) => api.puzzleHint(run.puzzle.id, { moves: run.line, level, mode: hintMode(run.puzzle) })}
+                  onReveal={() => void reveal((current) => api.puzzleReveal(current.puzzle.id, { moves: current.line, mode: hintMode(current.puzzle) }))}
+                  disabled={run.phase !== "await"}
+                  cost={t("hint.cost.puzzle")}
+                />
+              }
               error={error}
               solution={solution}
               index={index}
@@ -145,6 +158,38 @@ export function PuzzleScreen({ source }: { source: PuzzleSource }) {
   );
 }
 
+/** Hints belong to one move of one puzzle: a new move starts without any shown. */
+export function usePuzzleHints(run: PuzzleRun | null): [Hint[], (update: (list: Hint[]) => Hint[]) => void] {
+  const key = run ? `${run.puzzle.id}:${run.moves.length}` : "";
+  const [state, setState] = useState<{ key: string; list: Hint[] }>({ key: "", list: [] });
+  const list = state.key === key ? state.list : NO_HINTS;
+  return [list, (update) => setState((s) => ({ key, list: update(s.key === key ? s.list : NO_HINTS) }))];
+}
+
+const NO_HINTS: Hint[] = [];
+
+export const hintMode = (puzzle: PuzzleView): "training" | "daily" | "lesson" => (puzzle.mode === "rush" ? "training" : puzzle.mode);
+
+/** The verdict at the end of a puzzle: solved (alone or with a hint), missed, or the solution asked for. */
+export function PuzzleVerdict({ run, solution }: { run: PuzzleRun; solution: Variant | null }) {
+  const solved = run.phase === "solved";
+  const hinted = Boolean(run.outcome?.hinted);
+  const title = run.revealed ? t("puzzle.revealed") : solved ? (hinted ? t("puzzle.solvedHinted") : t("puzzle.solved")) : t("puzzle.failed");
+  return (
+    <div className={`rv-verdict${solved ? " rv-verdict--yes" : run.revealed ? " rv-verdict--shown" : ""}`} role="status">
+      <span className="rv-verdict__glyph solve__mark" aria-hidden="true">
+        {run.revealed ? <IconEye /> : solved ? "✓" : "✕"}
+      </span>
+      <span className="rv-verdict__text">{title}</span>
+      {run.revealed && <span className="rv-verdict__sub">{t("puzzle.revealedText")}</span>}
+      {!solved && !run.revealed && run.wrong && solution && (
+        <span className="rv-verdict__sub">{tMove("puzzle.failedText", figurine(sansFor(solution.fen, [run.wrong])[0] ?? run.wrong))}</span>
+      )}
+      {solved && hinted && <span className="rv-verdict__sub">{t("puzzle.hintedNote")}</span>}
+    </div>
+  );
+}
+
 /** On a miss: the solution from the position before the wrong move. */
 export function failedLine(run: PuzzleRun | null): Variant | null {
   if (!run || run.phase !== "failed") return null;
@@ -155,6 +200,7 @@ export function failedLine(run: PuzzleRun | null): Variant | null {
 
 interface SideProps {
   run: PuzzleRun;
+  hintBox: ReactNode;
   error: string | null;
   solution: Variant | null;
   index: number;
@@ -163,7 +209,7 @@ interface SideProps {
   leaving: boolean;
 }
 
-function PuzzleSide({ run, error, solution, index, onStep, onNext, leaving }: SideProps) {
+function PuzzleSide({ run, hintBox, error, solution, index, onStep, onNext, leaving }: SideProps) {
   const color = t(run.puzzle.color === "white" ? "color.white" : "color.black");
   const over = isOver(run);
   const status =
@@ -191,6 +237,7 @@ function PuzzleSide({ run, error, solution, index, onStep, onNext, leaving }: Si
             {error}
           </p>
         )}
+        {hintBox}
       </div>
     );
   }
@@ -199,17 +246,9 @@ function PuzzleSide({ run, error, solution, index, onStep, onNext, leaving }: Si
   return (
     <div className="solve__body">
       <h2 className="sr-only" id="puzzle-title">
-        {solved ? t("puzzle.solved") : t("puzzle.failed")}
+        {run.revealed ? t("puzzle.revealed") : solved ? t("puzzle.solved") : t("puzzle.failed")}
       </h2>
-      <div className={`rv-verdict${solved ? " rv-verdict--yes" : ""}`} role="status">
-        <span className="rv-verdict__glyph solve__mark" aria-hidden="true">
-          {solved ? "✓" : "✕"}
-        </span>
-        <span className="rv-verdict__text">{solved ? t("puzzle.solved") : t("puzzle.failed")}</span>
-        {!solved && run.wrong && solution && (
-          <span className="rv-verdict__sub">{tMove("puzzle.failedText", figurine(sansFor(solution.fen, [run.wrong])[0] ?? run.wrong))}</span>
-        )}
-      </div>
+      <PuzzleVerdict run={run} solution={solution} />
       {!solved && solution && solution.moves.length > 0 && (
         <>
           <p className="solve__subhead">{t("puzzle.solution")}</p>

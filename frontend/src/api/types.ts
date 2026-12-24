@@ -275,6 +275,19 @@ export interface TryResult {
   line: Variant;
   /** XP for fixing one's own mistake on your own; only the first time (GAM-1). */
   xp?: XpGain | null;
+  /** Found after a hint (less XP). */
+  hinted?: boolean;
+}
+
+/** An on-click hint derived from the verified solution: level 1 names the idea, level 2 also the piece. */
+export interface Hint {
+  level: number;
+  /** Number of hint levels; the step after the last one is the solution. */
+  of: number;
+  motif: string;
+  text: string;
+  /** Level 2: the square of the piece to look at (marked on the board). */
+  square: string | null;
 }
 
 export interface CoachAnswer {
@@ -524,6 +537,10 @@ export interface DrillResult {
   /** False when the card was not due yet: practice only, the schedule and XP stay unchanged. */
   counted: boolean;
   xp: XpGain | null;
+  /** Solved after a hint: less XP and the card stays on its step. */
+  hinted?: boolean;
+  /** The player gave up and asked for the solution. */
+  revealed?: boolean;
 }
 
 /** A Lichess puzzle (CC0). The client first plays ``setup`` (the opponent's move), then the player solves. */
@@ -545,6 +562,8 @@ export interface PuzzleView {
 
 export interface PuzzleOutcome {
   solved: boolean;
+  /** Solved after a hint: not rated, fewer XP. */
+  hinted?: boolean;
   /** Only the first attempt at a puzzle changes the rating and earns XP. */
   firstAttempt: boolean;
   ratingChange: number | null;

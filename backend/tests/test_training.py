@@ -329,3 +329,83 @@ def test_a_fork_puzzle_trains_one_fork_motif_and_older_progress_is_folded_in():
     assert rows == {"hanging_piece": 0, "fork": 3, "mate": 1, "material": 0}
     themes = [t for ts in MOTIF_THEMES.values() for t in ts]
     assert len(themes) == len(set(themes)), "a puzzle theme belongs to one motif"
+
+# ------------------------------------------------------------------- hints
+
+
+def test_a_hint_on_a_due_mistake_earns_less_and_keeps_the_card_on_its_step(player):
+    card_id = seed_drill(player, player.clock())
+    # Not due yet: the hint is free practice and is not remembered.
+    early = player.post(f"/api/drills/{card_id}/hint", {"level": 1}).json()
+    assert early["level"] == 1 and early["square"] is None and early["text"]
+    player.clock.advance(DAY)
+    assert player.post(f"/api/drills/{card_id}/attempt", {"uci": "a1a8"}).json()["hinted"] is False
+
+    player.clock.advance(3 * DAY)
+    second = player.post(f"/api/drills/{card_id}/hint", {"level": 2}).json()
+    assert second["square"] == "a1" and "věží na a1" in second["text"]
+    assert player.post(f"/api/drills/{card_id}/hint", {"level": 3}).status_code == 422
+    helped = player.post(f"/api/drills/{card_id}/attempt", {"uci": "a1a8"}).json()
+    assert helped["success"] and helped["hinted"] and helped["counted"]
+    assert helped["xp"]["amount"] == 5 and helped["xp"]["reason"] == "drill_hint"
+    assert helped["card"]["step"] == 1 and helped["card"]["due"] == player.clock() + 3 * DAY
+
+    # The hint belonged to that repetition only: the next one solved alone moves the card on.
+    player.clock.advance(3 * DAY)
+    alone = player.post(f"/api/drills/{card_id}/attempt", {"uci": "a1a8"}).json()
+    assert alone["success"] and not alone["hinted"] and alone["xp"]["amount"] == 10 and alone["card"]["step"] == 2
+    # Giving up shows the solution and starts the ladder again.
+    player.clock.advance(7 * DAY)
+    shown = player.post(f"/api/drills/{card_id}/reveal", {}).json()
+    assert shown["revealed"] and not shown["success"] and shown["xp"] is None
+    assert shown["best"]["uci"] == "a1a8" and shown["bestLine"]["moves"][0] == "a1a8"
+    assert shown["card"]["step"] == 0 and shown["card"]["due"] == player.clock() + DAY
+
+
+def test_a_puzzle_solved_with_a_hint_is_not_rated_and_giving_up_shows_the_solution(player):
+    view = player.client.get("/api/puzzles/next", params={"motif": "fork"}).json()
+    puzzle = BANK.get(view["id"])
+    hint = player.post(f"/api/puzzles/{view['id']}/hint", {"moves": [], "level": 2}).json()
+    assert hint["square"] == puzzle.moves[1][:2] and hint["text"].startswith("Zamysli se nad")
+    assert player.post(f"/api/puzzles/{view['id']}/hint", {"moves": [], "mode": "rush"}).status_code == 422
+    outcome = solve(player, view)["outcome"]
+    assert outcome["solved"] and outcome["hinted"] and outcome["firstAttempt"]
+    assert outcome["ratingChange"] is None and outcome["puzzleRating"] is None
+    assert outcome["xp"]["amount"] == 4 and outcome["xp"]["reason"] == "puzzle_hint"
+    progress = player.client.get("/api/training").json()
+    assert all(m["recent"]["count"] == 0 for m in progress["motifs"])
+    assert any(m["recent"]["of"] == 1 for m in progress["motifs"])
+
+    other = player.client.get("/api/puzzles/next").json()
+    given_up = player.post(f"/api/puzzles/{other['id']}/reveal", {"moves": []}).json()
+    assert given_up["solution"] == list(BANK.get(other["id"]).moves[1:])
+    assert not given_up["outcome"]["solved"] and given_up["outcome"]["ratingChange"] < 0
+
+
+def gamestat(h, game_id, at, reasons):
+    asyncio.run(h.repo.upsert({
+        "id": f"gamestat:{game_id}", "type": "gamestat", "userId": "sub-player", "gameId": game_id, "version": 2,
+        "source": "tomchess", "at": at, "humanColor": "white", "result": "loss", "accuracy": 60.0, "opening": None,
+        "moves": [{"ply": i, "san": "a3", "phase": "middlegame", "cls": "blunder", "loss": 0.4, "reasons": [r],
+                   "chances": [], "trouble": None} for i, r in enumerate(reasons)]}))
+
+
+def test_daily_training_takes_turns_between_two_real_weaknesses_and_stretches_on_the_other(player):
+    gamestat(player, "g1", player.clock() - DAY, ["hanging_piece", "hanging_piece", "allowed_fork"])
+    gamestat(player, "g2", player.clock() - DAY, ["allowed_fork"])
+    motifs = []
+    for _ in range(3):
+        daily = player.client.get("/api/training").json()["daily"]
+        motifs.append(daily["motif"])
+        other = "fork" if daily["motif"] == "hanging_piece" else "hanging_piece"
+        assert BANK.get(daily["dailyPuzzle"]).themes & set(MOTIF_THEMES[other])
+        player.clock.advance(DAY)
+    assert motifs == ["hanging_piece", "fork", "hanging_piece"]
+
+
+def test_puzzles_failed_again_and_again_make_a_weakness_before_it_shows_in_a_game(player):
+    assert player.client.get("/api/training").json()["daily"]["motif"] is None
+    for _ in range(5):
+        fail(player, player.client.get("/api/puzzles/next", params={"motif": "mate"}).json())
+    player.clock.advance(DAY)
+    assert player.client.get("/api/training").json()["daily"]["motif"] == "mate"

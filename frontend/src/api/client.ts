@@ -22,6 +22,7 @@ import type {
   LiveComment,
   DrillCard,
   DrillResult,
+  Hint,
   MotifCode,
   Progress,
   PuzzleMoveResult,
@@ -156,6 +157,9 @@ export const api = {
     request<EvaluateResult>(`/api/games/${encodeURIComponent(id)}/evaluate`, { method: "POST", body, signal }),
   tryMove: (id: string, body: { ply: number; uci: string }) =>
     request<TryResult>(`/api/games/${encodeURIComponent(id)}/try`, { method: "POST", body }),
+  /** A hint for "Zkusit znovu"; a fix after it earns less XP. */
+  tryHint: (id: string, body: { ply: number; level: number }) =>
+    request<Hint>(`/api/games/${encodeURIComponent(id)}/hint`, { method: "POST", body }),
   branchReply: (id: string, body: { ply: number; moves: string[] }, signal?: AbortSignal) =>
     request<BranchReply>(`/api/games/${encodeURIComponent(id)}/branch/reply`, { method: "POST", body, signal }),
   /** The live coach's grade of the player's move ``at`` (an index into ``moves``) in an alternative game. */
@@ -193,6 +197,10 @@ export const api = {
   drill: (id: string) => request<DrillCard>(`/api/drills/${encodeURIComponent(id)}`),
   drillAttempt: (id: string, uci: string) =>
     request<DrillResult>(`/api/drills/${encodeURIComponent(id)}/attempt`, { method: "POST", body: { uci } }),
+  drillHint: (id: string, level: number) =>
+    request<Hint>(`/api/drills/${encodeURIComponent(id)}/hint`, { method: "POST", body: { level } }),
+  /** Give up: the solution, counted as not solved when the card is due. */
+  drillReveal: (id: string) => request<DrillResult>(`/api/drills/${encodeURIComponent(id)}/reveal`, { method: "POST", body: {} }),
   puzzle: (id: string, mode: PuzzleView["mode"] = "training") =>
     request<PuzzleView>(`/api/puzzles/${encodeURIComponent(id)}?mode=${mode}`),
   nextPuzzle: (motif?: MotifCode) =>
@@ -200,6 +208,12 @@ export const api = {
   /** `moves`: everything played after the setup move so far (player moves and replies, alternating). */
   puzzleMove: (id: string, body: { moves: string[]; uci: string; mode: PuzzleView["mode"]; rushId?: string }) =>
     request<PuzzleMoveResult>(`/api/puzzles/${encodeURIComponent(id)}/move`, { method: "POST", body }),
+  /** A hint for the player's next move (not in a rush); a puzzle solved after it is not rated. */
+  puzzleHint: (id: string, body: { moves: string[]; level: number; mode: Exclude<PuzzleView["mode"], "rush"> }) =>
+    request<Hint>(`/api/puzzles/${encodeURIComponent(id)}/hint`, { method: "POST", body }),
+  /** Give up: the solution from the current move; the puzzle ends as not solved. */
+  puzzleReveal: (id: string, body: { moves: string[]; mode: Exclude<PuzzleView["mode"], "rush"> }) =>
+    request<PuzzleMoveResult>(`/api/puzzles/${encodeURIComponent(id)}/reveal`, { method: "POST", body }),
   startRush: (minutes: 3 | 5) =>
     request<{ rush: RushState; puzzle: PuzzleView }>("/api/rush", { method: "POST", body: { minutes } }),
   rush: (id: string) => request<RushState>(`/api/rush/${encodeURIComponent(id)}`),

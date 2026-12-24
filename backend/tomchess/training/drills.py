@@ -108,11 +108,17 @@ async def mark_games(progress_store, user_id: str, game_ids: list[str]) -> None:
     await progress_store.update(user_id, fn)
 
 
-def schedule(card: dict, success: bool, now: int) -> bool:
-    """Move a due card along the ladder; returns True when the attempt counted (the card was due)."""
+def schedule(card: dict, success: bool, now: int, hinted: bool = False) -> bool:
+    """Move a due card along the ladder; returns True when the attempt counted (the card was due).
+
+    Solved with a hint, the card stays on its step and comes back after the same interval: helped is not yet
+    mastered, but it is not a failure either.
+    """
     if card["status"] != "learning" or card["due"] > now:
         return False
-    if success:
+    if success and hinted:
+        card["due"] = now + INTERVALS_DAYS[card["step"]] * DAY_MS
+    elif success:
         card["step"] += 1
         if card["step"] >= MASTERED_STEP:
             card["status"] = "mastered"
@@ -121,8 +127,13 @@ def schedule(card: dict, success: bool, now: int) -> bool:
     else:
         card["step"] = 0
         card["due"] = now + INTERVALS_DAYS[0] * DAY_MS
-    card["lastAttempt"] = {"at": now, "success": success}
+    card["lastAttempt"] = {"at": now, "success": success, "hinted": hinted}
     return True
+
+
+def hint_key(card: dict) -> str:
+    """Hints count for the current repetition of the card only."""
+    return f"{card['id']}:{card['due']}"
 
 
 async def load(repo, user_id: str, card_id: str) -> tuple[dict, str]:

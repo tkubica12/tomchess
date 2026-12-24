@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import type { DrawShape } from "chessground/draw";
 import type { Key } from "chessground/types";
 import { api } from "../api/client";
-import type { AnalysedPosition, BranchReply, CoachAnswer, Color, Eval, KeyMoment, MoveRecord, TryResult, Variant } from "../api/types";
+import type { AnalysedPosition, BranchReply, CoachAnswer, Color, Eval, Hint, KeyMoment, MoveRecord, TryResult, Variant } from "../api/types";
 import { useApp } from "../app/context";
 import { IconBack, IconBranch, IconFirst, IconFlip, IconLast, IconNext, IconPrev, IconReturn, IconX } from "../app/icons";
 import { Board } from "../game/Board";
@@ -57,6 +57,7 @@ import { branchPlay, branchSeek, lineAnchor, movePrefix, plyOfFen, samePosition 
 import { MARKED } from "./classes";
 import { expectedPoints } from "./evalFormat";
 import { TONE_BRUSH, type Anchor, type BranchKind, type ShownVariant, type Tone } from "./model";
+import { hintShapes as practiceHintShapes } from "../training/HintBox";
 import { announceXp } from "../training/xp";
 import { errorCode, useReview } from "./useReview";
 import { useBranchBot } from "./useBranchBot";
@@ -70,6 +71,8 @@ interface Practice {
   uci: string | null;
   result: TryResult | null;
   error: string | null;
+  /** Hints taken for this move; kept across tries of the same move. */
+  hints: Hint[];
 }
 
 type Mode =
@@ -287,6 +290,7 @@ export function ReviewScreen({ gameId, initialPly }: { gameId: string; initialPl
       if (p.phase === "verdict" && p.result && analysis) movable = turnOf(fen);
     } else if (p.phase === "await") {
       movable = turnOf(fen);
+      shapes = practiceHintShapes(p.hints);
     }
   }
 
@@ -471,7 +475,10 @@ export function ReviewScreen({ gameId, initialPly }: { gameId: string; initialPl
     trySeq.current += 1;
     setPromotion(null);
     setPly(at + 1);
-    setMode({ kind: "practice", practice: { ply: at, kind, phase, uci: null, result: null, error: null } });
+    setMode((m) => ({
+      kind: "practice",
+      practice: { ply: at, kind, phase, uci: null, result: null, error: null, hints: m.kind === "practice" && m.practice.ply === at ? m.practice.hints : [] },
+    }));
     setSyncKey((k) => k + 1);
     revealStage();
   };
@@ -848,6 +855,11 @@ export function ReviewScreen({ gameId, initialPly }: { gameId: string; initialPl
           onShowWhy={p.result && !p.result.accepted && p.result.line?.moves.length ? () => showWhy(p) : null}
           onCancel={backToGame}
           onPlayOn={p.uci && p.phase === "verdict" && analysis ? () => startAlt(p.ply, [p.uci as string]) : null}
+          hints={p.hints}
+          onHint={(hint) =>
+            setMode((m) => (m.kind === "practice" && m.practice.ply === p.ply ? { kind: "practice", practice: { ...m.practice, hints: [...m.practice.hints, hint] } } : m))
+          }
+          loadHint={(level) => api.tryHint(gameId, { ply: p.ply, level })}
         />
       );
     }

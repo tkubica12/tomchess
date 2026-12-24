@@ -1,15 +1,17 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { api } from "../api/client";
-import type { DrillCard, DrillResult, Variant } from "../api/types";
+import type { DrillCard, DrillResult, Hint, Variant } from "../api/types";
 import { useApp } from "../app/context";
 import { ClassGlyph } from "../review/ClassGlyph";
 import { tMove } from "../review/CoachProse";
 import { Dots } from "../review/SummaryCard";
 import { classLabelKey } from "../review/classes";
 import { figurine, sanOf } from "../lib/chess";
+import { IconEye } from "../app/icons";
 import { linkProps, paths } from "../lib/router";
 import { formatDate, t } from "../i18n";
 import { againText, arrow, errorText, goNext, safePlay, tabStyle, useTrainingHeartbeat } from "./common";
+import { HintBox, hintShapes } from "./HintBox";
 import { LineSteps } from "./LineSteps";
 import { SolveFrame } from "./SolveFrame";
 import { BoardPlaceholder, TrainBoard } from "./TrainBoard";
@@ -28,12 +30,14 @@ export function DrillScreen({ id }: { id: string }) {
   const [resetKey, setResetKey] = useState(0);
   const [leaving, setLeaving] = useState(false);
   const [reload, setReload] = useState(0);
+  const [hints, setHints] = useState<Hint[]>([]);
 
   useTrainingHeartbeat();
 
   useEffect(() => {
     let cancelled = false;
     setLoad({ kind: "loading" });
+    setHints([]);
     api.drill(id).then(
       (card) => !cancelled && setLoad({ kind: "ready", card }),
       (error) => !cancelled && setLoad({ kind: "error", message: errorText(error) }),
@@ -70,6 +74,19 @@ export function DrillScreen({ id }: { id: string }) {
     await goNext(id);
   };
 
+  const reveal = async () => {
+    if (!card || attempt.kind !== "idle") return;
+    setAttempt({ kind: "checking", uci: "" });
+    try {
+      const result = await api.drillReveal(card.id);
+      setBranch("best");
+      setIndex(0);
+      setAttempt({ kind: "done", uci: result.best.uci, result });
+    } catch (error) {
+      setAttempt({ kind: "idle", error: errorText(error) });
+    }
+  };
+
   const result = attempt.kind === "done" ? attempt.result : null;
   const shown: Variant | null = result ? (branch === "best" ? result.bestLine : result.line) : null;
 
@@ -77,6 +94,7 @@ export function DrillScreen({ id }: { id: string }) {
   const view = useMemo(() => {
     if (!card) return null;
     if (attempt.kind === "checking") {
+      if (!attempt.uci) return { fen: card.fen, lastMove: undefined, shapes: [] };
       return { fen: safePlay(card.fen, [attempt.uci]) ?? card.fen, lastMove: attempt.uci, shapes: [] };
     }
     if (attempt.kind === "done" && shown) {
@@ -85,13 +103,13 @@ export function DrillScreen({ id }: { id: string }) {
       const lastMove = index > 0 ? shown.moves[index - 1] : fromStart ? undefined : attempt.uci;
       const nextBrush = branch === "best" ? "best" : attempt.result.success ? "line" : "blunder";
       const shapes =
-        index === 0 && fromStart && !attempt.result.success
+        index === 0 && fromStart && !attempt.result.success && !attempt.result.revealed
           ? [...arrow(attempt.uci, "mistake"), ...arrow(attempt.result.best.uci, "best")]
           : arrow(shown.moves[index], nextBrush);
       return { fen, lastMove, shapes };
     }
-    return { fen: card.fen, lastMove: undefined, shapes: arrow(card.played.uci, "played") };
-  }, [card, attempt, shown, index, branch]);
+    return { fen: card.fen, lastMove: undefined, shapes: [...arrow(card.played.uci, "played"), ...hintShapes(hints)] };
+  }, [card, attempt, shown, index, branch, hints]);
 
   const meta = card ? (
     <>
@@ -149,7 +167,18 @@ export function DrillScreen({ id }: { id: string }) {
               </div>
             </div>
           )}
-          {card && !result && <DrillPrompt card={card} checking={attempt.kind === "checking"} error={attempt.kind === "idle" ? attempt.error : undefined} />}
+          {card && !result && (
+            <DrillPrompt card={card} checking={attempt.kind === "checking"} error={attempt.kind === "idle" ? attempt.error : undefined}>
+              <HintBox
+                hints={hints}
+                onHint={(hint) => setHints((list) => [...list, hint])}
+                load={(level) => api.drillHint(card.id, level)}
+                onReveal={() => void reveal()}
+                disabled={attempt.kind !== "idle"}
+                cost={t("hint.cost.xp")}
+              />
+            </DrillPrompt>
+          )}
           {card && result && attempt.kind === "done" && (
             <DrillVerdict
               card={card}
@@ -172,7 +201,7 @@ export function DrillScreen({ id }: { id: string }) {
   );
 }
 
-function DrillPrompt({ card, checking, error }: { card: DrillCard; checking: boolean; error?: string }) {
+function DrillPrompt({ card, checking, error, children }: { card: DrillCard; checking: boolean; error?: string; children?: ReactNode }) {
   return (
     <div className="solve__body">
       <h2 className="card__title solve__title-line" id="drill-title">
@@ -191,6 +220,7 @@ function DrillPrompt({ card, checking, error }: { card: DrillCard; checking: boo
           {error}
         </p>
       )}
+      {children}
     </div>
   );
 }
@@ -212,19 +242,35 @@ function DrillVerdict({ card, uci, result, branch, index, onBranch, onStep, onNe
   const cls = t(classLabelKey(result.cls));
   const after = result.card;
   const shown = branch === "best" ? result.bestLine : result.line;
+  const revealed = Boolean(result.revealed);
+  const heading = revealed ? t("drill.revealed") : result.success ? t("drill.success") : t("drill.miss");
   return (
     <div className="solve__body">
       <h2 className="sr-only" id="drill-title">
-        {result.success ? t("drill.success") : t("drill.miss")}
+        {heading}
       </h2>
-      <div className={`rv-verdict${result.success ? " rv-verdict--yes" : ""}`}>
-        <span className="rv-verdict__glyph">
-          <ClassGlyph cls={result.cls} labelled />
-        </span>
-        <span className="rv-verdict__text">{result.success ? t("drill.success") : t("drill.miss")}</span>
-        <span className="rv-verdict__sub">{tMove(result.success ? "drill.successText" : "drill.missText", tried, { cls })}</span>
-      </div>
-      {!result.success && <p className="solve__best">{tMove("drill.best", figurine(result.best.san))}</p>}
+      {revealed ? (
+        <div className="rv-verdict rv-verdict--shown">
+          <span className="rv-verdict__glyph solve__mark" aria-hidden="true">
+            <IconEye />
+          </span>
+          <span className="rv-verdict__text">{heading}</span>
+          <span className="rv-verdict__sub">{tMove("drill.revealedText", figurine(result.best.san))}</span>
+        </div>
+      ) : (
+        <div className={`rv-verdict${result.success ? " rv-verdict--yes" : ""}`}>
+          <span className="rv-verdict__glyph">
+            <ClassGlyph cls={result.cls} labelled />
+          </span>
+          <span className="rv-verdict__text">
+            {heading}
+            {result.hinted && <span className="hint-chip">{t("hint.used")}</span>}
+          </span>
+          <span className="rv-verdict__sub">{tMove(result.success ? "drill.successText" : "drill.missText", tried, { cls })}</span>
+        </div>
+      )}
+      {!result.success && !revealed && <p className="solve__best">{tMove("drill.best", figurine(result.best.san))}</p>}
+      {result.hinted && result.counted && <p className="rv-practice__sub">{t("drill.hintedText")}</p>}
 
       <div className="solve__facts">
         {after.status === "mastered" ? (
@@ -237,8 +283,8 @@ function DrillVerdict({ card, uci, result, branch, index, onBranch, onStep, onNe
       {after.status === "mastered" && <p className="rv-practice__sub">{t("drill.masteredText")}</p>}
       {!result.counted && <p className="rv-practice__sub">{t("drill.practice")}</p>}
 
-      {result.success ? (
-        <p className="solve__subhead">{t("drill.line.after")}</p>
+      {result.success || revealed ? (
+        <p className="solve__subhead">{revealed ? t("drill.line.best") : t("drill.line.after")}</p>
       ) : (
         <div className="rv-branches__tabs solve__tabs" role="group" aria-label={t("drill.line.best")}>
           <button type="button" className="rv-branch rv-branch--better" aria-pressed={branch === "best"} onClick={() => onBranch("best")}>

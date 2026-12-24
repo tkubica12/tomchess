@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import uuid
+
+import chess
 from types import SimpleNamespace
 
 from fastapi import Depends, FastAPI, Query
@@ -11,11 +13,14 @@ from pydantic import BaseModel, Field
 from ..analysis.grade import grade_move
 from ..auth import SessionUser, require_user
 from ..games.service import GameError
+from ..i18n import account_lang
 from ..learning import stats as gamestats
 from ..storage import Conflict, NotFound
 from . import drills as drill_cards
-from .progress import MOTIF_THEMES, ProgressStore, motif_training, public_progress, public_rating, puzzle_motif
-from .puzzles import PuzzleBank, check_move, view
+from . import hints
+from .progress import (MOTIF_THEMES, ProgressStore, motif_training, previous_day, public_progress, public_rating,
+                       puzzle_motif)
+from .puzzles import PuzzleBank, board_after, check_move, view
 
 DAILY_DRILLS = 5
 DAILY_PUZZLES = 5
@@ -27,6 +32,8 @@ RUSH_STRIKES = 3
 RUSH_GRACE_MS = 2_000
 RUSH_TTL_S = 2 * 86_400
 DAY_MS = 86_400_000
+PUZZLE_WEAK_RATE = 0.6
+DAILY_STRETCH = 50
 
 
 class AttemptIn(BaseModel):
@@ -42,6 +49,17 @@ class PuzzleMoveIn(BaseModel):
 
 class RushIn(BaseModel):
     minutes: int
+
+
+class HintIn(BaseModel):
+    level: int = Field(default=1, ge=1, le=hints.LEVELS)
+
+
+class PuzzleHintIn(BaseModel):
+    """A hint or the solution for the player's next move; ``moves`` as in ``PuzzleMoveIn``. Never in a rush."""
+    moves: list[str] = Field(default_factory=list, max_length=40)
+    level: int = Field(default=1, ge=1, le=hints.LEVELS)
+    mode: str = Field(default="training", pattern="^(training|daily|lesson)$")
 
 
 def merge_gains(gains: list[dict | None]) -> dict | None:
@@ -81,32 +99,63 @@ def register_training(app: FastAPI, repo, engines, store: ProgressStore, now,
         store.complete_day(doc, today)
         return True, [store.apply(doc, f"daily:{today}", "daily", counters={"dailies": 1})]
 
-    async def weakest_motif(user_id: str) -> str | None:
+    async def weak_motifs(user_id: str, doc: dict) -> list[tuple[str, float]]:
+        """Puzzle motifs to train, weakest first.
+
+        Recent mistakes in the player's own games weigh most (last 30 days twice the 30 days before); motifs of
+        older games count a little, and a motif whose puzzles the player keeps failing on the first try is a
+        weakness too, even before it shows in a game.
+        """
+        scores: dict[str, float] = {}
         stats, games = await gamestats.ensure_stats(repo, user_id)
-        if not stats:
+        if stats:
+            summary = gamestats.aggregate(stats, len(games), now())
+            for row in summary["topMistakes"]:
+                code = puzzle_motif(row["code"])
+                if code:
+                    scores[code] = scores.get(code, 0) + 2 * row["recent"] + row["previous"]
+            for row in summary["motifs"]:
+                code = puzzle_motif(row["code"])
+                if code and row["rate"]["count"]:
+                    scores[code] = scores.get(code, 0) + 0.25 * row["rate"]["count"]
+        for row in motif_training(doc):
+            recent = row["recent"]
+            if recent["enough"] and recent["rate"] is not None and recent["rate"] < PUZZLE_WEAK_RATE:
+                scores[row["code"]] = scores.get(row["code"], 0) + (PUZZLE_WEAK_RATE - recent["rate"]) * 10
+        return sorted(scores.items(), key=lambda item: -item[1])
+
+    def day_motif(doc: dict, ranked: list[tuple[str, float]], today: str) -> str | None:
+        """The weakest motif; a close second (at least half as weak) takes turns with it day by day, so one
+        weakness does not crowd out another real one."""
+        if not ranked:
             return None
-        summary = gamestats.aggregate(stats, len(games), now())
-        for row in summary["topMistakes"]:
-            if puzzle_motif(row["code"]):
-                return puzzle_motif(row["code"])
-        for row in summary["motifs"]:
-            if row["rate"]["count"] and puzzle_motif(row["code"]):
-                return puzzle_motif(row["code"])
-        return None
+        before = doc.get("daily") or {}
+        (top, score), second = ranked[0], ranked[1] if len(ranked) > 1 else None
+        if second and second[1] * 2 >= score and before.get("day") == previous_day(today) \
+                and puzzle_motif(before.get("motif")) == top:
+            return second[0]
+        return top
 
     async def ensure_plan(user_id: str, due: list[dict]) -> dict:
         today = store.today()
         doc = await store.load(user_id)
         if doc.get("daily") and doc["daily"]["day"] == today:
             return doc
-        motif = await weakest_motif(user_id)
+        ranked = await weak_motifs(user_id, doc)
+        motif = day_motif(doc, ranked, today)
         rating = doc["puzzle"]["rating"]
         seen = set(doc["seen"])
         themes = MOTIF_THEMES.get(motif) if motif else None
         puzzles = bank.pick(rating - 100, themes=themes, exclude=seen, seed=f"plan:{today}:{user_id}",
                             count=DAILY_PUZZLES)
-        daily = bank.pick(rating, exclude=seen | {p.id for p in puzzles}, seed=f"daily:{today}:{user_id}")
-        plan = {"day": today, "drills": [c["id"] for c in due[:DAILY_DRILLS]], "puzzles": [p.id for p in puzzles],
+        # The puzzle of the day is a small stretch on another weakness of the player (any theme without one).
+        other = next((m for m, _ in ranked if m != motif), None)
+        daily = bank.pick(rating + DAILY_STRETCH, themes=MOTIF_THEMES.get(other) if other else None,
+                          exclude=seen | {p.id for p in puzzles}, seed=f"daily:{today}:{user_id}")
+        # Own mistakes of today's weakness come first, then the longest waiting ones.
+        drills = sorted(due, key=lambda c: (motif is None or motif not in {puzzle_motif(m) for m in c["motifs"]},
+                                            c["due"]))
+        plan = {"day": today, "drills": [c["id"] for c in drills[:DAILY_DRILLS]], "puzzles": [p.id for p in puzzles],
                 "motif": motif, "done": [], "complete": False, "dailyPuzzle": daily[0].id if daily else None,
                 "dailyPuzzleDone": False}
 
@@ -163,32 +212,61 @@ def register_training(app: FastAPI, repo, engines, store: ProgressStore, now,
     async def drill_attempt(card_id: str, body: AttemptIn, user: SessionUser = Depends(require_user)):
         card, etag = await load_card(user.user_id, card_id)
         result = await grade_move(engines, card["fen"], card["eval"], card["lines"], body.uci, f"drill-{card['ply']}")
-        success = result["accepted"]
+        return await finish_drill(user.user_id, card_id, card, etag, result, result["accepted"])
+
+    async def finish_drill(user_id: str, card_id: str, card: dict, etag: str, result: dict, success: bool,
+                           revealed: bool = False) -> dict:
+        """Schedule the card and award XP; solved with a hint earns less and keeps the card on its step."""
+        hinted = store.hint_level(await store.load(user_id), drill_cards.hint_key(card)) > 0
         due_before = card["due"]
         for _ in range(5):
-            counted = drill_cards.schedule(card, success, now())
+            counted = drill_cards.schedule(card, success, now(), hinted=hinted)
             if not counted:
                 break
             try:
                 await repo.replace(card, etag)
                 break
             except (Conflict, NotFound):
-                card, etag = await load_card(user.user_id, card_id)
+                card, etag = await load_card(user_id, card_id)
                 due_before = card["due"]
         today = store.today()
 
         def fn(doc: dict):
             gains = []
             if counted and success:
-                gains.append(store.apply(doc, f"drill:{card_id}:{due_before}", "drill", counters={"drillsFixed": 1}))
+                gains.append(store.apply(doc, f"drill:{card_id}:{due_before}", "drill_hint" if hinted else "drill",
+                                         counters={"drillsHinted" if hinted else "drillsFixed": 1}))
             plan_changed, plan_gains = finish_plan_item(doc, card_id, today)
             gains += plan_gains
             return plan_changed or any(g is not None for g in gains), merge_gains(gains)
 
-        _doc, xp = await store.update(user.user_id, fn)
+        _doc, xp = await store.update(user_id, fn)
         return {"success": success, "cls": result["cls"], "loss": result["loss"], "san": result["san"],
                 "best": result["best"], "line": result["line"], "bestLine": result["bestLine"],
-                "card": drill_cards.public(card), "counted": counted, "xp": xp}
+                "card": drill_cards.public(card), "counted": counted, "xp": xp, "hinted": hinted and success,
+                "revealed": revealed}
+
+    @app.post("/api/drills/{card_id}/hint")
+    async def drill_hint(card_id: str, body: HintIn, user: SessionUser = Depends(require_user)):
+        card, _ = await load_card(user.user_id, card_id)
+        if not card.get("lines"):
+            raise GameError(503, "engines_not_ready")
+        out = hints.hint(chess.Board(card["fen"]), card["lines"][0]["pv"], body.level,
+                         await account_lang(repo, user.user_id))
+        if card["status"] == "learning" and card["due"] <= now():
+            key = drill_cards.hint_key(card)
+            await store.update(user.user_id, lambda doc: (store.note_hint(doc, key, body.level), None))
+        return out
+
+    @app.post("/api/drills/{card_id}/reveal")
+    async def drill_reveal(card_id: str, user: SessionUser = Depends(require_user)):
+        """The solution: the engine's best move and line; a due card counts it as not solved."""
+        card, etag = await load_card(user.user_id, card_id)
+        if not card.get("lines"):
+            raise GameError(503, "engines_not_ready")
+        best = card["lines"][0]["uci"]
+        result = await grade_move(engines, card["fen"], card["eval"], card["lines"], best, f"drill-{card['ply']}")
+        return await finish_drill(user.user_id, card_id, card, etag, result, False, revealed=True)
 
     # ------------------------------------------------------------ puzzles
 
@@ -229,8 +307,14 @@ def register_training(app: FastAPI, repo, engines, store: ProgressStore, now,
         def fn(doc: dict):
             gains: list[dict | None] = []
             first = p.id not in doc["seen"]
+            hinted = solved and store.hint_level(doc, puzzle_hint_key(p.id)) > 0
             change = None
-            if first:
+            if first and hinted:
+                # Solved with help: no rating change and not a first-try success, but still a fair few XP.
+                store.record_motifs(doc, p, False)
+                store.mark_seen(doc, p.id)
+                gains.append(store.apply(doc, f"puzzle:{p.id}", "puzzle_hint", counters={"puzzlesHinted": 1}))
+            elif first:
                 change = store.rate_puzzle(doc, p, solved)
                 store.record_motifs(doc, p, solved)
                 store.mark_seen(doc, p.id)
@@ -251,7 +335,7 @@ def register_training(app: FastAPI, repo, engines, store: ProgressStore, now,
                 extra_changed, extra_gains, info = extra(doc)
                 plan_changed = plan_changed or extra_changed
                 gains += extra_gains
-            outcome = {"solved": solved, "firstAttempt": first, "ratingChange": change,
+            outcome = {"solved": solved, "hinted": hinted, "firstAttempt": first, "ratingChange": change,
                        "puzzleRating": public_rating(doc), "xp": merge_gains(gains), "rating": p.rating,
                        "themes": sorted(p.themes)}
             if info is not None:
@@ -260,6 +344,28 @@ def register_training(app: FastAPI, repo, engines, store: ProgressStore, now,
 
         _doc, outcome = await store.update(user_id, fn)
         return outcome
+
+    def puzzle_hint_key(puzzle_id: str) -> str:
+        return f"puzzle:{puzzle_id}"
+
+    @app.post("/api/puzzles/{puzzle_id}/hint")
+    async def puzzle_hint(puzzle_id: str, body: PuzzleHintIn, user: SessionUser = Depends(require_user)):
+        p = get_puzzle(puzzle_id)
+        board = board_after(p, body.moves)
+        out = hints.hint(board, list(p.moves[1 + len(body.moves):]), body.level,
+                         await account_lang(repo, user.user_id))
+        key = puzzle_hint_key(p.id)
+        await store.update(user.user_id, lambda doc: (store.note_hint(doc, key, body.level), None))
+        return out
+
+    @app.post("/api/puzzles/{puzzle_id}/reveal")
+    async def puzzle_reveal(puzzle_id: str, body: PuzzleHintIn, user: SessionUser = Depends(require_user)):
+        """Give up and see the solution from the current move: the puzzle ends as not solved."""
+        p = get_puzzle(puzzle_id)
+        board_after(p, body.moves)
+        outcome = await finish_puzzle(user.user_id, p, False, body.mode)
+        return {"correct": False, "done": True, "reply": None, "solution": list(p.moves[1 + len(body.moves):]),
+                "outcome": outcome}
 
     @app.post("/api/puzzles/{puzzle_id}/move")
     async def puzzle_move(puzzle_id: str, body: PuzzleMoveIn, user: SessionUser = Depends(require_user)):
