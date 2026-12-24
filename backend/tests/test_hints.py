@@ -148,4 +148,3 @@ def test_castling_that_gives_check_points_to_the_rook_and_not_to_a_discovered_ch
     assert hints.hint(board, ["e1g1"], 2) == {"level": 2, "of": 2, "motif": "check", "square": "h1",
                                               "text": "Zamysli se nad svou věží na h1 – dokázala by dát šach?"}
     assert hints.hint(board, ["e1g1"], 2, "en")["text"] == "Think about your rook on h1 – could it give check?"
-
