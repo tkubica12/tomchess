@@ -275,6 +275,7 @@ Důvody (`reasons`) jsou kódy pro rozhraní a trenéra, např. `hanging_piece`,
 | `GET /api/games/{id}/analysis` | Stav a výsledek rozboru |
 | `POST /api/games/{id}/evaluate` | Živé hodnocení odbočky `{ply, moves}` |
 | `POST /api/games/{id}/try` | „Zkusit znovu“: posouzení náhradního tahu `{ply, uci}` |
+| `POST /api/games/{id}/hint` | Nápověda ke „Zkusit znovu“ `{ply, level}` (VYU-7) |
 | `GET /api/games/{id}/analysis` → `branchOpponent` | Soupeř alternativní hry: bot partie, u importu Maia nejbližší ratingu soupeře |
 | `POST /api/games/{id}/branch/reply` | Tah soupeře v alternativní hře `{ply, moves}` → `{uci, san, fen, gameOver}`; nic neukládá |
 | `POST /api/games/{id}/branch/comment` | Známka a krátký komentář tahu alternativní hry `{ply, moves, at, comments, confirm}` |
@@ -341,7 +342,9 @@ Partie se ukládá jako `game:cc-{uuid}` s `mode: imported`, odkazem na zdroj a 
 
 **Úlohy (VYU-2, PROF-3).** První tah úlohy hraje soupeř, hráč pak hledá pokračování. Server ověří každý tah proti řešení; jiný tah uzná, jen když hned matuje. První chyba úlohu ukončí a ukáže řešení. Rating a téma se ukážou až po konci. Rating úloh je samostatný Glicko-2 (start 800 ± 350, soupeřem je rating a RD úlohy). Mění ho a body dává jen první pokus o dosud neviděnou úlohu, takže opakování stejné odpovědi nic nepřinese (GAM-6). Neviděné úlohy se vybírají kolem ratingu hráče s rozšiřováním okna.
 
-**Denní trénink (VYU-6, GAM-2, GAM-4).** Při prvním otevření dne (podle času Europe/Prague) vznikne plán: nejdřív až 5 karet na řadě, potom 5 neviděných úloh na nejčastější chybový motiv z profilu, a navíc denní úloha. Položka je hotová po pokusu bez ohledu na výsledek. Dokončení plánu přidá XP a prodlouží sérii; vynechaný den vynuluje jen aktuální sérii, ne nejlepší sérii ani další pokrok. Důkazem zlepšení motivu je úspěšnost prvního pokusu u neviděných úloh: posledních 20 proti 20 předchozím, od 5 pokusů.
+**Denní trénink (VYU-6, GAM-2, GAM-4).** Při prvním otevření dne (podle času Europe/Prague) vznikne plán: nejdřív až 5 karet na řadě (napřed karty s dnešním motivem, pak nejdéle čekající), potom 5 neviděných úloh na motiv dne a navíc denní úloha o kousek nad ratingem na další slabinu. Motiv dne určí slabiny z profilu: chyby z partií za posledních 30 dní váží dvakrát víc než za 30 dní předtím, starší motivy jen málo, a motiv, jehož úlohy hráč opakovaně nevyřeší napoprvé (úspěšnost pod 60 % z aspoň 5 pokusů), je slabinou i bez chyby v partii. Druhá slabina, která je aspoň z poloviny tak silná, se s první střídá po dnech. Položka je hotová po pokusu bez ohledu na výsledek. Dokončení plánu přidá XP a prodlouží sérii; vynechaný den vynuluje jen aktuální sérii, ne nejlepší sérii ani další pokrok. Důkazem zlepšení motivu je úspěšnost prvního pokusu u neviděných úloh: posledních 20 proti 20 předchozím, od 5 pokusů.
+
+**Nápověda (VYU-7).** Opakování chyb, úlohy, úlohy v lekcích a *Zkusit znovu* v rozboru mají tlačítko *Nápověda*. První nápověda pojmenuje jen myšlenku (např. „Soupeřova dáma nestojí úplně bezpečně“), druhá i figuru a její pole, které deska zakroužkuje („Zamysli se nad svou věží na a1 – dokázala by ohrozit soupeřovu dámu?“), třetí krok ukáže řešení. `training/hints.py` odvodí motiv z prvního tahu ověřeného řešení (uložená varianta enginu, řešení úlohy) na šachovnici: mat, vynucený mat v linii, proměna, obrana proti hrozbě matu, výhodné braní, vidlička, útok na dámu, záchrana napadené figury, vazba na krále, odtažný šach, šach, zisk materiálu později v linii, braní, napadení nekryté nebo cennější figury, klidný tah. Text je šablona česky i anglicky, bez jazykového modelu. Úspěch s nápovědou se počítá zvlášť: úloha po nápovědě nemění rating v žádném směru a nepočítá se jako úspěch prvního pokusu (úspěch dá méně XP, chybný tah nebo vzdání se počítá jako neúspěch), karta chyby zůstane na svém kroku a vrátí se za stejný interval (méně XP), oprava v rozboru dá méně XP. Nápovědy se pamatují v `progress.hints` pro jednu úlohu, jedno opakování karty a jeden tah rozboru. Řešení na požádání úlohu ukončí jako nevyřešenou a kartu vrátí na začátek. Klient drží pro jednu pozici jen jeden rozpracovaný požadavek (tah, nebo řešení) a pozdní odpověď nápovědy patří k tahu, pro který byla vyžádána.
 
 **Závod (GAM-4).** `rush:{id}` (TTL 2 dny) na 3 nebo 5 minut. Konec určují serverové `endsAt` (+2 s tolerance) a tři chyby; úlohy začínají kolem 500 a s každým vyřešením přitvrdí o 50. Závod nemění rating úloh, ale jeho úlohy si označí jako viděné, takže pozdější pokus o ně už rating ani body za první pokus nepřinese. Body: 2 XP za vyřešenou úlohu, nejvýš 30.
 
@@ -365,6 +368,8 @@ Odznaky: první rozbor, první úloha, první mat, 10 opravených karet, 50 úlo
 | `GET /api/drills/{id}`, `POST /api/drills/{id}/attempt` | Karta vlastní chyby a pokus `{uci}` |
 | `GET /api/puzzles/next?motif=`, `GET /api/puzzles/{id}?mode=` | Další neviděná úloha (volitelně na motiv) a úloha podle id |
 | `POST /api/puzzles/{id}/move` | Tah `{moves, uci, mode, rushId?}`; `moves` jsou dosud zahrané tahy řešení po úvodním tahu soupeře |
+| `POST /api/drills/{id}/hint`, `POST /api/drills/{id}/reveal` | Nápověda `{level}` a řešení karty (VYU-7) |
+| `POST /api/puzzles/{id}/hint`, `POST /api/puzzles/{id}/reveal` | Nápověda `{moves, level, mode}` a řešení od aktuálního tahu; v závodě ne |
 | `POST /api/rush`, `GET /api/rush/{id}` | Start závodu `{minutes}` a jeho stav; běžící závod vrací i aktuální úlohu, takže obnovená stránka pokračuje ve stejném běhu (id si karta drží v sessionStorage) |
 
 | Položka | Obsah |

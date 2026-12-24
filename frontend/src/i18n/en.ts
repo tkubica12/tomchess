@@ -702,7 +702,7 @@ export const en: Record<MessageKey, string> = {
   "drill.hintedText": "With a hint: the position comes back after the same interval; solve it on your own to move it on.",
   "hint.ask": "Hint",
   "hint.more": "Another hint",
-  "hint.reveal": "Show the solution",
+  "hint.reveal": "Show solution",
   "hint.label": "Hint {i}/{n}",
   "hint.used": "with a hint",
   "hint.cost.xp": "A hint means fewer XP.",

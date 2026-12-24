@@ -382,6 +382,21 @@ def test_a_puzzle_solved_with_a_hint_is_not_rated_and_giving_up_shows_the_soluti
     assert not given_up["outcome"]["solved"] and given_up["outcome"]["ratingChange"] < 0
 
 
+def test_after_a_hint_neither_a_wrong_move_nor_giving_up_changes_the_rating(player):
+    wrong = player.client.get("/api/puzzles/next").json()
+    player.post(f"/api/puzzles/{wrong['id']}/hint", {"moves": [], "level": 1})
+    outcome = fail(player, wrong)["outcome"]
+    assert not outcome["solved"] and not outcome["hinted"] and outcome["firstAttempt"]
+    assert outcome["ratingChange"] is None and outcome["puzzleRating"] is None
+    assert outcome["xp"]["reason"] == "puzzle_fail"
+
+    shown = player.client.get("/api/puzzles/next").json()
+    player.post(f"/api/puzzles/{shown['id']}/hint", {"moves": [], "level": 2})
+    given_up = player.post(f"/api/puzzles/{shown['id']}/reveal", {"moves": []}).json()["outcome"]
+    assert not given_up["solved"] and given_up["ratingChange"] is None and given_up["puzzleRating"] is None
+    assert given_up["xp"]["reason"] == "puzzle_fail"
+
+
 def gamestat(h, game_id, at, reasons):
     asyncio.run(h.repo.upsert({
         "id": f"gamestat:{game_id}", "type": "gamestat", "userId": "sub-player", "gameId": game_id, "version": 2,

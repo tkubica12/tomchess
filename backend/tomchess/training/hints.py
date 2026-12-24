@@ -134,7 +134,25 @@ def derive(board: chess.Board, pv: list[str]) -> Idea:
         return idea("win_material")
     if captured is not None:
         return idea("capture", captured)
+    attacked = _new_target(board, after, move)
+    if attacked is not None:
+        return idea("attack_piece", attacked)
     return idea("quiet")
+
+
+def _new_target(board: chess.Board, after: chess.Board, move: chess.Move) -> int | None:
+    """The most valuable enemy piece the moved piece newly attacks and that is loose or worth more than the mover."""
+    them = after.turn
+    before = board.attacks(move.from_square)
+    loose = set(hanging(after, them))
+    best = None
+    for square in after.attacks(move.to_square):
+        piece = after.piece_at(square)
+        if piece is None or piece.color != them or piece.piece_type in (chess.KING, chess.QUEEN) or square in before:
+            continue
+        if square in loose and (best is None or VALUES[piece.piece_type] > VALUES[best]):
+            best = piece.piece_type
+    return best
 
 
 # Level 1 (the idea only), Czech and English.
@@ -169,6 +187,8 @@ IDEA = {
                      "There is a move that wins material. Look for what your opponent cannot defend in time."),
     "capture": ("Zkus se podívat na braní.",
                 "Have a look at the captures."),
+    "attack_piece": ("Dokážeš napadnout některou soupeřovu figuru, která nestojí bezpečně?",
+                     "Can you attack one of your opponent's pieces that isn't safe?"),
     "quiet": ("Nespěchej s braním ani šachy. Hledej tah, který zlepší tvou pozici.",
               "No need to rush with captures or checks. Look for a move that improves your position."),
 }
@@ -195,6 +215,7 @@ def _question(idea: Idea, lang: str) -> str:
         "discovered_check": ("co kdyby uhnul{p} z cesty?", "what if it moved out of the way?"),
         "win_material": ("jak by ti mohl{p} pomoct něco získat?", "how could it help you win material?"),
         "capture": ("co by mohl{p} sebrat?", "what could it capture?"),
+        "attack_piece": (f"dokázal{{p}} by napadnout {target_cs}?", f"could it attack the opponent's {target_en}?"),
         "quiet": ("kam by se mohl{p} postavit lépe?", "where could it stand better?"),
     }[idea.motif]
     if idea.motif == "quiet" and idea.piece == chess.PAWN:

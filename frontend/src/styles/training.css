@@ -1394,21 +1394,29 @@
 
 .hint-box__list {
   display: grid;
-  gap: var(--space-2);
   margin: 0;
   padding: 0;
   list-style: none;
+  border: 1px solid color-mix(in srgb, var(--hint-ink) 30%, var(--card-rule));
+  border-left: 4px solid var(--hint-ink);
+  border-radius: var(--radius-card);
+  background: color-mix(in srgb, var(--hint-ink) 9%, var(--card-raised));
 }
 
+/* One card for all hints: the newest reads strongest, the earlier ones step back. */
 .hint {
   display: grid;
   gap: var(--space-1);
   padding: var(--space-2) var(--space-3);
-  border: 1px solid color-mix(in srgb, var(--hint-ink) 35%, var(--card-rule));
-  border-left: 4px solid var(--hint-ink);
-  border-radius: var(--radius-card);
-  background: color-mix(in srgb, var(--hint-ink) 9%, var(--card-raised));
   animation: hint-in 240ms var(--ease-out);
+}
+
+.hint + .hint {
+  border-top: 1px solid color-mix(in srgb, var(--hint-ink) 22%, var(--card-rule));
+}
+
+.hint:not(:last-child) .hint__text {
+  color: var(--card-ink-2);
 }
 
 .hint__label {
@@ -1430,6 +1438,7 @@
 }
 
 .hint-box__actions {
+  margin-top: var(--space-1);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -1448,6 +1457,12 @@
 .hint-box__cost {
   font-size: var(--step--1);
   color: var(--card-ink-2);
+}
+
+@media (pointer: coarse) {
+  .hint-box__btn {
+    min-height: 48px;
+  }
 }
 
 .hint-chip {

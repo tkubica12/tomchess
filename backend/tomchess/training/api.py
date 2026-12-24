@@ -307,13 +307,15 @@ def register_training(app: FastAPI, repo, engines, store: ProgressStore, now,
         def fn(doc: dict):
             gains: list[dict | None] = []
             first = p.id not in doc["seen"]
-            hinted = solved and store.hint_level(doc, puzzle_hint_key(p.id)) > 0
+            helped = store.hint_level(doc, puzzle_hint_key(p.id)) > 0
+            hinted = solved and helped
             change = None
-            if first and hinted:
-                # Solved with help: no rating change and not a first-try success, but still a fair few XP.
+            if first and helped:
+                # With help the rating stays as it is either way; a success still earns a fair few XP.
                 store.record_motifs(doc, p, False)
                 store.mark_seen(doc, p.id)
-                gains.append(store.apply(doc, f"puzzle:{p.id}", "puzzle_hint", counters={"puzzlesHinted": 1}))
+                gains.append(store.apply(doc, f"puzzle:{p.id}", "puzzle_hint" if solved else "puzzle_fail",
+                                         counters={"puzzlesHinted" if solved else "puzzlesFailed": 1}))
             elif first:
                 change = store.rate_puzzle(doc, p, solved)
                 store.record_motifs(doc, p, solved)

@@ -69,12 +69,14 @@ export function PracticeCard({ fen, kind, phase, result, error, onTry, onReveal,
                 {error}
               </p>
             )}
-            {onHint && loadHint && <HintBox hints={hints} onHint={onHint} load={loadHint} cost={t("hint.cost.xp")} />}
+            {onHint && loadHint && <HintBox key={fen} hints={hints} onHint={onHint} load={loadHint} onReveal={onShowSolution} cost={t("hint.cost.xp")} />}
             <div className="rv-practice__actions">
-              <button type="button" className="btn btn--quiet" onClick={onShowSolution}>
-                <IconEye />
-                {t("review.reveal")}
-              </button>
+              {!(onHint && loadHint) && (
+                <button type="button" className="btn btn--quiet" onClick={onShowSolution}>
+                  <IconEye />
+                  {t("review.reveal")}
+                </button>
+              )}
               <button type="button" className="btn btn--quiet" onClick={onCancel}>
                 {t("review.cancel")}
               </button>

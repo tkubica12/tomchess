@@ -13,7 +13,7 @@ import { arrow, errorCode, errorText, safePlay } from "../training/common";
 import { LineSteps } from "../training/LineSteps";
 import { isOver, runFen, runLastMove, runStep } from "../training/model";
 import { HintBox, hintShapes } from "../training/HintBox";
-import { OutcomeFacts, PuzzleVerdict, failedLine, usePuzzleHints } from "../training/PuzzleScreen";
+import { OutcomeFacts, PuzzleVerdict, failedLine, hintKey, usePuzzleHints } from "../training/PuzzleScreen";
 import { BoardPlaceholder, TrainBoard } from "../training/TrainBoard";
 import { usePuzzleRun } from "../training/usePuzzleRun";
 import { announceXp } from "../training/xp";
@@ -396,7 +396,9 @@ function PuzzlesStep({ lesson, step, head, onProgress, onNext }: StepProps) {
     : run.phase === "setup"
       ? t("puzzle.setup")
       : run.phase === "checking"
-        ? t("puzzle.checking")
+        ? run.pending
+          ? t("puzzle.checking")
+          : null
         : run.line.length > 0 && !over
           ? t("puzzle.good")
           : null;
@@ -448,6 +450,7 @@ function PuzzlesStep({ lesson, step, head, onProgress, onNext }: StepProps) {
             </p>
           )}
           <HintBox
+            key={hintKey(run)}
             hints={hints}
             onHint={(hint) => setHints((list) => [...list, hint])}
             load={(level) => api.puzzleHint(run.puzzle.id, { moves: run.line, level, mode: "lesson" })}

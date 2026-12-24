@@ -136,6 +136,7 @@ export function PuzzleScreen({ source }: { source: PuzzleSource }) {
               run={run}
               hintBox={
                 <HintBox
+                  key={hintKey(run)}
                   hints={hints}
                   onHint={(hint) => setHints((list) => [...list, hint])}
                   load={(level) => api.puzzleHint(run.puzzle.id, { moves: run.line, level, mode: hintMode(run.puzzle) })}
@@ -158,13 +159,15 @@ export function PuzzleScreen({ source }: { source: PuzzleSource }) {
   );
 }
 
-/** Hints belong to one move of one puzzle: a new move starts without any shown. */
+/** Hints belong to one move of one puzzle: a new move starts without any shown, and a late answer stays with its move. */
 export function usePuzzleHints(run: PuzzleRun | null): [Hint[], (update: (list: Hint[]) => Hint[]) => void] {
-  const key = run ? `${run.puzzle.id}:${run.moves.length}` : "";
-  const [state, setState] = useState<{ key: string; list: Hint[] }>({ key: "", list: [] });
-  const list = state.key === key ? state.list : NO_HINTS;
-  return [list, (update) => setState((s) => ({ key, list: update(s.key === key ? s.list : NO_HINTS) }))];
+  const key = hintKey(run);
+  const [byMove, setByMove] = useState<Record<string, Hint[]>>({});
+  return [byMove[key] ?? NO_HINTS, (update) => setByMove((all) => ({ ...all, [key]: update(all[key] ?? NO_HINTS) }))];
 }
+
+/** The position hints belong to; also the key that resets the hint box for a new move. */
+export const hintKey = (run: PuzzleRun | null): string => (run ? `${run.puzzle.id}:${run.moves.length}` : "");
 
 const NO_HINTS: Hint[] = [];
 
@@ -216,7 +219,9 @@ function PuzzleSide({ run, hintBox, error, solution, index, onStep, onNext, leav
     run.phase === "setup"
       ? t("puzzle.setup")
       : run.phase === "checking"
-        ? t("puzzle.checking")
+        ? run.pending
+          ? t("puzzle.checking")
+          : null
         : run.line.length > 0 && !over
           ? t("puzzle.good")
           : null;

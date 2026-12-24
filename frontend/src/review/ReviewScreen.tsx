@@ -1069,7 +1069,7 @@ export function ReviewScreen({ gameId, initialPly }: { gameId: string; initialPl
           </div>
           <div className="review__overview">
             {statusCard}
-            {analysis && !alt && !showingAnswer && (
+            {analysis && !alt && !showingAnswer && mode.kind !== "practice" && (
               <SummaryCard
                 game={game}
                 analysis={analysis}

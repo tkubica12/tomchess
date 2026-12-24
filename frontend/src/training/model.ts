@@ -87,11 +87,17 @@ export type PuzzleAction =
   | { type: "rejected" }
   | { type: "result"; result: PuzzleMoveResult }
   | { type: "replyDone" }
-  | { type: "revealed"; result: PuzzleMoveResult };
+  | { type: "revealed"; result: PuzzleMoveResult }
+  // Asking for the solution holds the position like a move being checked, so nothing else can start meanwhile.
+  | { type: "revealing" }
+  | { type: "revealFailed" };
 
 export function startRun(puzzle: PuzzleView): PuzzleRun {
   return { puzzle, phase: "setup", line: [], moves: [], pending: null, reply: null, wrong: null, solution: [], outcome: null, revealed: false };
 }
+
+/** The run is waiting for the solution it asked for (``checking`` without a move of its own). */
+export const isRevealing = (run: PuzzleRun): boolean => run.phase === "checking" && run.pending === null;
 
 export function puzzleReducer(run: PuzzleRun, action: PuzzleAction): PuzzleRun {
   switch (action.type) {
@@ -100,11 +106,15 @@ export function puzzleReducer(run: PuzzleRun, action: PuzzleAction): PuzzleRun {
     case "send":
       return run.phase === "await" ? { ...run, phase: "checking", pending: action.uci } : run;
     case "rejected":
-      return run.phase === "checking" ? { ...run, phase: "await", pending: null } : run;
+      return run.phase === "checking" && run.pending ? { ...run, phase: "await", pending: null } : run;
     case "replyDone":
       return run.phase === "reply" && run.reply ? { ...run, phase: "await", line: [...run.line, run.reply], reply: null } : run;
+    case "revealing":
+      return run.phase === "await" ? { ...run, phase: "checking", pending: null } : run;
+    case "revealFailed":
+      return isRevealing(run) ? { ...run, phase: "await" } : run;
     case "revealed":
-      return run.phase === "await"
+      return isRevealing(run)
         ? { ...run, phase: "failed", wrong: null, solution: action.result.solution ?? [], outcome: action.result.outcome, revealed: true }
         : run;
     case "result": {

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api } from "../api/client";
 import type { DrillCard, DrillResult, Hint, Variant } from "../api/types";
 import { useApp } from "../app/context";
@@ -25,6 +25,8 @@ export function DrillScreen({ id }: { id: string }) {
   const app = useApp();
   const [load, setLoad] = useState<Load>({ kind: "loading" });
   const [attempt, setAttempt] = useState<Attempt>({ kind: "idle" });
+  /** One answer at a time: a move and "show the solution" never race each other. */
+  const inFlight = useRef(false);
   const [branch, setBranch] = useState<Branch>("best");
   const [index, setIndex] = useState(0);
   const [resetKey, setResetKey] = useState(0);
@@ -50,9 +52,11 @@ export function DrillScreen({ id }: { id: string }) {
   const card = load.kind === "ready" ? load.card : null;
 
   const submit = async (uci: string) => {
-    if (!card || attempt.kind !== "idle") return;
+    if (!card || attempt.kind !== "idle" || inFlight.current) return;
+    inFlight.current = true;
     setAttempt({ kind: "checking", uci });
     if (!(await app.ensureReady())) {
+      inFlight.current = false;
       setAttempt({ kind: "idle" });
       setResetKey((k) => k + 1);
       return;
@@ -66,6 +70,8 @@ export function DrillScreen({ id }: { id: string }) {
     } catch (error) {
       setAttempt({ kind: "idle", error: errorText(error) });
       setResetKey((k) => k + 1);
+    } finally {
+      inFlight.current = false;
     }
   };
 
@@ -75,7 +81,8 @@ export function DrillScreen({ id }: { id: string }) {
   };
 
   const reveal = async () => {
-    if (!card || attempt.kind !== "idle") return;
+    if (!card || attempt.kind !== "idle" || inFlight.current) return;
+    inFlight.current = true;
     setAttempt({ kind: "checking", uci: "" });
     try {
       const result = await api.drillReveal(card.id);
@@ -84,6 +91,8 @@ export function DrillScreen({ id }: { id: string }) {
       setAttempt({ kind: "done", uci: result.best.uci, result });
     } catch (error) {
       setAttempt({ kind: "idle", error: errorText(error) });
+    } finally {
+      inFlight.current = false;
     }
   };
 

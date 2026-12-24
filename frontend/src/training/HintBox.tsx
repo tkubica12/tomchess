@@ -80,8 +80,15 @@ export function HintBox({ hints, onHint, load, onReveal, disabled, cost }: HintB
   );
 }
 
-/** The circle round the piece the second hint names. */
+/** The circle round the piece the second hint names (its halo first, so the ring draws on top). */
 export function hintShapes(hints: Hint[]): DrawShape[] {
   const square = hints[hints.length - 1]?.square;
-  return square ? [{ orig: square as Key, brush: "hint" }] : [];
+  return square ? ringShapes([square]) : [];
+}
+
+export function ringShapes(squares: string[]): DrawShape[] {
+  return squares.flatMap((square) => [
+    { orig: square as Key, brush: "hintHalo" },
+    { orig: square as Key, brush: "hint" },
+  ]);
 }
