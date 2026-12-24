@@ -108,3 +108,44 @@ def test_a_pinned_piece_is_never_offered_and_a_discovered_check_promises_no_capt
         for level in (1, 2):
             text = hints.hint(discovered, ["e4c5"], level, lang)["text"]
             assert not any(word in text for word in ("sebrat", "braní", "capture"))
+
+
+@pytest.mark.parametrize("fen,uci", [
+    ("4r1k1/8/8/3q4/8/8/4P3/4K3 w - - 0 1", "e2e4"),   # the pawn ends up pinned on the e-file
+    ("4r3/8/3q4/8/8/8/5Nk1/4K3 w - - 0 1", "f2e4"),    # the knight blocks the check and is pinned there
+], ids=["pinned-pawn", "pinned-blocker"])
+def test_a_piece_pinned_after_a_legal_move_promises_no_attack_it_cannot_carry_out(fen, uci):
+    board = chess.Board(fen)
+    after = board.copy()
+    after.push_uci(uci)
+    assert after.is_pinned(chess.WHITE, chess.parse_square(uci[2:]))
+    idea = hints.derive(board, [uci])
+    assert idea.motif not in ("attack_queen", "fork", "fork_check", "attack_piece", "win_material")
+    for lang in ("cs", "en"):
+        text = " ".join(hints.hint(board, [uci], level, lang)["text"] for level in (1, 2))
+        assert not any(word in text for word in ("dám", "queen", "napadnout", "attack", "ohrozit"))
+
+
+def test_blocking_a_check_is_called_getting_out_of_check():
+    board = chess.Board("4r3/8/3q4/8/8/8/5Nk1/4K3 w - - 0 1")
+    assert hints.derive(board, ["f2e4"]).motif == "escape_check"
+    assert hints.hint(board, ["f2e4"], 1)["text"] == "Jsi v šachu. Jak se z něj dostaneš nejlépe?"
+    assert hints.hint(board, ["f2e4"], 2)["text"] == "Zamysli se nad svým jezdcem na f2 – dokázal by ten šach zastavit?"
+    assert hints.hint(board, ["f2e4"], 2, "en")["text"] == "Think about your knight on f2 – could it stop the check?"
+
+
+def test_a_move_along_the_line_of_its_own_pin_still_attacks():
+    # The rook stays on the e-file between its king and the queen that pins it, and can take that queen.
+    board = chess.Board("4q1k1/8/8/8/8/8/4R3/4K3 w - - 0 1")
+    assert hints.derive(board, ["e2e4"]).motif == "attack_queen"
+
+
+def test_castling_that_gives_check_points_to_the_rook_and_not_to_a_discovered_check():
+    board = chess.Board("5k2/8/8/8/8/8/8/4K2R w K - 0 1")
+    idea = hints.derive(board, ["e1g1"])
+    assert (idea.motif, idea.piece, idea.square) == ("check", chess.ROOK, chess.H1)
+    assert hints.hint(board, ["e1g1"], 1)["text"] == "Prohlédni si šachy, které můžeš dát."
+    assert hints.hint(board, ["e1g1"], 2) == {"level": 2, "of": 2, "motif": "check", "square": "h1",
+                                              "text": "Zamysli se nad svou věží na h1 – dokázala by dát šach?"}
+    assert hints.hint(board, ["e1g1"], 2, "en")["text"] == "Think about your rook on h1 – could it give check?"
+

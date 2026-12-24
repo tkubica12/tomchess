@@ -11,7 +11,7 @@ from dataclasses import dataclass
 
 import chess
 
-from ..analysis.motifs import VALUES, forks, hanging, settled_change
+from ..analysis.motifs import VALUES, fork_targets, hanging, settled_change
 
 LEVELS = 2
 MATE_PLIES = 7
@@ -78,16 +78,32 @@ def _captured(board: chess.Board, move: chess.Move) -> int | None:
     return board.piece_type_at(move.to_square)
 
 
-def _new_pin(board: chess.Board, after: chess.Board, move: chess.Move) -> int | None:
-    """A piece of the opponent pinned to its king by the moved piece, which was not pinned before."""
+def _new_pin(board: chess.Board, after: chess.Board, to: int) -> int | None:
+    """A piece of the opponent pinned to its king by the piece now on ``to``, which was not pinned before."""
     them = after.turn
     for square, piece in after.piece_map().items():
         if piece.color != them or piece.piece_type == chess.KING:
             continue
-        if after.is_pinned(them, square) and not board.is_pinned(them, square) \
-                and move.to_square in after.pin(them, square):
+        if after.is_pinned(them, square) and not board.is_pinned(them, square) and to in after.pin(them, square):
             return piece.piece_type
     return None
+
+
+def _actor(board: chess.Board, move: chess.Move) -> tuple[int, int, int]:
+    """The piece that does the work, with its squares before and after: in castling the rook, not the king."""
+    if board.is_castling(move):
+        rank = chess.square_rank(move.from_square)
+        kingside = board.is_kingside_castling(move)
+        return chess.ROOK, chess.square(7 if kingside else 0, rank), chess.square(5 if kingside else 3, rank)
+    return board.piece_type_at(move.from_square), move.from_square, move.to_square
+
+
+def _threatens(after: chess.Board, attacker: int, square: int) -> bool:
+    """The piece on ``attacker`` could really take on ``square`` next: not if that would expose its own king."""
+    color = after.color_at(attacker)
+    if square not in after.attacks(attacker):
+        return False
+    return not after.is_pinned(color, attacker) or square in after.pin(color, attacker)
 
 
 def derive(board: chess.Board, pv: list[str]) -> Idea:
@@ -97,11 +113,11 @@ def derive(board: chess.Board, pv: list[str]) -> Idea:
     if move not in board.legal_moves:
         raise ValueError(f"illegal solution move {move.uci()}")
     me = board.turn
-    piece = board.piece_type_at(move.from_square)
+    piece, origin, to = _actor(board, move)
     after = board.copy(stack=False)
     after.push(move)
     check = after.is_check()
-    idea = lambda motif, target=None: Idea(motif, piece, move.from_square, target, check)  # noqa: E731
+    idea = lambda motif, target=None: Idea(motif, piece, origin, target, check)  # noqa: E731
 
     if after.is_checkmate():
         return idea("mate")
@@ -116,17 +132,19 @@ def derive(board: chess.Board, pv: list[str]) -> Idea:
     captured = _captured(board, move)
     if captured is not None and gain >= 2:
         return idea("win_piece", captured)
-    if len(forks(board, move)) >= 2:
+    # A pinned piece still gives check, but cannot take anything off the line of its pin.
+    real = [sq for sq in fork_targets(after, to) if after.piece_type_at(sq) == chess.KING or _threatens(after, to, sq)]
+    if len(real) >= 2:
         return idea("fork_check" if check else "fork")
     queens = after.pieces(chess.QUEEN, not me)
-    if piece != chess.QUEEN and any(sq in after.attacks(move.to_square) for sq in queens):
+    if piece != chess.QUEEN and any(_threatens(after, to, sq) for sq in queens):
         return idea("attack_queen", chess.QUEEN)
     if move.from_square in hanging(board, me) and move.to_square not in hanging(after, me):
         return idea("save_piece")
-    pinned = _new_pin(board, after, move)
+    pinned = _new_pin(board, after, to)
     if pinned is not None:
         return idea("pin", pinned)
-    if check and move.to_square not in after.checkers():
+    if check and to not in after.checkers():
         return idea("discovered_check")
     if check:
         return idea("check_win" if gain_later >= 2 else "check")
@@ -134,21 +152,24 @@ def derive(board: chess.Board, pv: list[str]) -> Idea:
         return idea("win_material")
     if captured is not None:
         return idea("capture", captured)
-    attacked = _new_target(board, after, move)
+    attacked = _new_target(board, after, origin, to)
     if attacked is not None:
         return idea("attack_piece", attacked)
+    if board.is_check():
+        return idea("escape_check")
     return idea("quiet")
 
 
-def _new_target(board: chess.Board, after: chess.Board, move: chess.Move) -> int | None:
+def _new_target(board: chess.Board, after: chess.Board, origin: int, to: int) -> int | None:
     """The most valuable enemy piece the moved piece newly attacks and that is loose or worth more than the mover."""
     them = after.turn
-    before = board.attacks(move.from_square)
+    before = board.attacks(origin)
     loose = set(hanging(after, them))
     best = None
-    for square in after.attacks(move.to_square):
+    for square in after.attacks(to):
         piece = after.piece_at(square)
-        if piece is None or piece.color != them or piece.piece_type in (chess.KING, chess.QUEEN) or square in before:
+        if piece is None or piece.color != them or piece.piece_type in (chess.KING, chess.QUEEN) or square in before \
+                or not _threatens(after, to, square):
             continue
         if square in loose and (best is None or VALUES[piece.piece_type] > VALUES[best]):
             best = piece.piece_type
@@ -189,6 +210,8 @@ IDEA = {
                 "Have a look at the captures."),
     "attack_piece": ("Dokážeš napadnout některou soupeřovu figuru, která nestojí bezpečně?",
                      "Can you attack one of your opponent's pieces that isn't safe?"),
+    "escape_check": ("Jsi v šachu. Jak se z něj dostaneš nejlépe?",
+                     "You are in check. What is the best way out?"),
     "quiet": ("Nespěchej s braním ani šachy. Hledej tah, který zlepší tvou pozici.",
               "No need to rush with captures or checks. Look for a move that improves your position."),
 }
@@ -216,8 +239,11 @@ def _question(idea: Idea, lang: str) -> str:
         "win_material": ("jak by ti mohl{p} pomoct něco získat?", "how could it help you win material?"),
         "capture": ("co by mohl{p} sebrat?", "what could it capture?"),
         "attack_piece": (f"dokázal{{p}} by napadnout {target_cs}?", f"could it attack the opponent's {target_en}?"),
+        "escape_check": ("dokázal{p} by ten šach zastavit?", "could it stop the check?"),
         "quiet": ("kam by se mohl{p} postavit lépe?", "where could it stand better?"),
     }[idea.motif]
+    if idea.motif == "escape_check" and idea.piece == chess.KING:
+        cs, en = "kam by mohl uhnout?", "where could it step?"
     if idea.motif == "quiet" and idea.piece == chess.PAWN:
         cs, en = "co by se stalo, kdyby postoupil?", "what if it advanced?"
     if lang == "en":
