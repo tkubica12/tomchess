@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import type { PuzzleMoveResult, PuzzleView } from "../api/types";
 import { errorText } from "./common";
-import { puzzleReducer, startRun, type PuzzleAction, type PuzzleRun } from "./model";
+import { isRevealing, puzzleReducer, startRun, type PuzzleAction, type PuzzleRun } from "./model";
 
 type Action = PuzzleAction | { type: "load"; puzzle: PuzzleView | null };
 
@@ -53,6 +53,7 @@ export function usePuzzleRun(puzzle: PuzzleView | null, options: Options) {
   const move = useCallback(async (uci: string) => {
     const before = current.current;
     if (!before || before.phase !== "await") return;
+    current.current = { ...before, phase: "checking", pending: uci };
     dispatch({ type: "send", uci });
     setError(null);
     try {
@@ -68,5 +69,26 @@ export function usePuzzleRun(puzzle: PuzzleView | null, options: Options) {
     }
   }, []);
 
-  return { run, move, resetKey, error };
+  /** Give up on the current move: ``ask`` fetches the solution from the server. One request at a time per position. */
+  const reveal = useCallback(async (ask: (run: PuzzleRun) => Promise<PuzzleMoveResult>) => {
+    const before = current.current;
+    if (!before || before.phase !== "await") return;
+    const asked = { ...before, phase: "checking" as const, pending: null };
+    current.current = asked;
+    dispatch({ type: "revealing" });
+    setError(null);
+    const same = () => current.current?.puzzle.id === before.puzzle.id && current.current !== null && isRevealing(current.current);
+    try {
+      const result = await ask(before);
+      if (!same()) return;
+      dispatch({ type: "revealed", result });
+      opts.current.onResult?.(result, before);
+    } catch (err) {
+      if (!same()) return;
+      dispatch({ type: "revealFailed" });
+      setError(errorText(err));
+    }
+  }, []);
+
+  return { run, move, reveal, resetKey, error };
 }

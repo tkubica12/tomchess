@@ -24,6 +24,7 @@ from .engines import opponents
 from .games.rules import color_name
 from .games.service import BOT_TIMEOUT_S, GameError, GameService
 from .i18n import account_lang
+from .training import hints
 
 log = logging.getLogger(__name__)
 
@@ -42,6 +43,11 @@ class BranchIn(BaseModel):
 class TryIn(BaseModel):
     ply: int = Field(ge=0, le=1000)
     uci: str = Field(min_length=4, max_length=5)
+
+
+class TryHintIn(BaseModel):
+    ply: int = Field(ge=0, le=1000)
+    level: int = Field(default=1, ge=1, le=hints.LEVELS)
 
 
 class BranchCommentIn(BranchIn):
@@ -213,9 +219,31 @@ def register_review(app: FastAPI, repo, engines, games: GameService, coach: Coac
         result.pop("bestLine")
         result["xp"] = None
         assessed = analysis["moves"][body.ply]
+        key = f"fix:{game_id}:{body.ply}"
+        hinted = progress is not None and progress.hint_level(await progress.load(user.user_id), key) > 0
+        result["hinted"] = hinted and result["accepted"]
         if progress is not None and result["accepted"] and assessed["by"] == "human" and assessed["cls"] in BAD:
-            result["xp"] = await progress.award(user.user_id, f"fix:{game_id}:{body.ply}", "fix", counters={"fixes": 1})
+            result["xp"] = await progress.award(user.user_id, key, "fix_hint" if hinted else "fix",
+                                                counters={"fixesHinted" if hinted else "fixes": 1})
         return result
+
+    @app.post("/api/games/{game_id}/hint")
+    async def try_hint(game_id: str, body: TryHintIn, user: SessionUser = Depends(require_user)):
+        """A nudge for "Zkusit znovu", derived from the review's own best line; a fix after it earns less XP."""
+        await no_live_rated_game(user.user_id)
+        _doc, analysis = await ready_analysis(user.user_id, game_id)
+        positions = analysis["positions"]
+        if body.ply >= len(positions) - 1:
+            raise GameError(422, "invalid_ply")
+        pos = positions[body.ply]
+        if not pos.get("lines"):
+            raise GameError(503, "engines_not_ready")
+        out = hints.hint(chess.Board(pos["fen"]), pos["lines"][0]["pv"], body.level,
+                         await account_lang(repo, user.user_id))
+        if progress is not None:
+            key = f"fix:{game_id}:{body.ply}"
+            await progress.update(user.user_id, lambda doc: (progress.note_hint(doc, key, body.level), None))
+        return out
 
     @app.post("/api/games/{game_id}/branch/reply")
     async def branch_reply(game_id: str, body: BranchIn, user: SessionUser = Depends(require_user)):

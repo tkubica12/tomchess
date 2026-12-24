@@ -20,11 +20,12 @@ SEEN_KEPT = 4000
 MOTIF_ATTEMPTS_KEPT = 60
 MOTIF_WINDOW = 20
 MOTIF_MIN = 5
+HINTS_KEPT = 300
 PUZZLE_START, PUZZLE_RD = 800.0, 350.0
 PUZZLE_PROVISIONAL_GAMES = 10
 
 XP = {"game": 10, "win": 5, "training_game": 5, "review": 15, "fix": 10, "drill": 10, "drill_try": 2,
-      "puzzle": 8, "puzzle_fail": 2, "daily": 25, "dailyPuzzle": 10, "lesson_step": 5, "lesson": 20, "opening": 30}
+      "puzzle": 8, "puzzle_fail": 2, "drill_hint": 5, "puzzle_hint": 4, "fix_hint": 5, "daily": 25, "dailyPuzzle": 10, "lesson_step": 5, "lesson": 20, "opening": 30}
 
 BADGES = (
     ("first_review", lambda d: d["counters"].get("reviews", 0) >= 1),
@@ -219,6 +220,22 @@ class ProgressStore:
         for code, themes in MOTIF_THEMES.items():
             if any(t in puzzle.themes for t in themes):
                 motifs[code] = (motifs[code] + [{"at": self.now(), "ok": ok}])[-MOTIF_ATTEMPTS_KEPT:]
+
+    @staticmethod
+    def note_hint(doc: dict, key: str, level: int) -> bool:
+        """Remember the highest hint level taken for one exercise (``key``); True when it changed."""
+        hints = doc.setdefault("hints", {})
+        if hints.get(key, 0) >= level:
+            return False
+        hints.pop(key, None)
+        hints[key] = level
+        while len(hints) > HINTS_KEPT:
+            hints.pop(next(iter(hints)))
+        return True
+
+    @staticmethod
+    def hint_level(doc: dict, key: str) -> int:
+        return (doc.get("hints") or {}).get(key, 0)
 
     @staticmethod
     def mark_seen(doc: dict, puzzle_id: str) -> None:

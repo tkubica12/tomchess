@@ -12,7 +12,8 @@ import { t, tPlural, type MessageKey } from "../i18n";
 import { arrow, errorCode, errorText, safePlay } from "../training/common";
 import { LineSteps } from "../training/LineSteps";
 import { isOver, runFen, runLastMove, runStep } from "../training/model";
-import { OutcomeFacts, failedLine } from "../training/PuzzleScreen";
+import { HintBox, hintShapes } from "../training/HintBox";
+import { OutcomeFacts, PuzzleVerdict, failedLine, hintKey, usePuzzleHints } from "../training/PuzzleScreen";
 import { BoardPlaceholder, TrainBoard } from "../training/TrainBoard";
 import { usePuzzleRun } from "../training/usePuzzleRun";
 import { announceXp } from "../training/xp";
@@ -346,7 +347,7 @@ function PuzzlesStep({ lesson, step, head, onProgress, onNext }: StepProps) {
   }, [lesson.id, step.id, reload]);
 
   const puzzle = load.kind === "ready" ? load.puzzle : null;
-  const { run, move, resetKey, error } = usePuzzleRun(puzzle, {
+  const { run, move, reveal, resetKey, error } = usePuzzleRun(puzzle, {
     setupMs: SETUP_MS,
     replyMs: REPLY_MS,
     send: (current, uci) => api.lessonPuzzleMove(lesson.id, step.id, current.puzzle.id, { moves: current.line, uci }),
@@ -361,6 +362,7 @@ function PuzzlesStep({ lesson, step, head, onProgress, onNext }: StepProps) {
   });
 
   const solution = useMemo(() => failedLine(run), [run]);
+  const [hints, setHints] = usePuzzleHints(run);
   const view = useMemo(() => {
     if (!run) return null;
     if (run.phase === "failed" && solution) {
@@ -368,8 +370,8 @@ function PuzzlesStep({ lesson, step, head, onProgress, onNext }: StepProps) {
       const shapes = index === 0 ? [...arrow(run.wrong, "blunder"), ...arrow(solution.moves[0], "best")] : arrow(solution.moves[index], "best");
       return { fen, lastMove: index > 0 ? solution.moves[index - 1] : run.line[run.line.length - 1] ?? run.puzzle.setup, shapes };
     }
-    return { fen: runFen(run), lastMove: runLastMove(run), shapes: [] };
-  }, [run, solution, index]);
+    return { fen: runFen(run), lastMove: runLastMove(run), shapes: run.phase === "await" ? hintShapes(hints) : [] };
+  }, [run, solution, index, hints]);
 
   const board =
     run && view ? (
@@ -394,7 +396,9 @@ function PuzzlesStep({ lesson, step, head, onProgress, onNext }: StepProps) {
     : run.phase === "setup"
       ? t("puzzle.setup")
       : run.phase === "checking"
-        ? t("puzzle.checking")
+        ? run.pending
+          ? t("puzzle.checking")
+          : null
         : run.line.length > 0 && !over
           ? t("puzzle.good")
           : null;
@@ -445,19 +449,20 @@ function PuzzlesStep({ lesson, step, head, onProgress, onNext }: StepProps) {
               {error}
             </p>
           )}
+          <HintBox
+            key={hintKey(run)}
+            hints={hints}
+            onHint={(hint) => setHints((list) => [...list, hint])}
+            load={(level) => api.puzzleHint(run.puzzle.id, { moves: run.line, level, mode: "lesson" })}
+            onReveal={() => void reveal((current) => api.puzzleReveal(current.puzzle.id, { moves: current.line, mode: "lesson" }))}
+            disabled={run.phase !== "await"}
+            cost={t("hint.cost.puzzle")}
+          />
         </>
       )}
       {run && over && (
         <>
-          <div className={`rv-verdict${solved ? " rv-verdict--yes" : ""}`} role="status">
-            <span className="rv-verdict__glyph solve__mark" aria-hidden="true">
-              {solved ? "✓" : "✕"}
-            </span>
-            <span className="rv-verdict__text">{solved ? t("puzzle.solved") : t("puzzle.failed")}</span>
-            {!solved && run.wrong && solution && (
-              <span className="rv-verdict__sub">{tMove("puzzle.failedText", figurine(safeSan(solution.fen, run.wrong)))}</span>
-            )}
-          </div>
+          <PuzzleVerdict run={run} solution={solution} />
           {!solved && solution && solution.moves.length > 0 && (
             <>
               <p className="solve__subhead">{t("puzzle.solution")}</p>

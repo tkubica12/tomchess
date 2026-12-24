@@ -467,6 +467,15 @@ def test_analysis_board_and_try_again_keep_the_original(coached):
     tried = coached.post(f"/api/games/{gid}/try", {"ply": 0, "uci": "g1f3"})
     assert tried.status_code == 200
     assert set(tried.json()) >= {"accepted", "cls", "best", "line"}
+    assert tried.json()["hinted"] is False
+
+    hint = coached.post(f"/api/games/{gid}/hint", {"ply": 0, "level": 2})
+    assert hint.status_code == 200, hint.text
+    assert hint.json()["level"] == 2 and hint.json()["square"] and hint.json()["text"].startswith("Zamysli se nad")
+    assert coached.post(f"/api/games/{gid}/hint", {"ply": 999}).status_code == 422
+    best = tried.json()["best"]["uci"]
+    helped = coached.post(f"/api/games/{gid}/try", {"ply": 0, "uci": best}).json()
+    assert helped["accepted"] and helped["hinted"]
 
 
 def test_alternative_game_bot_answers_from_any_review_position_and_stores_nothing(coached):

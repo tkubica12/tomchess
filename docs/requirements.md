@@ -130,6 +130,7 @@ TomChess je osobní šachová aplikace pro hru a výuku na webu a na Androidu. I
 | VYU-4 | Maty a obrana: mat jedním a dvěma tahy, slabá pole f2 a f7, mat na poslední řadě, základní maty věží a dámou. | F3 |
 | VYU-5 | Koncovky: opozice, pěšcový průlom a základní věžové koncovky. Správnost řešení ověří tabulky Syzygy. | F3 |
 | VYU-6 | Krátký denní trénink: nejdřív opakování, potom nový motiv. Zlepšení se dokládá úspěchem v dosud neviděné pozici se stejným motivem, ne zapamatováním tahu. | F3 |
+| VYU-7 | Nápověda na kliknutí v opakování chyb, úlohách a *Zkusit znovu*: nejdřív myšlenka bez tahu, potom figura, nakonec řešení. Nápověda se odvozuje kódem z ověřeného řešení. Úspěch s nápovědou se počítá odděleně od samostatného: méně XP, úloha po nápovědě nemění rating (ani při neúspěchu), karta nepostoupí. | 0.5 |
 
 ### 3.9 Gamifikace
 

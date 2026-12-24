@@ -20,6 +20,12 @@ export const IconBack = (p: IconProps) => (
   </svg>
 );
 
+export const IconBulb = (p: IconProps) => (
+  <svg {...base(p)}>
+    <path d="M9 18h6M10 21h4M12 3a6 6 0 00-3.6 10.8c.7.5 1.1 1.3 1.1 2.2h5c0-.9.4-1.7 1.1-2.2A6 6 0 0012 3z" />
+  </svg>
+);
+
 export const IconFlip = (p: IconProps) => (
   <svg {...base(p)}>
     <path d="M7 4v14m0 0l-3-3m3 3l3-3M17 20V6m0 0l-3 3m3-3l3 3" />

@@ -11,22 +11,26 @@ The source is public. The hosted app is **invitation-only**: sign in with a Goog
 **Play and review.** Tap a piece and its destination, or drag it. After the game, the summary tells its story and **Show on the board** jumps to each turning point.
 
 <p align="center">
-  <a href="docs/screenshots/mobile-game.png"><img src="docs/screenshots/mobile-game.png" width="300" alt="Rated 10+5 game on a phone, with White to move after Black castles kingside"></a>
-  <a href="docs/screenshots/mobile-review.png"><img src="docs/screenshots/mobile-review.png" width="300" alt="Dark theme on a phone: the game summary of a drawn game. It names the missed mate in two at 16.Bxf7+ with a Next time tip, then the slip at 26.d5, each with Show on the board"></a>
+  <a href="docs/screenshots/mobile-game.png"><img src="docs/screenshots/mobile-game.png" width="300" alt="Rated 10+5 game on a phone: White to move after 9...Ke7, with both clocks and the move list under the board"></a>
+  <a href="docs/screenshots/mobile-review.png"><img src="docs/screenshots/mobile-review.png" width="300" alt="Dark theme on a phone: the review of 6.Bb5, graded Blunder, with an arrow for 6.Nxe5, which takes the undefended pawn, and a Try again button"></a>
 </p>
 
-**Learn while you play.** In a training game the coach grades each move at once. After 4.d3, when 4.Qxf7# was on the board, it asks whether you can see the mate you had, and the hint circles your queen. After 5.Qe6+, the solution says in plain words why the pawn could take your queen.
+**Learn while you play.** In a training game the coach grades each move at once. After 7.g3, when 7.Qf7# was on the board, it asks whether you can see the mate you had, and the hint circles your queen. **Show solution** names the mate and draws the arrow.
 
 <p align="center">
-  <a href="docs/screenshots/mobile-coach.png"><img src="docs/screenshots/mobile-coach.png" width="300" alt="Training game on a phone: 4.d3 graded Blunder, with the question about the missed mate in one and the hint Start with a queen check; the board stays pinned above the card"></a>
-  <a href="docs/screenshots/mobile-coach-solution.png"><img src="docs/screenshots/mobile-coach-solution.png" width="300" alt="Dark theme on a phone, after 5.Qe6+: the board stays pinned above the coach card, which shows the question, the hint about the queen on e6 and the solution: the pawn from f7 took the queen and the bishop's recapture wins only a pawn, with an arrow from f7 to e6"></a>
+  <a href="docs/screenshots/mobile-coach.png"><img src="docs/screenshots/mobile-coach.png" width="300" alt="Training game on a phone: 7.g3 graded Miss, with the question about the missed mate in one and the hint Start with a queen check; the board stays pinned above the card and circles the queen"></a>
+  <a href="docs/screenshots/mobile-coach-solution.png"><img src="docs/screenshots/mobile-coach-solution.png" width="300" alt="Dark theme on a phone: the same coach card with the solution, Your queen goes to f7 and it's mate, 7.Qf7#, and an arrow from d5 to f7"></a>
 </p>
 
-**Practise and learn.** Solve today's mate in one, then learn where to develop your bishop in the Italian Game.
+**Practise and learn.** Stuck on a puzzle or one of your own mistakes? **Hint** gives the idea first, without naming a square. **Another hint** points to the piece and circles it on the board, and only then can you **Show solution**. Everything is in Czech too: here the second hint for a drill from your own game asks whether your g2 pawn could attack the bishop. Lessons start from the first move, such as 1.e4 in the Italian Game.
 
 <p align="center">
-  <a href="docs/screenshots/mobile-training.png"><img src="docs/screenshots/mobile-training.png" width="300" alt="Solved daily mate-in-one puzzle showing the puzzle rating change and XP earned"></a>
-  <a href="docs/screenshots/mobile-lesson.png"><img src="docs/screenshots/mobile-lesson.png" width="300" alt="Italian Game lesson with an arrow from f1 to c4 for White's bishop"></a>
+  <a href="docs/screenshots/mobile-training.png"><img src="docs/screenshots/mobile-training.png" width="300" alt="Puzzle on a phone with both hints open: The opponent's king is weak, look for an attack that ends in mate; then Think about your queen on b7, start with a check. The queen is circled and Show solution is offered"></a>
+  <a href="docs/screenshots/mobile-hint-cs.png"><img src="docs/screenshots/mobile-hint-cs.png" width="300" alt="Czech interface on a phone: a drill from your own game where castling missed a chance. Hint 1 asks whether you can attack a piece that isn't safe, hint 2 circles the pawn on g2 and asks whether it could attack the bishop"></a>
+</p>
+
+<p align="center">
+  <a href="docs/screenshots/mobile-lesson.png"><img src="docs/screenshots/mobile-lesson.png" width="300" alt="Italian Game lesson on a phone with an arrow for 1.e4 and the explanation You take the centre and open the way for your queen and the bishop on f1"></a>
 </p>
 
 On Android, open the site in Chrome and choose **Add to Home screen** or **Install app**. It's the same progressive web app (PWA) you use on desktop. You still need a connection to play. In **Settings**, choose Czech (the default) or English for both the interface and coach, and select light, dark or system appearance.
@@ -38,9 +42,9 @@ Choose a colour and one of eight difficulty levels. Levels 1–7 are Maia-3, whi
 - **Rated:** The default is **10+5**: ten minutes each, plus five seconds per move. No hints or evaluations appear during play.
 - **Training:** There's no clock and you can take moves back. Right after each of your moves you see its grade, the same one the review will show: a quick estimate is marked **preliminary** until the deeper check confirms it, and one too close to call shows "…". The coach speaks only when it matters: a mate or a capture you missed, a move that let a cheaper piece take one of yours, or an attack that wasn't ready yet. It asks a question first. **Hint** points at the piece to look at, and **Show solution** explains the answer in plain words, with the notation underneath and an arrow on the board. **Show the position** puts the board back to the moment the question is about, even after the bot has replied. Switch comments off to keep just the grades.
 
-<a href="docs/screenshots/desktop-coach.png"><img src="docs/screenshots/desktop-coach.png" width="100%" alt="Desktop training game in the dark theme: 5.Qe6+ graded Blunder, with the question, hint and solution in the coach card and Back to the game in its footer"></a>
+<a href="docs/screenshots/desktop-coach.png"><img src="docs/screenshots/desktop-coach.png" width="100%" alt="Desktop training game in the dark theme: 8.Ba6 graded Blunder, with the question, the hint about the bishop on a6 and the solution in the coach card, and Back to the game in its footer"></a>
 
-*After 5.Qe6+ the board shows the position the question is about. The pawn from d7 took the queen, and the bishop's recapture would win back only a pawn.*
+*After 8.Ba6 the coach warns that the move leaves a piece unprotected. The solution shows how the pawn from b7 takes your bishop.*
 
 TomChess reviews every finished game, even if you close the app. Start replaying as soon as Stockfish finishes. Select any move, by **either player**, to see what it changed: material, the centre, open files, pawn structure, development, king safety and the right to castle. The coach names techniques such as forks (including pawn forks), pins, skewers, discovered attacks and removing a defender, and says how you could have prevented your opponent's trick. Code and Stockfish check every claim first: whether a piece is really loose, whether a trade wins material once all the captures are played, and whether a check leads to mate. After a trade the coach says who gained and why, but only when the line proves it. A winning move that skipped a short forced mate is graded **faster win**. **Next time** tips are tied to a moment in this game, for its main lesson and at most one more. A theme you saw in your last few reviewed games isn't repeated unless it decided this one, and then the coach says it has come up before. When the opening matches a known trap, the coach names it and shows how the bait worked.
 
@@ -50,9 +54,9 @@ The **game summary** tells the story in plain words: who was better after the op
 
 The board shows the position **after** the selected move. **Material** counts the pieces. **Outlook** shows your side of the Stockfish evaluation, just like the bar and graph. At 50% the position is level; higher is better for you. It isn't a forecast of your result. Both numbers follow the board even when you flip it or explore a variation. A separate dot tracks the variation on the original game graph. Tap **?** for a short guide to the arrows and piece values.
 
-<a href="docs/screenshots/desktop-review.png"><img src="docs/screenshots/desktop-review.png" width="100%" alt="Desktop review of 16.Bxf7+ graded Faster win, with arrows for the move played and the mating queen capture, the evaluation graph and the game summary with its pressed Show on the board button"></a>
+<a href="docs/screenshots/desktop-review.png"><img src="docs/screenshots/desktop-review.png" width="100%" alt="Desktop review in the dark theme: an alternative game from move 6, where 6.Nxe5 is graded Best, with the yellow Alternative game bar and Back to review under the board, and the coach's answer to What if I take on f7 with my knight now?"></a>
 
-*Show on the board jumped to 16.Bxf7+. White was still winning after it, but 16.Qxf7+ Kh8 17.Rxh7# was mate in two. The summary follows the whole game to its end: a stalemate after 54.Ke6, when 54.Rh8+ started a mate in three.*
+*Instead of the game's 6.Bb5, an alternative game tries 6.Nxe5 and the bot answers. Asked about 7.Nxf7+, the coach explains the fork of the king and rook, after Stockfish has checked the line.*
 
 ### Would a different move have stopped that pawn?
 
@@ -64,12 +68,14 @@ Suppose you played Black and the game began **1. e4 c5 2. d4 Nc6 3. d5**. The wh
 
 ## What to practise next
 
-- **Your mistakes.** Selected positions return the next day. Solve them to extend the interval to 3, 7 and 14 days. Miss one and it comes back tomorrow.
+- **Your mistakes.** Selected positions return the next day. Solve them to extend the interval to 3, 7 and 14 days. Miss one and it comes back tomorrow. Solved with a hint, it comes back after the same interval, so you can still solve it alone next time.
 - **Your patterns.** Your profile shows when you make mistakes, which tactics you miss and how time pressure affects your play. Link a Chess.com username to preview and import public games. Your TomChess rating (Glicko-2) tracks each time control category separately. Only rated games played from the starting position in TomChess count, never imports or puzzles.
-- **Daily practice.** Combine due positions with fresh Lichess puzzles matched to your level and weak spots. There's also a daily puzzle and a three- or five-minute puzzle rush. Earn XP, levels, streaks and badges without a public leaderboard.
+- **Daily practice.** Combine due positions with fresh Lichess puzzles matched to your level and the weak spots from your recent games and puzzles; when two weaknesses are close, the days take turns. There's also a daily puzzle and a three- or five-minute puzzle rush. Earn XP, levels, streaks and badges without a public leaderboard. A hint costs a few XP, and a puzzle you open a hint for never changes your puzzle rating.
 - **Guided lessons.** Rehearse an opening repertoire for both colours, spot back-rank mates, or defend a rook ending. Endgame exercises use the Lichess tablebase to check whether you've kept a win or a draw.
 
-<a href="docs/screenshots/desktop-home.png"><img src="docs/screenshots/desktop-home.png" width="100%" alt="Desktop home screen with a game in progress, all five daily exercises complete, a lesson and recent games"></a>
+<a href="docs/screenshots/desktop-home.png"><img src="docs/screenshots/desktop-home.png" width="100%" alt="Desktop home screen in the dark theme with a game in progress, today's practice, a lesson, the rating card and recent games"></a>
+
+<a href="docs/screenshots/desktop-hint.png"><img src="docs/screenshots/desktop-hint.png" width="100%" alt="Desktop drill in the dark theme: after 6.Bb5 from your own game, hint 1 says Have a look at the captures and hint 2 asks whether your knight on f3 could capture something, with the knight circled"></a>
 
 *Return to a game in progress, open a lesson or revisit any of your recent games from the home screen.*
 

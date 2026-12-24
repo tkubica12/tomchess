@@ -1,7 +1,8 @@
-import type { KeyMoment, TryResult } from "../api/types";
+import type { Hint, KeyMoment, TryResult } from "../api/types";
 import { IconBranch, IconEye, IconRetry } from "../app/icons";
 import { figurine, turnOf } from "../lib/chess";
 import { t } from "../i18n";
+import { HintBox } from "../training/HintBox";
 import { ClassGlyph } from "./ClassGlyph";
 import { tMove } from "./CoachProse";
 import { Dots } from "./SummaryCard";
@@ -23,10 +24,14 @@ interface PracticeCardProps {
   onCancel: () => void;
   /** Play an alternative game on from the move just tried. */
   onPlayOn?: (() => void) | null;
+  /** On-click hints while trying (the card's own "Ukázat" is the step after them). */
+  hints?: Hint[];
+  onHint?: (hint: Hint) => void;
+  loadHint?: (level: number) => Promise<Hint>;
 }
 
 /** "Find the move": the decision with its answer covered, then the verdict on your attempt. */
-export function PracticeCard({ fen, kind, phase, result, error, onTry, onReveal, onShowSolution, onShowWhy, onCancel, onPlayOn }: PracticeCardProps) {
+export function PracticeCard({ fen, kind, phase, result, error, onTry, onReveal, onShowSolution, onShowWhy, onCancel, onPlayOn, hints = [], onHint, loadHint }: PracticeCardProps) {
   const color = t(turnOf(fen) === "white" ? "review.toMove.white" : "review.toMove.black");
   const number = movePrefix(fen).replace(/\.$/, "");
   return (
@@ -64,11 +69,14 @@ export function PracticeCard({ fen, kind, phase, result, error, onTry, onReveal,
                 {error}
               </p>
             )}
+            {onHint && loadHint && <HintBox key={fen} hints={hints} onHint={onHint} load={loadHint} onReveal={onShowSolution} cost={t("hint.cost.xp")} />}
             <div className="rv-practice__actions">
-              <button type="button" className="btn btn--quiet" onClick={onShowSolution}>
-                <IconEye />
-                {t("review.reveal")}
-              </button>
+              {!(onHint && loadHint) && (
+                <button type="button" className="btn btn--quiet" onClick={onShowSolution}>
+                  <IconEye />
+                  {t("review.reveal")}
+                </button>
+              )}
               <button type="button" className="btn btn--quiet" onClick={onCancel}>
                 {t("review.cancel")}
               </button>
@@ -91,6 +99,7 @@ export function PracticeCard({ fen, kind, phase, result, error, onTry, onReveal,
               </span>
               <p className="rv-verdict__text">
                 {result.accepted ? t("review.tryGood") : t("review.tryNotYet", { cls: t(classLabelKey(result.cls)) })}
+                {result.hinted && <span className="hint-chip">{t("hint.used")}</span>}
               </p>
               <span className="rv-verdict__move">
                 <span className="san san--chip">{figurine(result.san)}</span>
