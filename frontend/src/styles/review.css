@@ -1512,12 +1512,17 @@ button.san--best:hover {
   border-color: var(--card-ink-2);
 }
 
+/* The primary button's gold edge in both themes: a white rim on dark cards outshone the content. */
 .rv-branch[aria-pressed="true"] {
-  border-color: var(--card-ink);
+  border-color: #b48f1d;
   background: var(--tab-play);
   color: var(--tab-play-ink);
-  box-shadow: 0 3px 0 var(--card-ink);
+  box-shadow: 0 3px 0 #b48f1d;
   transform: translateY(-2px);
+}
+
+.rv-branch[aria-pressed="true"] .rv-branch__key {
+  background: color-mix(in srgb, var(--key) 72%, #000);
 }
 
 .rv-branch--better {
@@ -1636,6 +1641,11 @@ button.san--best:hover {
 .rv-verdict__glyph {
   grid-row: span 2;
   font-size: var(--step-3);
+}
+
+/* A verdict without a second line keeps one row, its title centred beside the mark. */
+.rv-verdict__glyph:nth-last-child(2) {
+  grid-row: auto;
 }
 
 .rv-verdict__text {

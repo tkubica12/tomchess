@@ -29,6 +29,13 @@ The source is public. The hosted app is **invitation-only**: sign in with a Goog
   <a href="docs/screenshots/mobile-hint-cs.png"><img src="docs/screenshots/mobile-hint-cs.png" width="300" alt="Czech interface on a phone: a drill from your own game where castling missed a chance. Hint 1 asks whether you can attack a piece that isn't safe, hint 2 circles the pawn on g2 and asks whether it could attack the bishop"></a>
 </p>
 
+**See what happened.** After you try one of your own mistakes, or show the solution, the explanation compares three moves from the same position: the best move, your try and the move from your game. Each one has its own line to replay, only as long as the point takes: one trade when that settles it, more moves when the point comes later. It also says whether material you give up comes back, and what to watch for next time. The **Position of the day** works the same way: a real position where the move that tempts players of your strength isn't the best one. After your try, you can play other moves against the bot or ask the coach about it.
+
+<p align="center">
+  <a href="docs/screenshots/mobile-explain.png"><img src="docs/screenshots/mobile-explain.png" width="300" alt="Dark theme on a phone: Fix a mistake with the board pinned at the top. Of the tabs Best move, Your try and Game move, Game move says that after 6.Bb5 the opponent moves the bishop to d6, material stays the same and the advantage is gone, with the line 6.Bb5 Bd6 7.Nc3 h6 to replay"></a>
+  <a href="docs/screenshots/mobile-position.png"><img src="docs/screenshots/mobile-position.png" width="300" alt="Czech interface on a phone: the Position of the day after a miss, with the theme Defence and the tabs Lesson, Try differently and Ask the coach. About 68% of players your strength would pick the tempting Ka3; the best move is the rook to c4"></a>
+</p>
+
 <p align="center">
   <a href="docs/screenshots/mobile-lesson.png"><img src="docs/screenshots/mobile-lesson.png" width="300" alt="Italian Game lesson on a phone with an arrow for 1.e4 and the explanation You take the centre and open the way for your queen and the bishop on f1"></a>
 </p>
@@ -68,12 +75,14 @@ Suppose you played Black and the game began **1. e4 c5 2. d4 Nc6 3. d5**. The wh
 
 ## What to practise next
 
-- **Your mistakes.** Selected positions return the next day. Solve them to extend the interval to 3, 7 and 14 days. Miss one and it comes back tomorrow. Solved with a hint, it comes back after the same interval, so you can still solve it alone next time.
+- **Your mistakes.** Selected positions return the next day. Solve them to extend the interval to 3, 7 and 14 days. Miss one and it comes back tomorrow. Solved with a hint, it comes back after the same interval, so you can still solve it alone next time. After every try, an explanation compares your move, the move from your game and the best one, with lines checked by Stockfish.
 - **Your patterns.** Your profile shows when you make mistakes, which tactics you miss and how time pressure affects your play. Link a Chess.com username to preview and import public games. Your TomChess rating (Glicko-2) tracks each time control category separately. Only rated games played from the starting position in TomChess count, never imports or puzzles.
-- **Daily practice.** Combine due positions with fresh Lichess puzzles matched to your level and the weak spots from your recent games and puzzles; when two weaknesses are close, the days take turns. There's also a daily puzzle and a three- or five-minute puzzle rush. Earn XP, levels, streaks and badges without a public leaderboard. A hint costs a few XP, and a puzzle you open a hint for never changes your puzzle rating.
+- **Daily practice.** Combine due positions with fresh Lichess puzzles matched to your level and the weak spots from your recent games and puzzles; when two weaknesses are close, the days take turns. There's also an optional two-to-five-minute **Position of the day**: a real Lichess position where the move players of your strength find tempting (Maia) isn't the best one (Stockfish); the themes take turns (a sacrifice, a defence, a quiet move, an endgame) with your weak spots, and the positions get a little harder as you solve them alone. After your try, a short lesson explains why the best move works and why the tempting one doesn't. You can try other moves against the bot or ask the coach. A three- or five-minute puzzle rush is there too. Earn XP, levels, streaks and badges without a public leaderboard. A hint costs a few XP, and a puzzle you open a hint for never changes your puzzle rating.
 - **Guided lessons.** Rehearse an opening repertoire for both colours, spot back-rank mates, or defend a rook ending. Endgame exercises use the Lichess tablebase to check whether you've kept a win or a draw.
 
 <a href="docs/screenshots/desktop-home.png"><img src="docs/screenshots/desktop-home.png" width="100%" alt="Desktop home screen in the dark theme with a game in progress, today's practice, a lesson, the rating card and recent games"></a>
+
+<a href="docs/screenshots/desktop-position.png"><img src="docs/screenshots/desktop-position.png" width="100%" alt="Desktop Position of the day in the light theme: after the tempting Ka3, the lesson says the best move is the rook to c4. You give up the rook, your king takes the queen and the b-pawn becomes a queen, with the best line to replay and the tip that a pawn close to promotion is a strong weapon"></a>
 
 <a href="docs/screenshots/desktop-hint.png"><img src="docs/screenshots/desktop-hint.png" width="100%" alt="Desktop drill in the dark theme: after 6.Bb5 from your own game, hint 1 says Have a look at the captures and hint 2 asks whether your knight on f3 could capture something, with the knight circled"></a>
 

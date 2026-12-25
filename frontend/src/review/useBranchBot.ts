@@ -29,17 +29,21 @@ interface Options {
   want: boolean;
   /** The answer to ``moves``; the caller keeps it only when the line is still the same. */
   onReply: (moves: string[], reply: BranchReply | { gameOver: string }) => void;
+  /** Asks another source than the game's bot (the position of the day); same answers and errors. */
+  ask?: (moves: string[], signal: AbortSignal) => Promise<BranchReply>;
 }
 
 /**
  * The opponent of an alternative game: the game's own bot answers the end of the line through the API (nothing is
  * stored). A sleeping server is woken first, a passing failure is asked again, and a lasting one waits for a retry.
  */
-export function useBranchBot({ gameId, anchorPly, moves, want, onReply }: Options): { phase: BotPhase; retry: () => void } {
+export function useBranchBot({ gameId, anchorPly, moves, want, onReply, ask }: Options): { phase: BotPhase; retry: () => void } {
   const app = useApp();
   const [phase, setPhase] = useState<BotPhase>("idle");
   const [attempt, setAttempt] = useState(0);
   const reply = useRef(onReply);
+  const source = useRef(ask);
+  source.current = ask;
   const ready = useRef(app.ensureReady);
   reply.current = onReply;
   ready.current = app.ensureReady;
@@ -61,7 +65,9 @@ export function useBranchBot({ gameId, anchorPly, moves, want, onReply }: Option
       if (signal.aborted) return;
       for (let tries = 0; ; tries++) {
         try {
-          const answer = await api.branchReply(gameId, { ply: anchorPly, moves }, signal);
+          const answer = source.current
+            ? await source.current(moves, signal)
+            : await api.branchReply(gameId, { ply: anchorPly, moves }, signal);
           await sleep(Math.max(0, MIN_THINK_MS - (Date.now() - started)), signal);
           if (signal.aborted) return;
           setPhase("idle");

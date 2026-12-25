@@ -543,6 +543,45 @@ export interface DrillResult {
   revealed?: boolean;
 }
 
+/** One compared move of a drill explanation, its line cut by teaching value (VYU-8). */
+export interface DrillExplainBranch {
+  /** First of ``roles``; one move can be the best one and the try at once, or the try and the game move. */
+  role: "best" | "attempt" | "played" | "tempting";
+  roles: DrillExplainBranch["role"][];
+  uci: string;
+  san: string;
+  cls: MoveClass | null;
+  /** What happens in ``line``, in the account language, without notation. */
+  text: string;
+  /** Exactly the plies the text talks about. */
+  line: Variant;
+  /** Material balance for the player in pawn units: at the start, at the end and lowest/highest in between. */
+  material: { start: number; end: number; low: number; high: number; change: number; temporary: boolean };
+  /** The engine's verdict after the move, for the player: a forced mate either way or a beginner category. */
+  outcome: "mate" | "winning" | "better" | "equal" | "worse" | "losing" | "mated";
+  /** ``settled``/``mate`` when the line has shown its point; ``open`` when it never settles and is shown to a quiet
+   *  ply of a readable length (the text then speaks of the engine's verdict); ``end``/``limit`` when even that
+   *  quiet ply is missing. */
+  reason: "settled" | "mate" | "open" | "end" | "limit";
+  settled: boolean;
+  /** Plies Stockfish added to the stored line. */
+  extended: number;
+}
+
+/** Why the best move works and what goes wrong after the try and after the game move (VYU-8). */
+export interface DrillExplanation {
+  v: number;
+  lang: "cs" | "en";
+  kind: "reveal" | "best" | "order" | "good" | "repeat" | "better";
+  headline: string;
+  branches: DrillExplainBranch[];
+  /** Moves almost as good as the best one. */
+  alternatives: { uci: string; san: string }[];
+  /** How to recognise it next time. */
+  tip: string;
+  polished: boolean;
+}
+
 /** A Lichess puzzle (CC0). The client first plays ``setup`` (the opponent's move), then the player solves. */
 export interface PuzzleView {
   id: string;
@@ -622,6 +661,8 @@ export interface TrainingState {
     complete: boolean;
     dailyPuzzle: string | null;
     dailyPuzzleDone: boolean;
+    /** The position of the day (it is ``dailyPuzzle``); the category only once it is played. */
+    position?: { category: PositionCategory | null; weakness: MotifCode | null; result: PositionResult | null } | null;
   };
   dueDrills: DrillCard[];
   drillCounts: { due: number; learning: number; mastered: number };
@@ -629,6 +670,36 @@ export interface TrainingState {
   progress: Progress;
   motifs: MotifTraining[];
   rush: { best3: number | null; best5: number | null };
+}
+
+// --------------------------------------------------- position of the day (0.6.0)
+
+export type PositionCategory =
+  | "weakness" | "sacrifice" | "poisoned" | "double" | "defence" | "quiet" | "deflection" | "endgame";
+/** Solved alone, solved after a hint, or missed / given up. */
+export type PositionResult = "solved" | "hinted" | "failed";
+
+/** Today's position: the opponent's last move as a non-revealing prompt; the rest only after the attempt. */
+export interface PositionOfDay {
+  day: string;
+  puzzle: PuzzleView;
+  prompt: { lead: string; ask: string };
+  done: boolean;
+  result: PositionResult | null;
+  /** The player's wrong first move, when they missed. */
+  attempt: string | null;
+  category: PositionCategory | null;
+  weakness: MotifCode | null;
+}
+
+/** The lesson after the attempt: the shared explanation plus what made the position worth it. */
+export interface PositionLesson extends DrillExplanation {
+  category: PositionCategory;
+  weakness: MotifCode | null;
+  result: PositionResult | null;
+  attempt: string | null;
+  /** The move players of the owner's strength are most tempted by (Maia), with its probability (0–1). */
+  tempting: { uci: string; san: string; prob: number } | null;
 }
 
 

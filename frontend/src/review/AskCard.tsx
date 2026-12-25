@@ -32,6 +32,8 @@ interface AskCardProps {
   activeVariant: Variant | null;
   onJump: (context: AskContext) => void;
   onShowLine: (variant: Variant, answer: CoachAnswer, asked: AskContext) => void;
+  /** Asks somewhere else than the game's coach route (the position of the day). */
+  ask?: (context: AskContext, question: string) => Promise<CoachAnswer>;
 }
 
 const MAX = 400;
@@ -41,7 +43,7 @@ function ContextLabel({ context }: { context: AskContext }) {
 }
 
 /** Free questions about the position on the board; every answer stays pinned to its position. */
-export function AskCard({ gameId, context, hidden, activeVariant, onJump, onShowLine }: AskCardProps) {
+export function AskCard({ gameId, context, hidden, activeVariant, onJump, onShowLine, ask }: AskCardProps) {
   const [question, setQuestion] = useState("");
   const [thread, setThread] = useState<Entry[]>([]);
   const [busy, setBusy] = useState(false);
@@ -57,7 +59,9 @@ export function AskCard({ gameId, context, hidden, activeVariant, onJump, onShow
     setQuestion("");
     setBusy(true);
     try {
-      const answer = await api.ask(gameId, { ply: asked.ply, moves: asked.moves, question: text });
+      const answer = ask
+        ? await ask(asked, text)
+        : await api.ask(gameId, { ply: asked.ply, moves: asked.moves, question: text });
       setThread((items) => items.map((item) => (item.id === id ? { ...item, answer } : item)));
     } catch (err) {
       const message = tCode("error", err instanceof ApiError ? err.code : null, "error.generic");
@@ -75,6 +79,9 @@ export function AskCard({ gameId, context, hidden, activeVariant, onJump, onShow
   };
 
   if (hidden) return null;
+  const last = thread[thread.length - 1];
+  /** Above the input only when the next question is about another position than the last answer. */
+  const moved = !last || last.context.ply !== context.ply || last.context.moves.join(" ") !== context.moves.join(" ");
   return (
     <section className="card rv-card rv-ask" aria-labelledby="rv-ask-title">
       <div className="card__head">
@@ -131,9 +138,11 @@ export function AskCard({ gameId, context, hidden, activeVariant, onJump, onShow
         <label className="sr-only" htmlFor="rv-ask-input">
           {t("ask.label")}
         </label>
-        <p className="rv-ask__at" aria-hidden="true">
-          <ContextLabel context={context} />
-        </p>
+        {moved && (
+          <p className="rv-ask__at" aria-hidden="true">
+            <ContextLabel context={context} />
+          </p>
+        )}
         <div className="rv-ask__row">
           <textarea
             id="rv-ask-input"

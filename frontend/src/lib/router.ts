@@ -13,6 +13,7 @@ export type Route =
   | { name: "puzzle"; id: string; mode: "training" | "daily" }
   | { name: "practice"; motif?: MotifCode }
   | { name: "rush"; minutes?: 3 | 5 }
+  | { name: "position" }
   | { name: "lessons" }
   | { name: "lesson"; id: string }
   | { name: "settings" }
@@ -37,6 +38,7 @@ export function parseRoute(pathname: string, search = ""): Route {
   }
   if (path === "/profil") return { name: "profile" };
   if (path === "/trenink") return { name: "training" };
+  if (path === "/trenink/pozice") return { name: "position" };
   if (path === "/trenink/zavod") {
     const minutes = new URLSearchParams(search).get("min");
     return minutes === "3" || minutes === "5" ? { name: "rush", minutes: Number(minutes) as 3 | 5 } : { name: "rush" };
@@ -77,6 +79,7 @@ export const paths = {
   puzzle: (id: string, mode: "training" | "daily" = "training") =>
     `/trenink/uloha/${encodeURIComponent(id)}${mode === "daily" ? "?mode=daily" : ""}`,
   practice: (motif?: MotifCode) => (motif ? `/trenink/ulohy?tema=${motif}` : "/trenink/ulohy"),
+  position: () => "/trenink/pozice",
   rush: (minutes?: 3 | 5) => (minutes ? `/trenink/zavod?min=${minutes}` : "/trenink/zavod"),
   lessons: () => "/lekce",
   lesson: (id: string) => `/lekce/${encodeURIComponent(id)}`,
