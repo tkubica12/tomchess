@@ -628,7 +628,7 @@ export const cs = {
   "position.tab.ask": "Zeptat se trenéra",
   "position.ask.atStart": "k pozici dne",
   "position.ask.note": "Zeptej se na cokoli o pozici. Když si v „Zkusit jinak“ zahraješ pár tahů, otázka se týká pozice po nich.",
-  "position.tempting": "Lákavý tah {move} by tu zvolilo asi {share} % hráčů tvé síly.",
+  "position.tempting": "Lákavý první nápad: {move}.",
   "position.lessonError": "Vysvětlení se teď nepodařilo připravit.",
   "position.play.hint": "Zahraj na šachovnici jakýkoli tah, třeba ten lákavý. Soupeř ti odpoví.",
   "position.play.yourMove": "Jsi na tahu.",

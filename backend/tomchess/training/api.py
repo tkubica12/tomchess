@@ -105,9 +105,10 @@ def register_training(app: FastAPI, repo, engines, store: ProgressStore, now,
         public = {k: plan[k] for k in ("drills", "puzzles", "done", "complete", "dailyPuzzle", "dailyPuzzleDone")}
         # Position of the day: its category only once it is played (the prompt never gives it away).
         position = plan.get("position")
+        done = plan["dailyPuzzleDone"]
         public["position"] = None if not position else {
-            "category": position["category"] if plan["dailyPuzzleDone"] else None,
-            "weakness": puzzle_motif(position.get("weakness")) if plan["dailyPuzzleDone"] else None,
+            "category": potd.shown_category(position, bank.get(position["id"])) if done else None,
+            "weakness": puzzle_motif(position.get("weakness")) if done else None,
             "result": position.get("result")}
         return {**public, "motif": puzzle_motif(plan["motif"])}
 
@@ -161,11 +162,36 @@ def register_training(app: FastAPI, repo, engines, store: ProgressStore, now,
             return second[0]
         return top
 
+    async def upgrade_plan(user_id: str, doc: dict) -> dict:
+        """Today's plan made before the position of the day (0.5): its daily puzzle becomes today's position under the
+        same ID, so hints, the done mark, XP, streak and rating stay as they are. A day already played keeps an unknown
+        result (nobody knows how it went); its lesson is told afresh. Safe to repeat."""
+        plan = doc.get("daily") or {}
+        p = bank.get(plan.get("dailyPuzzle") or "")
+        if plan.get("position") or p is None:
+            return doc
+        today = plan["day"]
+
+        def fn(fresh: dict):
+            current = fresh.get("daily") or {}
+            if current.get("day") != today or current.get("position") or current.get("dailyPuzzle") != p.id:
+                return False, None
+            position = potd.plain_position(p, fresh, bank)
+            position["opened"] = bool(current.get("dailyPuzzleDone"))
+            current["position"] = position
+            potd.remember(fresh, today, position)
+            return True, None
+
+        doc, _ = await store.update(user_id, fn)
+        if not (doc.get("daily") or {}).get("dailyPuzzleDone"):
+            position_of_day.schedule(user_id, today)
+        return doc
+
     async def ensure_plan(user_id: str, due: list[dict]) -> dict:
         today = store.today()
         doc = await store.load(user_id)
         if doc.get("daily") and doc["daily"]["day"] == today:
-            return doc
+            return await upgrade_plan(user_id, doc)
         ranked = await weak_motifs(user_id, doc)
         motif = day_motif(doc, ranked, today)
         rating = doc["puzzle"]["rating"]
@@ -451,9 +477,11 @@ def register_training(app: FastAPI, repo, engines, store: ProgressStore, now,
         doc = await store.load(user.user_id)
         return view(p, mode, plan_motif(doc, puzzle_id))
 
-    async def finish_puzzle(user_id: str, p, solved: bool, mode: str, extra=None, attempt: str | None = None) -> dict:
+    async def finish_puzzle(user_id: str, p, solved: bool, mode: str, extra=None, attempt: str | None = None,
+                            prefix: list[str] | None = None) -> dict:
         """Rating, XP and plan for a finished puzzle; ``extra(doc)`` adds ``(changed, gains, info)`` in the same write.
-        ``attempt`` is the player's wrong first move (the position of the day explains it)."""
+        ``attempt`` is the player's wrong move and ``prefix`` the correct moves before it (or before a revealed
+        solution): the position of the day explains it where it happened."""
         today = store.today()
 
         def fn(doc: dict):
@@ -485,7 +513,8 @@ def register_training(app: FastAPI, repo, engines, store: ProgressStore, now,
                     if plan.get("position"):
                         # The position of the day remembers how it went: the lesson and tomorrow's difficulty use it.
                         result = "failed" if not solved else "hinted" if helped else "solved"
-                        plan["position"].update({"result": result, "attempt": attempt, "opened": True})
+                        plan["position"].update({"result": result, "attempt": attempt, "prefix": list(prefix or []),
+                                                 "opened": True})
                         potd.record_result(doc, today, result)
                 done_now, plan_gains = finish_plan_item(doc, p.id, today)
                 plan_changed = plan_changed or done_now
@@ -523,7 +552,7 @@ def register_training(app: FastAPI, repo, engines, store: ProgressStore, now,
         """Give up and see the solution from the current move: the puzzle ends as not solved."""
         p = get_puzzle(puzzle_id)
         board_after(p, body.moves)
-        outcome = await finish_puzzle(user.user_id, p, False, body.mode)
+        outcome = await finish_puzzle(user.user_id, p, False, body.mode, prefix=body.moves)
         return {"correct": False, "done": True, "reply": None, "solution": list(p.moves[1 + len(body.moves):]),
                 "outcome": outcome}
 
@@ -535,8 +564,9 @@ def register_training(app: FastAPI, repo, engines, store: ProgressStore, now,
         result = check_move(p, body.moves, body.uci)
         result["outcome"] = None
         if result["done"]:
-            missed = None if result["correct"] or body.moves else body.uci
-            result["outcome"] = await finish_puzzle(user.user_id, p, result["correct"], body.mode, attempt=missed)
+            missed = None if result["correct"] else body.uci
+            result["outcome"] = await finish_puzzle(user.user_id, p, result["correct"], body.mode, attempt=missed,
+                                                    prefix=None if result["correct"] else body.moves)
         return result
 
     # ------------------------------------------------------------ puzzle rush
@@ -671,7 +701,7 @@ def register_training(app: FastAPI, repo, engines, store: ProgressStore, now,
         doc = await store.load(user_id)
         plan = doc.get("daily")
         if plan and plan["day"] == store.today():
-            return doc
+            return await upgrade_plan(user_id, doc)
         await drill_cards.backfill(repo, store, user_id, now())
         t = now()
         due = sorted((c for c in await repo.query(user_id, "drill") if c["status"] == "learning" and c["due"] <= t),

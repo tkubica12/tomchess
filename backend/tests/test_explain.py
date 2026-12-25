@@ -148,6 +148,31 @@ def test_a_settled_point_too_deep_for_a_phone_is_shown_as_an_open_line():
     assert taught.end == taught.start
 
 
+# White loses the h-pawn at once; only on ply 11 does the rook win a pawn back, attacking the bishop, which retreats.
+LATE = "1k5r/p4b2/8/8/8/8/7P/R3K3 w - - 0 1"
+LATE_PV = "e1d1 h8h2 d1c1 h2g2 c1b1 g2h2 b1c1 h2g2 c1b1 b8c8 a1a7 f7e6 b1c1 c8d8".split()
+
+
+def test_a_loss_won_back_after_the_usual_limit_is_shown_to_the_return_and_the_answer_it_forces():
+    taught = explain.cut(chess.Board(LATE), LATE_PV)
+    assert taught.reason == "settled" and explain.SHOW_MAX < taught.n <= explain.MAX_PLIES
+    assert taught.san[-2:] == ["Rxa7", "Be6"] and taught.low == taught.start - 1 and taught.end == taught.start
+    # Another pawn lost later is no point of its own: the line stops once the first loss is shown.
+    worse = explain.cut(chess.Board("1k5r/p4b2/8/8/8/P7/7P/R3K3 w - - 0 1"),
+                        "e1d1 h8h2 d1c1 h2g2 c1b1 g2h2 b1c1 h2g2 c1b1 g2g3 b1c2 g3a3 c2b2 a3a6".split())
+    assert (worse.san, worse.reason) == (["Kd1", "Rxh2"], "settled")
+
+
+def test_a_line_whose_data_ends_down_material_is_extended_only_when_the_engine_sees_more_in_it():
+    known = LATE_PV[:8]
+    engine = Scripted(LATE_PV[8:])
+    taught = asyncio.run(explain.teaching_line(engine, chess.Board(LATE), known, score=score(0)))
+    assert engine.calls == 1 and taught.extended == 6 and taught.san[-2:] == ["Rxa7", "Be6"]
+    lost = Scripted(LATE_PV[8:])
+    taught = asyncio.run(explain.teaching_line(lost, chess.Board(LATE), known, score=score(-400)))
+    assert lost.calls == 0 and taught.end == taught.start - 1
+
+
 def test_stockfish_extends_an_unfinished_line_in_the_same_branch_and_stops_once_it_is_settled():
     board = chess.Board(TRADE)
     engine = Scripted(["e8d8", "e1e2", "d8e7"])
@@ -185,7 +210,7 @@ def test_a_planned_move_played_too_early_is_explained_as_move_order(lang, headli
     comparison, rendered = explained(ORDER, [line(ORDER, ORDER_BEST, -60)], -60, lang,
                                      attempt=line(ORDER, ORDER_TRY, -160),
                                      played=line(ORDER, ORDER_GAME, -170), played_cls="mistake")
-    assert comparison.order == {"uci": "h2h3", "index": 2, "roles": ["attempt"]}
+    assert comparison.order == {"uci": "h2h3", "index": 2, "roles": ["attempt"], "contrast": None}
     assert rendered["kind"] == "order" and rendered["headline"] == headline and tip in rendered["tip"]
     best, tried, game = (branch(rendered, r) for r in ("best", "attempt", "played"))
     assert best["material"]["temporary"] and temporary in best["text"]
@@ -193,6 +218,39 @@ def test_a_planned_move_played_too_early_is_explained_as_move_order(lang, headli
     assert tried["line"]["san"] == ["h3", "Bd7", "b4", "Nxa4"] and not tried["material"]["temporary"]
     assert order in tried["text"] and gone in tried["text"] and temporary not in tried["text"]
     assert game["line"]["san"] == ["Kf1", "Nxa4"] and game["cls"] == "mistake" and gone in game["text"]
+
+
+@pytest.mark.parametrize("lang, covers, taken, tip", [
+    ("cs", "Střelec z d7 pak kryje jezdce na a4.",
+     "V nejlepší variantě soupeř po tvém prvním tahu táhne jezdcem na d7, takže střelec tam pak už ustoupit nemůže.",
+     "ve správném pořadí si soupeřovy figury navzájem zaberou pole"),
+    ("en", "From d7, the bishop then protects the knight on a4.",
+     "In the best line, your opponent moves the knight to d7 after your first move, so the bishop can no longer "
+     "retreat there.", "in the right order, your opponent’s pieces take each other’s squares"),
+])
+def test_move_order_is_explained_by_the_square_the_first_retreat_takes_from_the_second_piece(lang, covers, taken, tip):
+    # b4 hits the knight, whose retreat to d7 takes the square from the bishop h3 hits next; h3 first lets the bishop
+    # retreat to d7 and protect the knight on a4.
+    fen = "6k1/5ppp/8/2n5/6b1/4P3/1P3PPP/R5K1 w - - 0 1"
+    best = line(fen, ["b2b4", "c5d7", "h2h3", "g4h5", "g2g4", "h5g6", "a1a7", "d7f6"], 120)
+    comparison, rendered = explained(fen, [best], 120, lang,
+                                     attempt=line(fen, ["h2h3", "g4d7", "b2b4", "c5a4", "a1a2", "g8f8"], 20))
+    assert comparison.order["contrast"] == {"piece": "bishop", "square": "d7", "retreat": True, "kind": "occupied",
+                                            "by": "knight", "mine": False, "after": 1,
+                                            "covers": {"piece": "knight", "square": "a4"}}
+    text = branch(rendered, "attempt")["text"]
+    assert covers in text and taken in text and text.index(covers) < text.index(taken)
+    assert rendered["kind"] == "order" and tip in rendered["tip"]
+
+
+@pytest.mark.parametrize("lang, wrong", [("cs", "pořadí"), ("en", "order")])
+def test_a_move_the_best_line_only_plays_after_winning_material_is_not_the_right_idea_too_early(lang, wrong):
+    # The knight takes the rook first; the pawn push comes later in the same line, but it is no part of the point.
+    fen = "5k2/4N3/8/3r4/P7/8/8/7K w - - 0 1"
+    best = line(fen, ["e7d5", "f8e8", "a4a5", "e8d7"], 900)
+    comparison, rendered = explained(fen, [best], 900, lang, attempt=line(fen, ["a4a5", "f8e7", "a5a6", "d5a5"], -500))
+    assert comparison.order is None and rendered["kind"] != "order"
+    assert wrong not in rendered["headline"] + branch(rendered, "attempt")["text"] + rendered["tip"]
 
 
 @pytest.mark.parametrize("lang, won, kept", [("cs", "Získáš jezdce.", "Materiál zůstane stejný."),

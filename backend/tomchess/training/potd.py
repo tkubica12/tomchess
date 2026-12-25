@@ -20,6 +20,7 @@ import chess
 
 from ..analysis.classify import ep, mate_for
 from ..analysis.evaluate import line_dict
+from . import hints
 from .progress import MOTIF_THEMES
 from .puzzles import Puzzle, PuzzleBank
 
@@ -98,12 +99,22 @@ def matches(category: str, p: Puzzle, weak: frozenset[str] = frozenset()) -> boo
     return bool(p.themes & CATEGORY_THEMES[category])
 
 
-def category_of(p: Puzzle) -> str:
-    """The category a puzzle shows best, for a pick made outside its planned category."""
+def category_of(p: Puzzle) -> str | None:
+    """The category a puzzle's own themes support, for a pick made outside its planned category (or a planned
+    "poisoned" the engines did not confirm); None when no theme supports one (no theme is then named)."""
     for category in ("sacrifice", "double", "defence", "quiet", "deflection"):
         if p.themes & CATEGORY_THEMES[category]:
             return category
-    return "endgame" if is_endgame(p.themes) else "sacrifice" if "sacrifice" in p.themes else "double"
+    return "endgame" if is_endgame(p.themes) else None
+
+
+def shown_category(position: dict, p: Puzzle | None) -> str | None:
+    """The theme the player is told: a planned "poisoned" only once Stockfish confirmed the tempting capture loses
+    (otherwise what the puzzle's themes support)."""
+    category = position.get("category")
+    if category == "poisoned" and not (position.get("reason") or {}).get("poisoned"):
+        return category_of(p) if p else None
+    return category
 
 
 # ------------------------------------------------------------------ history, rotation and difficulty
@@ -233,7 +244,8 @@ ASK = {"cs": "Jak odpovíš? Najdi nejlepší pokračování – první nápad n
 
 def _attacked(before: chess.Board, after: chess.Board, move: chess.Move) -> int | None:
     """The most valuable piece of the player (not a pawn or the king) the moved piece newly attacks when that is a
-    real threat: a more valuable piece, or one left without a defender."""
+    real threat: a more valuable piece, or one left without a defender. A pinned piece threatens nothing off the line
+    of its pin (it could not take without exposing its king)."""
     me = after.turn
     mover = after.piece_at(move.to_square)
     if mover is None:
@@ -245,6 +257,8 @@ def _attacked(before: chess.Board, after: chess.Board, move: chess.Move) -> int 
         if piece is None or piece.color != me or piece.piece_type in (chess.PAWN, chess.KING):
             continue
         if square in old and before.piece_at(move.from_square) == mover:
+            continue
+        if not hints._threatens(after, move.to_square, square):
             continue
         if VALUES[piece.piece_type] > VALUES[mover.piece_type] or not after.is_attacked_by(me, square):
             if best is None or VALUES[piece.piece_type] > VALUES[best]:
@@ -320,33 +334,30 @@ def _san_line(board: chess.Board, ucis: list[str]) -> list[str]:
     return out
 
 
-def solution_line(board: chess.Board, p: Puzzle, sf: dict | None) -> dict:
-    """The puzzle's own solution as a line dict: Stockfish's score and, where its line agrees with the puzzle, its
-    continuation; the puzzle's moves otherwise (a mate counts as one)."""
-    own = list(p.moves[1:])
+def solution_line(board: chess.Board, own: list[str], sf: dict) -> dict:
+    """The puzzle's own solution ``own`` from ``board`` as a line dict with Stockfish's score for its first move and,
+    where Stockfish's line agrees with the puzzle, its continuation (the puzzle's moves otherwise)."""
     pv = own
-    if sf and sf.get("pv") and sf["pv"][:len(own)] == own:
+    if sf.get("pv") and sf["pv"][:len(own)] == own:
         pv = sf["pv"]
     sans = _san_line(board, pv)
     pv = pv[:len(sans)]
-    score = sf or synthetic_score(board, p)
-    return {"uci": own[0], "san": sans[0], "pv": pv, "pvSan": sans, "cp": score.get("cp"), "mate": score.get("mate"),
-            "wdl": list(score.get("wdl") or [0, 1000, 0])}
+    return {"uci": own[0], "san": sans[0], "pv": pv, "pvSan": sans, "cp": sf.get("cp"), "mate": sf.get("mate"),
+            "wdl": list(sf.get("wdl") or [0, 1000, 0])}
 
 
-def synthetic_score(board: chess.Board, p: Puzzle) -> dict:
-    """A plain winning score for the solver when no engine is at hand (the bank's solutions win)."""
-    sign = 1 if board.turn == chess.WHITE else -1
-    mate = next((int(t[6:]) for t in p.themes if t.startswith("mateIn") and t[6:].isdigit()), None)
-    if mate is not None or "mate" in p.themes:
-        n = mate or max(1, (len(p.moves) - 1 + 1) // 2)
-        return {"cp": None, "mate": sign * n, "wdl": [1000, 0, 0] if sign > 0 else [0, 0, 1000]}
-    return {"cp": sign * 500, "mate": None, "wdl": [950, 40, 10] if sign > 0 else [10, 40, 950]}
-
-
-def offline_lines(p: Puzzle) -> list[dict]:
-    board = start_board(p)
-    return [solution_line(board, p, None)]
+async def verified_lines(engines, board: chess.Board, own: list[str]) -> list[dict] | None:
+    """Stockfish's lines from ``board`` with the puzzle's solution ``own`` first, scored by Stockfish itself; None
+    when Stockfish gives no line for the solution (it is then never presented as its verdict)."""
+    top = await engines.deep_eval(board, depth=DEPTH, max_time_s=STEP_S, multipv=3)
+    lines = [line_dict(board, t) for t in top if t.pv]
+    if not lines or not own:
+        return None
+    sf = await _line_for(engines, board, lines, chess.Move.from_uci(own[0]))
+    if sf is None:
+        return None
+    sol = solution_line(board, own, sf)
+    return [sol] + [ln for ln in lines if ln["uci"] != sol["uci"]]
 
 
 def maia_elo(rating: float) -> int:
@@ -378,18 +389,15 @@ async def rank(engines, p: Puzzle, elo: int, category: str | None = None) -> dic
     board = start_board(p)
     color = "white" if board.turn == chess.WHITE else "black"
     solution = chess.Move.from_uci(p.moves[1])
-    top = await engines.deep_eval(board, depth=DEPTH, max_time_s=STEP_S, multipv=3)
-    lines = [line_dict(board, t) for t in top if t.pv]
-    if not lines:
+    stored = await verified_lines(engines, board, list(p.moves[1:]))
+    if stored is None:
         return None
-    sf_solution = await _line_for(engines, board, lines, solution)
-    if sf_solution is None:
-        return None
-    sol = solution_line(board, p, sf_solution)
-    best_ep = max(ep(ln, color) for ln in lines + [sol])
+    sol = stored[0]
+    best_ep = max(ep(ln, color) for ln in stored)
     sol_ep = ep(sol, color)
     if best_ep - sol_ep > MAX_LOSS and not mate_for(sol, color):
         return None
+    lines = stored[1:]
     human = await engines.human_moves(board, elo, k=5)
     probs = {m.uci(): float(pr) for m, pr in human}
     p_sol = probs.get(solution.uci(), 0.0)
@@ -409,7 +417,6 @@ async def rank(engines, p: Puzzle, elo: int, category: str | None = None) -> dic
             tempting = {"uci": move.uci(), "san": board.san(move), "prob": round(prob, 3), "line": line,
                         "gap": round(gap, 3), "capture": board.is_capture(move)}
             break
-    stored = [sol] + [ln for ln in lines if ln["uci"] != sol["uci"]]
     extra = 0.05 * min(2, max(0, p.plies - 1))
     if tempting is None:
         return {"id": p.id, "score": round(0.01 + extra * 0.2, 4), "tempting": None, "lines": stored,

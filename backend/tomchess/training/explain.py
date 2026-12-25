@@ -27,7 +27,7 @@ from . import hints
 
 log = logging.getLogger(__name__)
 
-VERSION = 5
+VERSION = 7
 MAX_PLIES = 16
 MIN_PLIES = 2
 QUIET_PLIES = 4
@@ -39,6 +39,8 @@ EXTEND_DEPTH = 14
 EXTEND_STEP_S = 0.6
 EXTEND_BUDGET_S = 1.5
 TOTAL_BUDGET_S = 3.5
+# A line that ends down material is extended when the engine rates it at least this much better than its material.
+MISLEADS_CP = 100
 LOCK_GRACE_S = 1.0
 CLOSE_EP = 0.03
 POLISH_TIMEOUT_S = 10.0
@@ -160,6 +162,21 @@ def _gained(curve: list[int], safe: list[bool], floor: int, top: int, upto: int)
     return None
 
 
+def _late_point(curve: list[int], quiet: list[bool], shown: int) -> bool:
+    """A settled cut beyond ``SHOW_MAX`` still shows the line's point when stopping at the limit would cut it: the
+    material at the last quiet ply within the limit is turned back by the end (a loss won back, a gain given back),
+    or the line's first material change starts within the limit and only settles later. A later change in the same
+    direction, after the point is shown, is not worth the extra plies."""
+    q = max((k for k in range(min(shown, SHOW_MAX + 1)) if quiet[k]), default=0)
+    before, after = curve[q] - curve[0], curve[shown] - curve[q]
+    if not after:
+        return False
+    if before:
+        return (before > 0) != (after > 0)
+    still = all(curve[k] == curve[0] for k in range(q + 1) if quiet[k])
+    return still and any(curve[k] != curve[q] for k in range(q + 1, SHOW_MAX + 1))
+
+
 def cut(board: chess.Board, pv: list[str], *, max_plies: int = MAX_PLIES, keep: int = 0,
         extended: int = 0) -> TeachLine:
     """Where a known line has shown its point (pure, no engine).
@@ -169,10 +186,11 @@ def cut(board: chess.Board, pv: list[str], *, max_plies: int = MAX_PLIES, keep: 
     temporary loss and its regain are both shown, but a later even exchange is not), at least ``MIN_PLIES`` and
     ``keep`` plies, and ``QUIET_PLIES`` when the material never changes. When the known line ends unsettled (checks
     at its end, say) but its material stopped changing at a quiet ply and stays so for ``STABLE_PLIES`` more plies,
-    that ply is the settled cut. A cut longer than ``SHOW_MAX`` (or none) gives way to the first ply where the mover
-    has won material for good (the rest only adds to it). Otherwise the line is ``open``: shown to its last quiet ply
-    within ``SHOW_PLIES`` (or the first one within ``SHOW_MAX``), and its text speaks of the engine's evaluation, not
-    the final material.
+    that ply is the settled cut. A cut longer than ``SHOW_MAX`` stays when its point started within the limit
+    (``_late_point``: a loss won back, an exchange begun); otherwise (or with no cut) it gives way to the first ply
+    where the mover has won material for good (the rest only adds to it). Otherwise the line is ``open``: shown to
+    its last quiet ply within ``SHOW_PLIES`` (or the first one within ``SHOW_MAX``), and its text speaks of the
+    engine's evaluation, not the final material.
     """
     mover = board.turn
     moves, sans = _legal(board, pv, max_plies)
@@ -204,7 +222,7 @@ def cut(board: chess.Board, pv: list[str], *, max_plies: int = MAX_PLIES, keep: 
         stable = 1 + max((k for k in range(n + 1) if curve[k] != final), default=-1)
         floor = max(MIN_PLIES, keep, stable, QUIET_PLIES if stable == 0 else 0)
         shown = next((k for k in range(floor, n - STABLE_PLIES + 1) if quiet[k]), None)
-    if shown is not None and shown <= SHOW_MAX:
+    if shown is not None and (shown <= SHOW_MAX or _late_point(curve, quiet, shown)):
         return TeachLine(moves, sans, curve, shown, "settled", extended)
     if shown is None:
         gain = _gained(curve, safe, max(MIN_PLIES, keep), n - STABLE_PLIES, n)
@@ -212,6 +230,14 @@ def cut(board: chess.Board, pv: list[str], *, max_plies: int = MAX_PLIES, keep: 
         gain = _gained(curve, safe, max(MIN_PLIES, keep), shown, shown)
     if gain is not None:
         return TeachLine(moves, sans, curve, gain, "settled", extended)
+    # The point (a loss, say) is already shown within the limit and the rest of the line only goes the same way.
+    q = max(k for k in range(min(n, SHOW_MAX) + 1) if quiet[k])
+    later = curve[q:]
+    if q < n and curve[q] != curve[0] and q >= max(MIN_PLIES, keep) and \
+            (max(later) <= curve[q] if curve[q] < curve[0] else min(later) >= curve[q]):
+        early = cut(board, moves[:q], max_plies=q, keep=keep)
+        if early.settled:
+            return TeachLine(moves, sans, curve, early.n, "settled", extended)
     low = min(n, max(MIN_PLIES, keep))
     high = max(low, SHOW_PLIES)
     shown = next((k for k in range(min(n, high), low - 1, -1) if quiet[k]), None)
@@ -258,12 +284,20 @@ def mate_plies(score: dict | None, mover: chess.Color) -> int | None:
     return 2 * theirs if theirs else None
 
 
-def _wants_more(line: TeachLine, mate: int | None, max_plies: int) -> bool:
+def _wants_more(line: TeachLine, mate: int | None, max_plies: int, mover: chess.Color = chess.WHITE,
+                score: dict | None = None) -> bool:
+    """The known line may not have shown its point yet: it ends unsettled, before the mate its score announces, or
+    with less material than at the start while the engine rates it clearly better than that material (the data may
+    end just before the material comes back)."""
     known = len(line.full)
     if known >= max_plies or line.reason == "mate":
         return False
     if not line.settled or known < MIN_PLIES:
         return True
+    if line.curve[known] < line.start and score and score.get("mate") is None and score.get("cp") is not None:
+        cp = score["cp"] if mover == chess.WHITE else -score["cp"]
+        if cp >= 100 * line.curve[known] + MISLEADS_CP:
+            return True
     return mate is not None and mate <= max_plies and known < mate
 
 
@@ -279,7 +313,7 @@ async def teaching_line(engines, board: chess.Board, pv: list[str], *, score: di
     deadline = loop.time() + budget_s
     mate = mate_plies(score, board.turn)
     for _ in range(rounds):
-        if not _wants_more(line, mate, max_plies):
+        if not _wants_more(line, mate, max_plies, board.turn, score):
             break
         left = deadline - loop.time()
         if left <= 0.05:
@@ -298,7 +332,11 @@ async def teaching_line(engines, board: chess.Board, pv: list[str], *, score: di
         more = _legal(end, found[0].pv if found else [], max_plies - len(line.full))[0]
         if not more:
             break
-        line = cut(board, line.full + more, max_plies=max_plies, keep=keep, extended=line.extended + len(more))
+        longer = cut(board, line.full + more, max_plies=max_plies, keep=keep, extended=line.extended + len(more))
+        if line.settled and not longer.settled:
+            # The point was shown; what follows only changes material later and must not blur it.
+            break
+        line = longer
     return line
 
 
@@ -478,13 +516,58 @@ def _draw(board: chess.Board, moves: list[str]) -> str | None:
 
 
 def _order(best: TeachLine, board: chess.Board, uci: str) -> int | None:
-    """Index of ``uci`` among the mover's later moves of the best line, the same piece making the same move."""
+    """Index of ``uci`` among the mover's later moves of the best line, the same piece making the same move, while
+    it still belongs to the plan: played before the best line has won anything (after the point it is just a move)."""
     piece = board.piece_at(chess.Move.from_uci(uci).from_square)
     boards = _boards(board, best.full)
+    start = balance(board, board.turn)
     for k in range(2, len(best.full), 2):
         if best.full[k] == uci and boards[k].piece_at(chess.Move.from_uci(uci).from_square) == piece:
-            return k
+            return k if balance(boards[k], board.turn) <= start else None
     return None
+
+
+def _contrast(board: chess.Board, best: TeachLine, k: int, tried: TeachLine) -> dict | None:
+    """What the board shows about the move played too early, from the two lines as they are shown: the opponent's
+    answer to it in the tried line is not even possible at the same moment of the best line, because their own piece
+    already went to its square (or something stands in the way), and what that answer then protects in the tried
+    line. Only facts of these lines, never a claim that a move is forced."""
+    if len(tried.moves) < 2 or best.n < k + 1:
+        return None
+    first, answer = (chess.Move.from_uci(u) for u in tried.moves[:2])
+    seen = _boards(board, tried.moves)
+    piece = seen[1].piece_at(answer.from_square)
+    if piece is None:
+        return None
+    attacked = answer.from_square in seen[1].attacks(first.to_square)
+    out: dict = {"piece": chess.piece_name(piece.piece_type), "square": chess.square_name(answer.to_square),
+                 "retreat": attacked, "kind": None, "covers": None}
+    there = _boards(board, best.full[:k + 1])[k + 1]
+    if best.full[k + 1] != answer.uci() and there.piece_at(answer.from_square) == piece \
+            and not there.is_pseudo_legal(answer):
+        occupant = there.piece_at(answer.to_square)
+        if occupant is not None and occupant.color == piece.color:
+            arrived = max((j for j in range(1, k + 1, 2)
+                           if chess.Move.from_uci(best.full[j]).to_square == answer.to_square), default=None)
+            if arrived is not None:
+                out.update(kind="occupied", by=chess.piece_name(occupant.piece_type), mine=False,
+                           after=(arrived - 1) // 2 + 1)
+        elif occupant is None and seen[1].piece_at(answer.to_square) is None:
+            wall = next((sq for sq in chess.SquareSet(chess.between(answer.from_square, answer.to_square))
+                         if there.piece_at(sq) and not seen[1].piece_at(sq)), None)
+            if wall is not None:
+                blocker = there.piece_at(wall)
+                out.update(kind="blocked", by=chess.piece_name(blocker.piece_type), at=chess.square_name(wall),
+                           mine=blocker.color != piece.color)
+    if tried.n >= 4:
+        later = chess.Move.from_uci(tried.moves[3])
+        b4 = seen[4]
+        guarded = b4.piece_at(later.to_square)
+        if b4.piece_at(answer.to_square) == piece and guarded is not None and guarded.color == piece.color \
+                and later.to_square in b4.attacks(answer.to_square) \
+                and b4.is_attacked_by(not piece.color, later.to_square):
+            out["covers"] = {"piece": chess.piece_name(guarded.piece_type), "square": chess.square_name(later.to_square)}
+    return out if out["kind"] or out["covers"] else None
 
 
 def _close(lines: list[dict], best: dict, color: str) -> list[dict]:
@@ -530,13 +613,13 @@ def outcome(score: dict | None, color: str) -> str:
 
 async def compare(engines, fen: str, lines: list[dict], *, score: dict | None = None, attempt: dict | None = None,
                   played: dict | None = None, played_cls: str | None = None, tempting: dict | None = None,
-                  extend: bool = True, budget_s: float = TOTAL_BUDGET_S) -> Comparison:
+                  extend: bool = True, budget_s: float = TOTAL_BUDGET_S, keep: int = 0) -> Comparison:
     """Facts of every compared branch from ``fen``.
 
     ``lines`` are the stored engine lines of the position, best first (``{uci, san, pv, pvSan, cp, mate, wdl}``);
     ``attempt``, ``played`` and ``tempting`` are line dicts of the same shape for those moves (``None`` when absent).
     A move equal to another role's move is one branch with several roles. ``engines=None`` or ``extend=False`` cut
-    the known lines only.
+    the known lines only. ``keep`` is the least number of plies the best line shows (a puzzle's whole solution).
     """
     if not lines:
         raise ValueError("no engine lines")
@@ -563,7 +646,7 @@ async def compare(engines, fen: str, lines: list[dict], *, score: dict | None = 
 
     known_best = cut(board, best_line.get("pv") or [best_line["uci"]])
     order = None
-    keep = 0
+    keep = min(keep, len(best_line.get("pv") or []), MAX_PLIES)
     for roles, line in merged[1:]:
         k = _order(known_best, board, line["uci"])
         if k is not None:
@@ -590,6 +673,10 @@ async def compare(engines, fen: str, lines: list[dict], *, score: dict | None = 
         branch = Branch(roles[0], roles, line["uci"], line["san"], _line_score(line), ep(line, color), loss, cls, teach)
         branch.facts = _branch_facts(board, branch)
         branches.append(branch)
+    if order is not None:
+        best = next(b for b in branches if "best" in b.roles)
+        tried = next(b for b in branches if b.uci == order["uci"])
+        order["contrast"] = _contrast(board, best.line, order["index"], tried.line)
     return Comparison(fen, mover, branches, _close(lines, best_line, color),
                       attempt["uci"] if attempt else None, order)
 
@@ -1135,6 +1222,9 @@ def _other_text(c: Comparison, board: chess.Board, branch: Branch, en: bool) -> 
     if len(line.moves) >= 2:
         after = _boards(board, line.moves[:1])[1]
         parts.append((1, _sentence(after, line.moves[1], False, en, lead[1] if en else lead[0], pawns=True)))
+    contrast = (c.order or {}).get("contrast") if ordered else None
+    if contrast:
+        parts += _contrast_text(contrast, en)
     dropped = _dropped(c, branch)
     reference = best is not None and best.line.settled and best.line.reason != "mate"
     if line.reason == "mate":
@@ -1161,7 +1251,52 @@ def _other_text(c: Comparison, board: chess.Board, branch: Branch, en: bool) -> 
     else:
         parts.append((2, _drop_text(c, branch, en, alone=True) if dropped else
                       _cap(_state(branch, en, engine=True)) + "."))
-    return _pick(parts, 4)
+    return _pick(parts, 5 if contrast else 4)
+
+
+# Locative of Czech ordinals ("po tvém druhém tahu").
+ORDINALS_LOC_CS = {1: "prvním", 2: "druhém", 3: "třetím", 4: "čtvrtém", 5: "pátém", 6: "šestém", 7: "sedmém",
+                   8: "osmém"}
+
+
+def _contrast_text(contrast: dict, en: bool) -> list[tuple[int, str]]:
+    """The board facts of a move played too early: the square the opponent's answer goes to is taken (or blocked)
+    at that moment of the best line, and what that answer protects in the tried line."""
+    parts: list[tuple[int, str]] = []
+    kind = chess.PIECE_NAMES.index(contrast["piece"])
+    square = contrast["square"]
+    covers = contrast.get("covers")
+    if covers:
+        guarded = chess.PIECE_NAMES.index(covers["piece"])
+        parts.append((2, f"From {square}, the {NAMES_EN[kind]} then protects the {NAMES_EN[guarded]} on "
+                         f"{covers['square']}." if en else
+                      f"{_cap(claims.CS[kind][0])} z {square} pak kryje {claims.CS[guarded][1]} na "
+                      f"{covers['square']}."))
+    if contrast["kind"] == "occupied":
+        by = chess.PIECE_NAMES.index(contrast["by"])
+        n = contrast["after"]
+        if en:
+            go = "retreat" if contrast["retreat"] else "go"
+            parts.append((1, f"In the best line, your opponent moves the {NAMES_EN[by]} to {square} after your "
+                             f"{ORDINALS_EN.get(n, f'{n}th')} move, so the {NAMES_EN[kind]} can no longer {go} "
+                             f"there."))
+        else:
+            when = f"po tvém {ORDINALS_LOC_CS[n]} tahu" if n in ORDINALS_LOC_CS else f"po tvém {n}. tahu"
+            go = "ustoupit nemůže" if contrast["retreat"] else "nemůže"
+            parts.append((1, f"V nejlepší variantě soupeř {when} táhne {INSTR[by]} na {square}, takže "
+                             f"{claims.CS[kind][0]} tam pak už {go}."))
+    elif contrast["kind"] == "blocked":
+        by = chess.PIECE_NAMES.index(contrast["by"])
+        if en:
+            owner = "your" if contrast["mine"] else "the opponent’s"
+            parts.append((1, f"In the best line, {owner} {NAMES_EN[by]} on {contrast['at']} is in the way, so the "
+                             f"{NAMES_EN[kind]} can no longer get to {square}."))
+        else:
+            male = claims.CS[by][4] == "m"
+            owner = ("tvůj" if male else "tvoje") if contrast["mine"] else ("soupeřův" if male else "soupeřova")
+            parts.append((1, f"V nejlepší variantě stojí v cestě {owner} {claims.CS[by][0]} na {contrast['at']}, "
+                             f"takže se {claims.CS[kind][0]} na {square} už nedostane."))
+    return parts
 
 
 def _versus(best: Branch, branch: Branch, en: bool) -> str | None:
@@ -1187,6 +1322,10 @@ TIPS = {
                       "quiet moves after."),
     "order": ("Na pořadí tahů záleží: u každého tahu z plánu si zkontroluj, jak ti soupeř může hned odpovědět.",
               "Move order matters: for every move of your plan, check how your opponent can answer it right away."),
+    "order_square": ("Na pořadí tahů záleží: sleduj, kam můžou napadené figury ustoupit – ve správném pořadí si "
+                     "soupeřovy figury navzájem zaberou pole.",
+                     "Move order matters: watch where attacked pieces can retreat – in the right order, your "
+                     "opponent’s pieces take each other’s squares."),
     "missed_mate": ("Před každým tahem projdi všechny šachy a braní – může mezi nimi být mat.",
                     "Before every move, go through all checks and captures – one of them may lead to mate."),
     "greedy": ("Materiál navíc nestojí za ztrátu výhody – než něco sebereš, zkontroluj, co tím dostane soupeř.",
@@ -1257,6 +1396,9 @@ def _tip(c: Comparison) -> str:
     board = chess.Board(c.fen)
     motif = (best.facts.get("idea") or {}).get("motif") if best else None
     if c.order is not None:
+        contrast = c.order.get("contrast") or {}
+        if contrast.get("kind") == "occupied" and contrast.get("retreat"):
+            return "order_square"
         tried = c.branch(c.order["roles"][0])
         forcing = (tried.facts.get("first") or {}) if tried else {}
         return "order_forcing" if motif in FORCING and not (forcing.get("check") or forcing.get("targets")) \
@@ -1317,6 +1459,31 @@ LABELS = {"best": ("Nejlepší pokračování", "Best line"), "attempt": ("Po tv
           "played": ("Tah z partie", "Your game move"), "tempting": ("Lákavý tah", "Tempting move")}
 
 
+def good_start(plies: int, lang: str) -> str:
+    """The player's correct moves before a wrong one (``plies`` counts the opponent's replies too)."""
+    n = max(1, plies // 2)
+    if lang == "en":
+        if n == 1:
+            return "Your first move was right."
+        return f"Your first {({2: 'two', 3: 'three', 4: 'four'}).get(n, str(n))} moves were right."
+    if n == 1:
+        return "První tah máš správně."
+    if n <= 4:
+        return f"První {({2: 'dva', 3: 'tři', 4: 'čtyři'})[n]} tahy máš správně."
+    return f"Prvních {n} tahů máš správně."
+
+
+def late_headline(c: Comparison, rendered: dict, plies: int, lang: str) -> str:
+    """The headline after a good start: the right moves so far, then what was best at the moment it went wrong."""
+    en = lang == "en"
+    if rendered["kind"] in ("reveal", "better"):
+        name = move_name(chess.Board(c.fen), c.branch("best").uci, en)[0]
+        rest = f"Then the best move is {name}." if en else f"Pak je nejlepší {name}."
+    else:
+        rest = rendered["headline"]
+    return f"{good_start(plies, lang)} {rest}"
+
+
 def render(c: Comparison, lang: str, vid: str = "explain") -> dict:
     """The explanation in ``lang``: a headline, one text and one shown line per branch, a tip for next time."""
     en = lang == "en"
@@ -1337,6 +1504,65 @@ def render(c: Comparison, lang: str, vid: str = "explain") -> dict:
     tip = TIPS[_tip(c)][1 if en else 0]
     return {"v": VERSION, "lang": "en" if en else "cs", "kind": kind, "headline": headline,
             "branches": out_branches, "alternatives": list(c.alternatives), "tip": tip, "polished": False}
+
+
+NO_ENGINE = ("Počítač teď není k dispozici, proto vidíš řešení z databáze úloh bez jeho hodnocení.",
+             "The engine isn’t available right now, so this is the puzzle database’s solution without its "
+             "evaluation.")
+
+
+def plain(fen: str, solution: list[str], lang: str, attempt: str | None = None, vid: str = "explain") -> dict:
+    """The explanation without the engines: the puzzle database's own solution told from the board alone (its moves,
+    the material, a mate on the board), never an evaluation or a verdict; the player's wrong move is only named,
+    since nobody has checked how the opponent would answer it. Same shape as ``render``."""
+    en = lang == "en"
+    board = chess.Board(fen)
+    line = cut(board, solution, keep=len(solution))
+    if not line.moves:
+        raise ValueError("no legal solution")
+    best = Branch("best", ["best"], line.moves[0], line.san[0], {}, 0.5, 0.0, None, line)
+    best.facts = _branch_facts(board, best)
+    parts: list[tuple[int, str]] = [(0, _sentence(board, line.moves[0], True, en))]
+    if line.reason == "mate":
+        told = _mating(board, line, en) if len(line.moves) % 2 else _mate_text(board, line, en)
+        if told:
+            parts.append((1, told))
+    else:
+        dip = _dip_text(board, line, en, best=True)
+        parts += dip
+        if not dip and len(line.moves) >= 2 and _reply_matters(board, line):
+            after = _boards(board, line.moves[:1])[1]
+            parts.append((2, _sentence(after, line.moves[1], False, en, "in reply," if en else "Soupeř na to")))
+        if line.settled:
+            parts.append((1, _material(best, board, en)))
+    parts.append((0, NO_ENGINE[1 if en else 0]))
+    name = move_name(board, line.moves[0], en)[0]
+    out_branches = [{
+        "role": "best", "roles": ["best"], "uci": best.uci, "san": best.san, "cls": None, "text": _pick(parts, 5),
+        "line": variant(f"{vid}-best", LABELS["best"][1 if en else 0], fen, line.full, line.full_san, limit=line.n),
+        "material": dict(best.facts["material"]), "outcome": None, "reason": line.reason, "settled": line.settled,
+        "extended": 0,
+    }]
+    tried = chess.Move.from_uci(attempt) if attempt else None
+    if tried is not None and tried in board.legal_moves and attempt != line.moves[0]:
+        tried_name = move_name(board, attempt, en)[0]
+        start = balance(board, board.turn)
+        out_branches.append({
+            "role": "attempt", "roles": ["attempt"], "uci": attempt, "san": board.san(tried), "cls": None,
+            "text": (f"{_cap(tried_name)} wasn’t the puzzle’s solution. Without the engine, how your opponent "
+                     "would answer it can’t be shown right now." if en else
+                     f"{_cap(tried_name)} nebyl řešením úlohy. Bez počítače teď nejde ukázat, jak by na to soupeř "
+                     "odpověděl."),
+            "line": variant(f"{vid}-attempt", LABELS["attempt"][1 if en else 0], fen, [attempt], [board.san(tried)],
+                            limit=1),
+            "material": {"start": start, "end": start, "low": start, "high": start, "change": 0, "temporary": False},
+            "outcome": None, "reason": "end", "settled": False, "extended": 0,
+        })
+    motif = hints.derive(board, line.full).motif
+    tip = TIPS[MOTIF_TIPS.get(motif, "quiet")][1 if en else 0]
+    headline = (f"The puzzle’s solution is {name}." if en else f"Řešení úlohy je {name}.")
+    return {"v": VERSION, "lang": "en" if en else "cs", "kind": "reveal", "headline": headline,
+            "branches": out_branches, "alternatives": [], "tip": tip, "polished": False, "engine": False}
 
 
 # ---------------------------------------------------------------------------------------------- polishing

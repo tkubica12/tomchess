@@ -20,6 +20,7 @@ const POSITION: PositionOfDay = {
   done: false,
   result: null,
   attempt: null,
+  prefix: [],
   category: null,
   weakness: null,
 };
@@ -49,7 +50,8 @@ const LESSON = {
   weakness: null,
   result: "failed",
   attempt: "g1f1",
-  tempting: { uci: "g1f1", san: "Kf1", prob: 0.48 },
+  prefix: [],
+  tempting: { uci: "g1f1", san: "Kf1" },
 } as unknown as PositionLesson;
 
 const MISS: PuzzleMoveResult = {
@@ -71,8 +73,8 @@ const click = (target: Element) => act(async () => { (target as HTMLElement).cli
 vi.mock("../app/context", () => ({ useApp: () => ({ ensureReady: async () => true }) }));
 vi.mock("./common", async (load) => ({ ...(await load<typeof import("./common")>()), useTrainingHeartbeat: () => {} }));
 vi.mock("../game/Board", () => ({
-  Board: ({ fen, onMove, dests }: BoardProps) => (
-    <div data-fen={fen}>
+  Board: ({ fen, onMove, dests, lastMove }: BoardProps) => (
+    <div data-fen={fen} data-last={lastMove?.join("")}>
       {Array.from(dests ?? []).flatMap(([from, targets]) => targets.map((to) => (
         <button key={from + to} id={`sq-${from}${to}`} onClick={() => onMove?.(from, to)}>{from + to}</button>
       )))}
@@ -117,10 +119,74 @@ it("asks without revealing the theme, then teaches the solution against the temp
   expect(api.positionExplain).toHaveBeenCalledTimes(1);
   expect(text()).toContain("Téma: oběť");
   expect(text()).toContain("Nejlepší je tah věží na a8, mat.");
-  expect(text()).toContain("asi 48 % hráčů tvé síly");
+  expect(text()).toContain("Lákavý první nápad:");
+  expect(text()).not.toContain("%");
   expect(text()).toContain("Když soupeřův král nemá kam uhnout");
   expect(button("Zkusit jinak")).toBeTruthy();
   expect(button("Zeptat se trenéra")).toBeTruthy();
+});
+
+// Two player moves: the rook to the seventh rank is right, the king move after Black's reply is the miss.
+const LATE_PREFIX = ["a1a7", "h7h6"];
+const LATE_FEN = play(START, LATE_PREFIX);
+const LATE_REST = ["a7a8", "h8h7", "a8a1"];
+const LATE_LESSON = {
+  ...LESSON,
+  headline: "První tah máš správně. Pak je nejlepší šach věží na a8.",
+  branches: [
+    { ...LESSON.branches[0], uci: "a7a8", san: "Ra8+", line: { id: "potd-best", label: "", fen: LATE_FEN, moves: LATE_REST, san: ["Ra8+", "Kh7", "Ra1"] } },
+    { ...LESSON.branches[1], roles: ["attempt"], line: { id: "potd-attempt", label: "", fen: LATE_FEN, moves: ["g1f1", "h8g8"], san: ["Kf1", "Kg8"] } },
+  ],
+  prefix: LATE_PREFIX,
+  tempting: null,
+} as PositionLesson;
+const last = () => el.querySelector("[data-fen]")?.getAttribute("data-last");
+
+it("keeps the stepped solution after a good start when the lesson arrives later", async () => {
+  vi.spyOn(api, "position").mockResolvedValue({ ...POSITION, puzzle: { ...POSITION.puzzle, plies: 2 } });
+  vi.spyOn(api, "puzzleMove")
+    .mockResolvedValueOnce({ correct: true, done: false, reply: "h7h6", solution: null, outcome: null })
+    .mockResolvedValueOnce({ ...MISS, solution: LATE_REST });
+  let deliver: (lesson: PositionLesson) => void = () => {};
+  vi.mocked(api.positionExplain).mockReturnValue(new Promise((resolve) => (deliver = resolve)));
+  await act(async () => root.render(<PositionScreen />));
+  await advance();
+  await click(el.querySelector("#sq-a1a7")!);
+  await advance(1500);
+  expect(board()).toBe(LATE_FEN);
+  await click(el.querySelector("#sq-g1f1")!);
+  await advance();
+
+  // The lesson is still on its way: the solution starts where the miss was, after Black's reply.
+  expect(board()).toBe(LATE_FEN);
+  expect(last()).toBe("h7h6");
+  await click(el.querySelector('[aria-label="Tah dopředu"]')!);
+  await click(el.querySelector('[aria-label="Tah dopředu"]')!);
+  const stepped = play(LATE_FEN, LATE_REST.slice(0, 2));
+  expect(board()).toBe(stepped);
+
+  await act(async () => deliver(LATE_LESSON));
+  expect(text()).toContain("První tah máš správně.");
+  expect(board()).toBe(stepped);
+  expect(last()).toBe("h8h7");
+  await click(el.querySelector('[aria-label="Na začátek"]')!);
+  expect(board()).toBe(LATE_FEN);
+  expect(last()).toBe("h7h6");
+});
+
+it("reopens a position missed after a good start where the miss was, in English", async () => {
+  setLanguage("en");
+  vi.spyOn(api, "position").mockResolvedValue({ ...POSITION, done: true, result: "failed", attempt: "g1f1", prefix: LATE_PREFIX });
+  let deliver: (lesson: PositionLesson) => void = () => {};
+  vi.mocked(api.positionExplain).mockReturnValue(new Promise((resolve) => (deliver = resolve)));
+  await act(async () => root.render(<PositionScreen />));
+  await advance();
+  expect(board()).toBe(LATE_FEN);
+  expect(last()).toBe("h7h6");
+  await act(async () => deliver({ ...LATE_LESSON, lang: "en", headline: "Your first move was right. Then the best move is a check with the rook on a8." }));
+  expect(text()).toContain("Your first move was right.");
+  expect(board()).toBe(LATE_FEN);
+  expect(last()).toBe("h7h6");
 });
 
 it("opens a finished position on its lesson and plays it differently against the opponent, in English", async () => {

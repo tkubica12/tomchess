@@ -182,3 +182,184 @@ def test_a_rated_game_in_progress_blocks_the_lesson(player):
     solve(player, {"id": pid}, mode="daily")
     player.new_game()
     assert player.post("/api/training/position/explain").json()["error"] == "rated_game_in_progress"
+
+
+# ------------------------------------------------------------------------------------------------ revision
+
+
+def store_of(h):
+    return h.app.state.position_of_day.store
+
+
+def edit_plan(h, fn):
+    def change(doc):
+        fn(doc["daily"], doc)
+        return True, None
+
+    asyncio.run(store_of(h).update("sub-player", change))
+    return asyncio.run(store_of(h).load("sub-player"))
+
+
+def use_puzzle(h, p):
+    """Today's position replaced by ``p`` (opened, so the preparation keeps it)."""
+    h.client.get("/api/training")
+
+    def fn(plan, doc):
+        plan["dailyPuzzle"] = p.id
+        plan["position"].update({"id": p.id, "candidates": [p.id], "opened": True, "prepared": False, "lines": None,
+                                 "tempting": None, "reason": None, "texts": {}})
+
+    edit_plan(h, fn)
+
+
+def other_move(board: chess.Board, *avoid: str) -> str:
+    return next(m.uci() for m in board.legal_moves if m.uci() not in avoid and not board.gives_check(m))
+
+
+@pytest.mark.parametrize("done", [True, False])
+def test_a_plan_made_before_the_position_of_the_day_keeps_its_puzzle_and_never_invents_a_result(player, done):
+    player.client.get("/api/training")
+    found = {}
+
+    def old(plan, doc):
+        # A 0.5 plan: the daily puzzle without a position (finished or not), the day's history not yet noted.
+        found["pid"] = plan["dailyPuzzle"]
+        plan.pop("position")
+        plan["dailyPuzzleDone"] = done
+        doc["potd"]["history"] = [h for h in doc["potd"]["history"] if h["day"] != plan["day"]]
+
+    edit_plan(player, old)
+    pid = found["pid"]
+    player.post(f"/api/puzzles/{pid}/hint", {"moves": [], "level": 1, "mode": "daily"})
+    before = asyncio.run(store_of(player).load("sub-player"))
+    keep = {k: before[k] for k in ("xp", "puzzle", "streak", "counters", "events", "seen")}
+    assert store_of(player).hint_level(before, f"puzzle:{pid}") == 1
+    first = player.client.get("/api/training/position")
+    assert first.status_code == 200, first.text
+    position = first.json()
+    assert position["puzzle"]["id"] == pid and position["done"] is done
+    assert position["result"] is None and position["attempt"] is None and position["prefix"] == []
+    assert player.client.get("/api/training/position").json() == position
+    state = player.client.get("/api/training").json()["daily"]
+    assert state["dailyPuzzle"] == pid and state["dailyPuzzleDone"] is done and state["position"]["result"] is None
+    doc = asyncio.run(store_of(player).load("sub-player"))
+    assert {k: doc[k] for k in keep} == keep and doc["daily"]["position"]["id"] == pid
+    assert store_of(player).hint_level(doc, f"puzzle:{pid}") == 1
+    assert [h["day"] for h in doc["potd"]["history"]].count(doc["daily"]["day"]) == 1
+    if done:
+        lesson = player.post("/api/training/position/explain")
+        assert lesson.status_code == 200, lesson.text
+        assert lesson.json()["result"] is None and lesson.json()["kind"] == "reveal"
+        assert not any("attempt" in b["roles"] for b in lesson.json()["branches"])
+    else:
+        assert player.post("/api/training/position/explain").json()["error"] == "not_attempted"
+        assert solve(player, {"id": pid}, mode="daily")["outcome"]["hinted"]
+
+
+def late_puzzle() -> Puzzle:
+    return next(p for p in BANK.all if len(p.moves) >= 4 and not p.themes & {"mateIn2", "mateIn1"})
+
+
+@pytest.mark.parametrize("lang, good", [("cs", "První tah máš správně."), ("en", "Your first move was right.")])
+def test_a_wrong_move_after_a_good_start_is_stored_and_explained_where_it_happened(player, lang, good):
+    set_language(player, lang)
+    p = late_puzzle()
+    use_puzzle(player, p)
+    first = player.post(f"/api/puzzles/{p.id}/move", {"moves": [], "uci": p.moves[1], "mode": "daily"}).json()
+    assert first["correct"] and first["reply"] == p.moves[2]
+    prefix = list(p.moves[1:3])
+    at = potd.start_board(p)
+    for uci in prefix:
+        at.push_uci(uci)
+    wrong = other_move(at, p.moves[3])
+    missed = player.post(f"/api/puzzles/{p.id}/move", {"moves": prefix, "uci": wrong, "mode": "daily"}).json()
+    assert not missed["correct"] and missed["solution"] == list(p.moves[3:])
+
+    stored = player.client.get("/api/training/position").json()
+    assert (stored["result"], stored["attempt"], stored["prefix"]) == ("failed", wrong, prefix)
+    lesson = player.post("/api/training/position/explain").json()
+    assert lesson["prefix"] == prefix and lesson["attempt"] == wrong and lesson["headline"].startswith(good)
+    best = next(b for b in lesson["branches"] if "best" in b["roles"])
+    tried = next(b for b in lesson["branches"] if "attempt" in b["roles"])
+    # Both from the position where it went wrong; the best line covers the whole rest of the solution, so the board
+    # the player was stepping through stays where it was.
+    assert best["line"]["fen"] == tried["line"]["fen"] == at.fen()
+    assert best["line"]["moves"][:len(p.moves) - 3] == list(p.moves[3:]) and tried["line"]["moves"][0] == wrong
+    assert all(b["line"]["fen"] == potd.start_board(p).fen() for b in lesson["branches"] if "tempting" in b["roles"])
+    assert lesson["tempting"] is None or set(lesson["tempting"]) == {"uci", "san"}
+    assert player.post("/api/training/position/explain").json() == lesson
+
+
+def test_a_solution_revealed_after_a_good_start_is_not_taken_for_a_wrong_move(player):
+    p = late_puzzle()
+    use_puzzle(player, p)
+    player.post(f"/api/puzzles/{p.id}/move", {"moves": [], "uci": p.moves[1], "mode": "daily"})
+    prefix = list(p.moves[1:3])
+    shown = player.post(f"/api/puzzles/{p.id}/reveal", {"moves": prefix, "level": 1, "mode": "daily"}).json()
+    assert shown["solution"] == list(p.moves[3:])
+    stored = player.client.get("/api/training/position").json()
+    assert (stored["result"], stored["attempt"], stored["prefix"]) == ("failed", None, prefix)
+    lesson = player.post("/api/training/position/explain").json()
+    assert lesson["headline"].startswith("První tah máš správně.")
+    assert not any("attempt" in b["roles"] for b in lesson["branches"])
+
+
+def test_without_stockfish_the_lesson_tells_the_puzzle_solution_without_a_verdict_and_is_not_kept(player, monkeypatch):
+    p = late_puzzle()
+    use_puzzle(player, p)
+    fail(player, {"id": p.id}, mode="daily")
+    engines = player.app.state.position_of_day.engines
+
+    async def asleep(timeout=None):
+        return False
+
+    monkeypatch.setattr(engines, "ensure_ready", asleep)
+    lesson = player.post("/api/training/position/explain")
+    assert lesson.status_code == 200, lesson.text
+    lesson = lesson.json()
+    text = " ".join([lesson["headline"]] + [b["text"] for b in lesson["branches"]])
+    assert lesson["headline"].startswith("Řešení úlohy je") and "Podle počítače" not in text
+    assert "bez jeho hodnocení" in text and "nebyl řešením úlohy" in text
+    assert all(b["cls"] is None and b["outcome"] is None for b in lesson["branches"])
+    assert lesson["tempting"] is None
+    doc = asyncio.run(store_of(player).load("sub-player"))
+    assert doc["daily"]["position"]["texts"] == {} and not doc["daily"]["position"]["lines"]
+
+    monkeypatch.undo()
+    again = player.post("/api/training/position/explain").json()
+    assert not again["headline"].startswith("Řešení úlohy je")
+
+
+def test_the_coach_never_gets_an_invented_evaluation(coached, monkeypatch):
+    h = coached
+    pid = h.client.get("/api/training/position").json()["puzzle"]["id"]
+    solve(h, {"id": pid}, mode="daily")
+
+    async def asleep(timeout=None):
+        return False
+
+    monkeypatch.setattr(h.app.state.position_of_day.engines, "ensure_ready", asleep)
+    answer = h.post("/api/training/position/ask", {"moves": [], "question": "Proč je tohle nejlepší?"})
+    assert answer.status_code == 503 and answer.json()["error"] == "engines_not_ready"
+
+
+@pytest.mark.parametrize("fen, cs, en", [
+    ("4k3/3b4/8/8/2Q5/8/8/R5K1 b - - 0 1", "Soupeř právě táhl střelcem na e6 a napadá tvou dámu.",
+     "Your opponent just moved their bishop to e6, attacking your queen."),
+    # The bishop blocks the rook's check and stays pinned to its king: it cannot take the queen.
+    ("4k3/3b4/8/8/2Q5/8/8/4R1K1 b - - 0 1", "Soupeř právě táhl střelcem na e6.",
+     "Your opponent just moved their bishop to e6."),
+])
+def test_the_prompt_never_threatens_with_a_pinned_piece(fen, cs, en):
+    p = Puzzle("t-pin", fen, ("d7e6", "c4e6"), 1200, 80, frozenset({"pin"}))
+    assert potd.prompt(p, "cs")["lead"] == cs and potd.prompt(p, "en")["lead"] == en
+
+
+def test_a_theme_is_only_named_when_the_puzzle_or_stockfish_supports_it():
+    fork = Puzzle("t-fork", BASE, LESSON.moves, 1200, 80, frozenset({"fork", "long"}))
+    plain = Puzzle("t-plain", BASE, LESSON.moves, 1200, 80, frozenset({"long", "advantage"}))
+    assert potd.category_of(fork) == "double" and potd.category_of(plain) is None
+    planned = {"category": "poisoned", "reason": None}
+    assert potd.shown_category(planned, fork) == "double" and potd.shown_category(planned, plain) is None
+    assert potd.shown_category({"category": "poisoned", "reason": {"poisoned": True}}, plain) == "poisoned"
+    assert potd.shown_category({"category": "quiet", "reason": None}, plain) == "quiet"

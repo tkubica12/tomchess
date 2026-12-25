@@ -627,7 +627,7 @@ export const en: Record<MessageKey, string> = {
   "position.tab.ask": "Ask the coach",
   "position.ask.atStart": "about the position of the day",
   "position.ask.note": "Ask anything about the position. If you play a few moves in \"Try differently\", the question is about the position after them.",
-  "position.tempting": "About {share}% of players your strength would pick the tempting {move} here.",
+  "position.tempting": "The tempting first idea: {move}.",
   "position.lessonError": "The explanation couldn't be prepared right now.",
   "position.play.hint": "Play any move on the board, the tempting one too. Your opponent will answer.",
   "position.play.yourMove": "Your move.",

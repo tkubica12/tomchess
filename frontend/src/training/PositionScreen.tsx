@@ -15,7 +15,7 @@ import { DrillExplain, DrillExplainWait, explainBranch, lineBrush, type ExplainR
 import { HintBox, hintShapes } from "./HintBox";
 import { LineSteps } from "./LineSteps";
 import { isOver, runFen, runLastMove, runStep } from "./model";
-import { positionCategoryName, positionResultText, temptingShare } from "./position";
+import { positionCategoryName, positionResultText } from "./position";
 import { failedLine, hintKey, hintMode, OutcomeFacts, PuzzleVerdict, usePuzzleHints } from "./PuzzleScreen";
 import { SolveFrame } from "./SolveFrame";
 import { BoardPlaceholder, TrainBoard } from "./TrainBoard";
@@ -128,6 +128,11 @@ export function PositionScreen() {
   const ready = lesson.kind === "ready" ? lesson.data : null;
   const explained = ready ? explainBranch(ready, role) : null;
   const solution = failedLine(run);
+  // A line from the start follows the opponent's set-up move; after a good start, the last correct move.
+  const prefix = ready?.prefix ?? run?.line ?? pos?.prefix ?? [];
+  const startKey = start ? positionKey(start) : null;
+  const arrivedBy = (fen: string) =>
+    positionKey(fen) === startKey || prefix.length === 0 ? pos?.puzzle.setup : prefix[prefix.length - 1];
   let board: { fen: string; lastMove?: string; shapes: ReturnType<typeof arrow>; movable: boolean; onMove?: (uci: string) => void } | null = null;
   if (pos && start) {
     if (!finished) {
@@ -151,7 +156,7 @@ export function PositionScreen() {
       const step = Math.min(index, line.moves.length);
       board = {
         fen: safePlay(line.fen, line.moves.slice(0, step)) ?? line.fen,
-        lastMove: step > 0 ? line.moves[step - 1] : pos.puzzle.setup,
+        lastMove: step > 0 ? line.moves[step - 1] : arrivedBy(line.fen),
         shapes: arrow(line.moves[step], lineBrush(explained)),
         movable: false,
       };
@@ -159,12 +164,14 @@ export function PositionScreen() {
       const step = Math.min(index, solution.moves.length);
       board = {
         fen: safePlay(solution.fen, solution.moves.slice(0, step)) ?? solution.fen,
-        lastMove: step > 0 ? solution.moves[step - 1] : pos.puzzle.setup,
+        lastMove: step > 0 ? solution.moves[step - 1] : arrivedBy(solution.fen),
         shapes: step === 0 ? [...arrow(run?.wrong, "blunder"), ...arrow(solution.moves[0], "best")] : arrow(solution.moves[step], "best"),
         movable: false,
       };
     } else {
-      board = { fen: run ? runFen(run) : start, lastMove: run ? runLastMove(run) : pos.puzzle.setup, shapes: [], movable: false };
+      // A finished position waiting for its lesson stands where the attempt went wrong.
+      const fen = run ? runFen(run) : (safePlay(start, prefix) ?? start);
+      board = { fen, lastMove: run ? runLastMove(run) : arrivedBy(fen), shapes: [], movable: false };
     }
   }
 
@@ -341,6 +348,11 @@ export function PositionScreen() {
   );
 }
 
+/** The position itself (placement, side to move, castling, en passant), whatever the move counters say. */
+function positionKey(fen: string): string {
+  return fen.split(" ").slice(0, 4).join(" ");
+}
+
 function BackToTraining() {
   return (
     <div className="rv-practice__actions solve__actions">
@@ -370,7 +382,7 @@ function LessonPanel({ lesson, role, onRole, index, onStep, solution, onRetry }:
     return (
       <div className="potd-lesson">
         {tempting && tempting.uci !== best?.uci && (
-          <p className="potd-tempting">{tMove("position.tempting", figurine(tempting.san), { share: temptingShare(tempting.prob) })}</p>
+          <p className="potd-tempting">{tMove("position.tempting", figurine(tempting.san))}</p>
         )}
         <DrillExplain explanation={data} role={role} onRole={onRole} index={step} onStep={onStep} />
       </div>

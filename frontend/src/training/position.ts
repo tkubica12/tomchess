@@ -11,8 +11,3 @@ export function positionCategoryName(category: PositionCategory, weakness?: Moti
 export function positionResultText(result: PositionResult): string {
   return t(`position.result.${result}`);
 }
-
-/** Maia's probability as a whole percentage for "about 48 % of players your strength". */
-export function temptingShare(prob: number): number {
-  return Math.max(1, Math.min(99, Math.round(prob * 100)));
-}

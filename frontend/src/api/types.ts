@@ -685,21 +685,28 @@ export interface PositionOfDay {
   puzzle: PuzzleView;
   prompt: { lead: string; ask: string };
   done: boolean;
+  /** Null for a day whose result is unknown (played before the position of the day existed). */
   result: PositionResult | null;
-  /** The player's wrong first move, when they missed. */
+  /** The player's wrong move, when they missed. */
   attempt: string | null;
+  /** The correct moves (with the opponent's replies) before the wrong move or the revealed solution. */
+  prefix: string[];
   category: PositionCategory | null;
   weakness: MotifCode | null;
 }
 
 /** The lesson after the attempt: the shared explanation plus what made the position worth it. */
 export interface PositionLesson extends DrillExplanation {
-  category: PositionCategory;
+  /** Null when neither the puzzle's themes nor Stockfish support naming one. */
+  category: PositionCategory | null;
   weakness: MotifCode | null;
   result: PositionResult | null;
   attempt: string | null;
-  /** The move players of the owner's strength are most tempted by (Maia), with its probability (0–1). */
-  tempting: { uci: string; san: string; prob: number } | null;
+  prefix: string[];
+  /** The move players of the owner's strength are most tempted by (Maia). */
+  tempting: { uci: string; san: string } | null;
+  /** False when the lesson tells the puzzle database's solution without the engine (not kept; asked again later). */
+  engine?: boolean;
 }
 
 

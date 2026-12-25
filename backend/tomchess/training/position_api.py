@@ -65,13 +65,21 @@ def register_position(app: FastAPI, repo, engines, store, games, coach, training
             raise GameError(409, "not_attempted")
         return doc, plan, position
 
+    def prefix_of(position: dict, p) -> list[str]:
+        """The correct moves (the player's and the opponent's replies) played before the attempt ended: a wrong move
+        or a revealed solution after a good start; empty when the first move already decided."""
+        moves = list(position.get("prefix") or [])
+        own = list(p.moves[1:])
+        return moves if len(moves) < len(own) and moves == own[:len(moves)] else []
+
     def public(plan: dict, position: dict, lang: str) -> dict:
         p = bank.get(position["id"])
         done = bool(plan.get("dailyPuzzleDone"))
         return {"day": plan["day"], "puzzle": view(p, "daily"), "prompt": potd.prompt(p, lang), "done": done,
                 "result": position.get("result") if done else None,
                 "attempt": position.get("attempt") if done else None,
-                "category": position["category"] if done else None,
+                "prefix": prefix_of(position, p) if done else [],
+                "category": potd.shown_category(position, p) if done else None,
                 "weakness": puzzle_motif(position.get("weakness")) if done else None}
 
     @app.get("/api/training/position")
@@ -86,11 +94,11 @@ def register_position(app: FastAPI, repo, engines, store, games, coach, training
 
     # ------------------------------------------------------------ the lesson
 
-    async def lines_for(user_id: str, position: dict, p) -> tuple[list[dict], dict | None, bool]:
-        """Stockfish's lines with the solution first and Maia's tempting move: prepared, ranked now, or the puzzle's
-        own solution when the engines are not there (then nothing is extended)."""
+    async def lines_for(user_id: str, position: dict, p) -> tuple[list[dict], dict | None] | None:
+        """Stockfish's lines with the solution first and Maia's tempting move: prepared, or ranked now; None when the
+        engines cannot confirm them (the lesson then tells the puzzle's own solution without any verdict)."""
         if position.get("lines"):
-            return position["lines"], position.get("tempting"), True
+            return position["lines"], position.get("tempting")
         try:
             if await engines.ensure_ready(timeout=READY_NOW_S):
                 doc = await store.load(user_id)
@@ -100,10 +108,10 @@ def register_position(app: FastAPI, repo, engines, store, games, coach, training
                     await keep(user_id, position["id"], {"lines": ranked["lines"], "tempting": ranked["tempting"],
                                                          "reason": {**ranked["reason"], "score": ranked["score"],
                                                                     "poisoned": ranked["poisoned"]}})
-                    return ranked["lines"], ranked["tempting"], True
+                    return ranked["lines"], ranked["tempting"]
         except Exception:  # noqa: BLE001 - the lesson still comes from the puzzle's own solution
             log.warning("position of the day: ranking at lesson time failed", exc_info=True)
-        return potd.offline_lines(p), None, False
+        return None
 
     async def keep(user_id: str, puzzle_id: str, fields: dict) -> None:
         def fn(doc: dict):
@@ -135,43 +143,80 @@ def register_position(app: FastAPI, repo, engines, store, games, coach, training
             log.warning("position of the day: polishing failed", exc_info=True)
             return out
 
-    def lesson_meta(position: dict) -> dict:
+    def lesson_meta(position: dict, p) -> dict:
         tempting = position.get("tempting")
-        return {"category": position["category"], "weakness": puzzle_motif(position.get("weakness")),
+        return {"category": potd.shown_category(position, p), "weakness": puzzle_motif(position.get("weakness")),
                 "result": position.get("result"), "attempt": position.get("attempt"),
-                "tempting": {"uci": tempting["uci"], "san": tempting["san"], "prob": tempting["prob"]}
-                if tempting else None}
+                "prefix": prefix_of(position, p),
+                "tempting": {"uci": tempting["uci"], "san": tempting["san"]} if tempting else None}
+
+    async def attempt_line(board: chess.Board, lines: list[dict], attempt: str | None) -> dict | None:
+        if not attempt:
+            return None
+        try:
+            move = chess.Move.from_uci(attempt)
+            if move in board.legal_moves:
+                return await move_line(engines, board, lines, move, wait=ATTEMPT_WAIT_S)
+        except Exception:  # noqa: BLE001 - the lesson goes on without the player's own try
+            log.warning("position of the day: the attempt's line failed", exc_info=True)
+        return None
 
     @app.post("/api/training/position/explain")
     async def explain_position(user: SessionUser = Depends(require_user)):
-        """Why the solution works, why the tempting move (and the player's own wrong try) does not, and a tip."""
+        """Why the solution works, why the tempting move (and the player's own wrong move) does not, and a tip.
+
+        A wrong move (or a revealed solution) after a good start is explained where it happened: the solution and the
+        wrong move from that position, the tempting move from the start. Without Stockfish the lesson tells only the
+        puzzle's own solution with board facts, never a verdict, and is not kept (the next visit tries again)."""
         await no_live_rated_game(user.user_id)
         _doc, _plan, position = await played(user.user_id)
         lang = await account_lang(repo, user.user_id)
+        p = bank.get(position["id"])
         attempt = position.get("attempt")
-        key = f"{lang}:{attempt or '-'}"
+        prefix = prefix_of(position, p)
+        key = f"{lang}:{'.'.join(prefix) or '-'}:{attempt or '-'}"
         cached = (position.get("texts") or {}).get(key)
         if cached and cached.get("v") == explain.VERSION:
-            return {**cached, **lesson_meta(position)}
-        p = bank.get(position["id"])
+            return {**cached, **lesson_meta(position, p)}
         board = potd.start_board(p)
-        lines, tempting, live = await lines_for(user.user_id, position, p)
-        position = {**position, "lines": lines, "tempting": tempting}
-        attempt_line = None
-        if attempt and live:
+        own = list(p.moves[1:])
+        at = board.copy(stack=False)
+        for uci in prefix:
+            at.push_uci(uci)
+        rest = own[len(prefix):]
+        found = await lines_for(user.user_id, position, p)
+        late = None
+        if found is not None and prefix:
             try:
-                move = chess.Move.from_uci(attempt)
-                if move in board.legal_moves:
-                    attempt_line = await move_line(engines, board, lines, move, wait=ATTEMPT_WAIT_S)
-            except Exception:  # noqa: BLE001 - the lesson goes on without the player's own try
-                attempt_line = None
-        comparison = await explain.compare(engines if live else None, board.fen(), lines,
-                                           attempt=attempt_line, tempting=(tempting or {}).get("line"),
-                                           extend=live)
-        out = explain.render(comparison, lang, vid="potd")
+                late = await asyncio.wait_for(potd.verified_lines(engines, at, rest), RANK_NOW_S)
+            except Exception:  # noqa: BLE001 - told from the database below
+                log.warning("position of the day: lines after a good start failed", exc_info=True)
+        if found is None or (prefix and late is None):
+            out = explain.plain(at.fen(), rest, lang, attempt=attempt, vid="potd")
+            if prefix:
+                out["headline"] = explain.good_start(len(prefix), lang) + " " + out["headline"]
+            return {**out, **lesson_meta(position, p)}
+        lines, tempting = found
+        position = {**position, "lines": lines, "tempting": tempting}
+        if prefix:
+            main = await explain.compare(engines, board.fen(), lines, tempting=(tempting or {}).get("line"),
+                                         budget_s=explain.EXTEND_BUDGET_S, keep=len(own))
+            tried = await attempt_line(at, late, attempt)
+            comparison = await explain.compare(engines, at.fen(), late, attempt=tried, keep=len(rest))
+            out = explain.render(comparison, lang, vid="potd")
+            out["headline"] = explain.late_headline(comparison, out, len(prefix), lang)
+            out["branches"] += [b for b in explain.render(main, lang, vid="potd")["branches"]
+                                if "tempting" in b["roles"] and "best" not in b["roles"]]
+        else:
+            tried = await attempt_line(board, lines, attempt)
+            comparison = await explain.compare(engines, board.fen(), lines, attempt=tried,
+                                               tempting=(tempting or {}).get("line"), keep=len(own))
+            out = explain.render(comparison, lang, vid="potd")
         out = await polished(user.user_id, comparison, out, lang)
-        await keep(user.user_id, position["id"], {"texts": {key: out}})
-        return {**out, **lesson_meta(position)}
+        if not attempt or tried is not None:
+            # Without the line of the player's own move the lesson is incomplete: the next visit tries again.
+            await keep(user.user_id, position["id"], {"texts": {key: out}})
+        return {**out, **lesson_meta(position, p)}
 
     # ------------------------------------------------------------ try differently
 
@@ -238,11 +283,14 @@ def register_position(app: FastAPI, repo, engines, store, games, coach, training
 
     # ------------------------------------------------------------ ask the coach
 
-    def coach_context(user_id: str, position: dict, p) -> tuple[dict, dict]:
+    async def coach_context(user_id: str, position: dict, p) -> tuple[dict, dict]:
         """The position as a one-position "game" for the coach: the bank's position before the opponent's set-up
-        move, that move, and the position the player solved with Stockfish's lines."""
+        move, that move, and the position the player solved with Stockfish's own lines (never without them)."""
         board = potd.start_board(p)
-        lines = position.get("lines") or potd.offline_lines(p)
+        found = await lines_for(user_id, position, p)
+        if found is None:
+            raise CoachError(503, "engines_not_ready")
+        lines = found[0]
         top = lines[0]
         game = {"gameId": f"potd-{p.id}", "userId": user_id, "humanColor": p.color, "initialFen": p.fen,
                 "setupMoves": [p.moves[0]], "moves": [], "mode": "training", "status": "finished"}
@@ -260,6 +308,6 @@ def register_position(app: FastAPI, repo, engines, store, games, coach, training
         _doc, _plan, position = await played(user.user_id)
         p = bank.get(position["id"])
         board_with(p, body.moves)
-        game, analysis = coach_context(user.user_id, position, p)
+        game, analysis = await coach_context(user.user_id, position, p)
         return await coach.ask(user.user_id, game, analysis, 0, list(body.moves), body.question.strip(),
                                await account_lang(repo, user.user_id))
