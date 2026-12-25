@@ -128,6 +128,31 @@ it("names merged moves and the tabs in English", async () => {
   expect(plain(el.querySelector(".explain .vline__label"))).toBe("Best line");
 });
 
+it.each([
+  { lang: "cs", solution: "Řešení", attempt: "Tvůj pokus", best: "Nejlepší tah", line: "Řešení úlohy" },
+  { lang: "en", solution: "Solution", attempt: "Your try", best: "Best move", line: "Puzzle solution" },
+] as const)("reserves best-move wording for verified lines ($lang)", async ({ lang, solution, attempt, best, line }) => {
+  setLanguage(lang);
+  const verified = { ...CS, lang, branches: CS.branches.slice(0, 2) };
+  const unverified: DrillExplanation = {
+    ...verified,
+    kind: "reveal",
+    headline: line,
+    branches: verified.branches.map((b) => ({
+      ...b, cls: null, outcome: null,
+      line: { ...b.line, id: b.role === "best" ? "potd-solution" : "potd-attempt", label: b.role === "best" ? line : attempt },
+    })),
+  };
+  await act(async () => root.render(<Harness explanation={unverified} first="best" />));
+  expect(labels()).toEqual([solution, attempt]);
+  expect(plain(el.querySelector(".vline__label"))).toBe(line);
+  await act(async () => tabs()[1].click());
+  expect(pressed()).toBe(attempt);
+  expect(plain(el.querySelector(".vline__label"))).toBe(attempt);
+  await act(async () => root.render(<Harness explanation={verified} first="best" />));
+  expect(labels()).toEqual([best, attempt]);
+});
+
 it("a single compared move needs no tabs", async () => {
   const only: DrillExplanation = { ...CS, kind: "reveal", branches: [CS.branches[0]] };
   await act(async () => root.render(<Harness explanation={only} first="best" />));

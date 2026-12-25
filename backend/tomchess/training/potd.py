@@ -347,14 +347,16 @@ def solution_line(board: chess.Board, own: list[str], sf: dict) -> dict:
 
 
 async def verified_lines(engines, board: chess.Board, own: list[str]) -> list[dict] | None:
-    """Stockfish's lines from ``board`` with the puzzle's solution ``own`` first, scored by Stockfish itself; None
-    when Stockfish gives no line for the solution (it is then never presented as its verdict)."""
+    """Confirm the database move against Stockfish's best lines, both at the start and after a correct prefix."""
     top = await engines.deep_eval(board, depth=DEPTH, max_time_s=STEP_S, multipv=3)
     lines = [line_dict(board, t) for t in top if t.pv]
     if not lines or not own:
         return None
     sf = await _line_for(engines, board, lines, chess.Move.from_uci(own[0]))
-    if sf is None:
+    if sf is None or sf["uci"] != own[0] or (sf["cp"] is None and sf["mate"] is None):
+        return None
+    color = "white" if board.turn == chess.WHITE else "black"
+    if max(ep(ln, color) for ln in lines) - ep(sf, color) > MAX_LOSS and not mate_for(sf, color):
         return None
     sol = solution_line(board, own, sf)
     return [sol] + [ln for ln in lines if ln["uci"] != sol["uci"]]
@@ -392,11 +394,7 @@ async def rank(engines, p: Puzzle, elo: int, category: str | None = None) -> dic
     stored = await verified_lines(engines, board, list(p.moves[1:]))
     if stored is None:
         return None
-    sol = stored[0]
-    best_ep = max(ep(ln, color) for ln in stored)
-    sol_ep = ep(sol, color)
-    if best_ep - sol_ep > MAX_LOSS and not mate_for(sol, color):
-        return None
+    sol_ep = ep(stored[0], color)
     lines = stored[1:]
     human = await engines.human_moves(board, elo, k=5)
     probs = {m.uci(): float(pr) for m, pr in human}

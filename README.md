@@ -82,7 +82,7 @@ Suppose you played Black and the game began **1. e4 c5 2. d4 Nc6 3. d5**. The wh
 
 <a href="docs/screenshots/desktop-home.png"><img src="docs/screenshots/desktop-home.png" width="100%" alt="Desktop home screen in the dark theme with a game in progress, today's practice, a lesson, the rating card and recent games"></a>
 
-<a href="docs/screenshots/desktop-position.png"><img src="docs/screenshots/desktop-position.png" width="100%" alt="Desktop Position of the day in the light theme: after the tempting g5, the lesson says the best move is the rook taking the bishop on d7 with check. The king takes your rook, but your king then takes the rook on f7 and you win a bishop, with the best line to replay and the tip to follow a line that loses material to the end"></a>
+<a href="docs/screenshots/desktop-position.png"><img src="docs/screenshots/desktop-position.png" width="100%" alt="Desktop Position of the day in the light theme: instead of the tempting g5, take the bishop on d7 with check. When the king leaves e7 to take your rook, it stops guarding the rook on f7. You can take that rook and come out a bishop ahead in the exchange. The lesson suggests looking for ways to lure a defender away"></a>
 
 <a href="docs/screenshots/desktop-hint.png"><img src="docs/screenshots/desktop-hint.png" width="100%" alt="Desktop drill in the dark theme: after 6.Bb5 from your own game, hint 1 says Have a look at the captures and hint 2 asks whether your knight on f3 could capture something, with the knight circled"></a>
 

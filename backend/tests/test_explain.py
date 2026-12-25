@@ -243,6 +243,27 @@ def test_move_order_is_explained_by_the_square_the_first_retreat_takes_from_the_
     assert rendered["kind"] == "order" and tip in rendered["tip"]
 
 
+@pytest.mark.parametrize("lang, blocked", [("cs", "král tam pak už ustoupit nemůže"),
+                                          ("en", "the king can no longer retreat there")])
+def test_move_order_can_end_on_the_delayed_move_without_a_reply(lang, blocked):
+    best = line(SMOTHER, ["d5g8", "e8g8", "h6f7"], None, mate=2)
+    tried = line(SMOTHER, ["h6f7", "h8g8"], 0)
+    comparison = asyncio.run(explain.compare(None, SMOTHER, [best], attempt=tried))
+    rendered = explain.render(comparison, lang)
+    assert branch(rendered, "best")["line"]["san"] == ["Qg8+", "Rxg8", "Nf7#"]
+    assert branch(rendered, "attempt")["line"]["san"] == ["Nf7+", "Kg8"]
+    assert blocked in branch(rendered, "attempt")["text"]
+
+
+def test_move_order_never_credits_the_pinned_bishop_with_defending_the_knight():
+    fen = "3k4/5ppp/8/2n5/6b1/4P3/5PPP/R3R1K1 w - - 0 1"
+    best = line(fen, ["e1d1", "g4d7", "h2h3", "c5a4"], 240)
+    tried = line(fen, ["h2h3", "g4d7", "e1d1", "c5a4"], 0)
+    comparison, rendered = explained(fen, [best], 240, "en", attempt=tried)
+    assert comparison.order["contrast"] is None
+    assert "protects" not in branch(rendered, "attempt")["text"]
+
+
 @pytest.mark.parametrize("lang, wrong", [("cs", "pořadí"), ("en", "order")])
 def test_a_move_the_best_line_only_plays_after_winning_material_is_not_the_right_idea_too_early(lang, wrong):
     # The knight takes the rook first; the pawn push comes later in the same line, but it is no part of the point.
@@ -323,6 +344,22 @@ def test_a_sacrifice_that_wins_more_back_pays_off_instead_of_coming_back(lang, p
     assert pays in best["text"] and guard in best["text"] and temporary not in best["text"]
     assert comparison.branches[0].facts["dip"]["kind"] == "payoff" and not best["material"]["temporary"]
     assert rendered["tip"] == explain.TIPS["deflection"][lang == "en"]
+
+
+@pytest.mark.parametrize("lang, guard, win", [
+    ("cs", "přestane krýt věž na f7", "Získáš střelce."),
+    ("en", "no longer guards the rook on f7", "You win a bishop."),
+])
+def test_deflecting_the_only_guard_explains_why_trading_rooks_wins_a_bishop(lang, guard, win):
+    # CC0 G353c: the king has to leave the rook behind if it takes on d7.
+    fen = "6k1/r2BKR2/6pp/8/8/7P/8/8 b - - 15 70"
+    moves = ["a7d7", "e7d7", "g8f7"]
+    best = line(fen, moves, -700)
+    _, rendered = explained(fen, [best], -700, lang, tempting=line(fen, ["g6g5", "e7f6"], 500))
+    for lesson in (rendered, explain.plain(fen, moves, lang)):
+        text = branch(lesson, "best")["text"]
+        assert "e7" in text and guard in text and win in text
+        assert lesson["tip"] == explain.TIPS["deflection"][lang == "en"]
 
 
 @pytest.mark.parametrize("lang, mated, missed", [
@@ -479,6 +516,26 @@ def test_a_rewording_that_loses_whose_move_it_is_keeps_the_built_text(monkeypatc
     out = asyncio.run(explain.polish(object(), comparison, rendered, "en"))
     assert out["polished"] and branch(out, "best")["text"].startswith("Your queen goes")
     assert branch(out, "played")["text"] == game
+
+
+@pytest.mark.parametrize("lang, lead, misleading", [
+    ("cs", "Po lákavém tahu", "Po tvém tahu"), ("en", "After the tempting move", "After your move"),
+])
+def test_the_tempting_move_is_not_attributed_to_the_player_on_reveal(monkeypatch, lang, lead, misleading):
+    best = line(BACK_RANK, ["d2d8", "a8d8", "d1d8", "e7e8", "e1e8"], None, mate=3)
+    tempting = line(BACK_RANK, BACK_RANK_TRY, -682)
+    comparison, rendered = explained(BACK_RANK, [best], 900, lang, tempting=tempting)
+    text = branch(rendered, "tempting")["text"]
+    assert text.startswith(lead)
+
+    async def reworded(llm, groups, language, **kw):
+        return SimpleNamespace(formulated={"tempting"}, texts={"tempting": text.replace(lead, misleading)})
+
+    monkeypatch.setattr(explain.formulate, "formulate", reworded)
+    out = asyncio.run(explain.polish(object(), comparison, rendered, lang))
+    assert branch(out, "tempting")["text"] == text
+    _, actual = explained(BACK_RANK, [best], 900, lang, attempt=tempting, tempting=tempting)
+    assert lead not in branch(actual, "attempt")["text"]
 
 
 def test_the_language_model_only_rephrases_the_built_text_and_its_outage_keeps_it():

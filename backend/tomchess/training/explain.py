@@ -27,7 +27,7 @@ from . import hints
 
 log = logging.getLogger(__name__)
 
-VERSION = 7
+VERSION = 8
 MAX_PLIES = 16
 MIN_PLIES = 2
 QUIET_PLIES = 4
@@ -460,7 +460,7 @@ def _dip(board: chess.Board, line: TeachLine) -> dict | None:
     won = _victim(boards[j], chess.Move.from_uci(moves[j]))
     kind = "temporary" if VALUES[won] == VALUES[lost] else "payoff" if VALUES[won] > VALUES[lost] else "partial"
     out = {"capture": i, "regain": j, "follow": None, "kind": kind, "lost": lost, "won": won,
-           "deflection": _deflection(boards, moves, i, j) if kind == "payoff" else None}
+           "deflection": _deflection(boards, moves, i, j) if kind != "partial" else None}
     after = boards[j + 1]
     targets = set(_targets(after, chess.Move.from_uci(moves[j]).to_square))
     if j + 1 < len(moves) and chess.Move.from_uci(moves[j + 1]).from_square in targets:
@@ -476,9 +476,12 @@ def _deflection(boards: list[chess.Board], moves: list[str], i: int, j: int) -> 
     target = insight.capture_square(boards[j], regain)
     them = before.turn
     piece = before.piece_at(target)
-    if piece is None or piece.color != them or piece.piece_type == chess.KING or boards[j].piece_at(target) != piece:
+    if piece is None or piece.color != them or piece.piece_type == chess.KING:
         return None
-    if list(before.attackers(them, target)) != [guard] or boards[j].attackers(them, target):
+    if any(b.piece_at(target) != piece for b in boards[i + 1:j + 1]):
+        return None
+    if list(before.attackers(them, target)) != [guard] or not hints._threatens(before, guard, target) \
+            or boards[j].attackers(them, target):
         return None
     return before.piece_type_at(guard), guard, piece.piece_type, target
 
@@ -539,12 +542,11 @@ def _contrast(board: chess.Board, best: TeachLine, k: int, tried: TeachLine) -> 
     piece = seen[1].piece_at(answer.from_square)
     if piece is None:
         return None
-    attacked = answer.from_square in seen[1].attacks(first.to_square)
+    attacked = hints._threatens(seen[1], first.to_square, answer.from_square)
     out: dict = {"piece": chess.piece_name(piece.piece_type), "square": chess.square_name(answer.to_square),
                  "retreat": attacked, "kind": None, "covers": None}
-    there = _boards(board, best.full[:k + 1])[k + 1]
-    if best.full[k + 1] != answer.uci() and there.piece_at(answer.from_square) == piece \
-            and not there.is_pseudo_legal(answer):
+    there = _boards(board, best.moves[:k + 1])[-1]
+    if there.piece_at(answer.from_square) == piece and not there.is_pseudo_legal(answer):
         occupant = there.piece_at(answer.to_square)
         if occupant is not None and occupant.color == piece.color:
             arrived = max((j for j in range(1, k + 1, 2)
@@ -563,9 +565,10 @@ def _contrast(board: chess.Board, best: TeachLine, k: int, tried: TeachLine) -> 
         later = chess.Move.from_uci(tried.moves[3])
         b4 = seen[4]
         guarded = b4.piece_at(later.to_square)
+        attackers = b4.attackers(not piece.color, later.to_square)
         if b4.piece_at(answer.to_square) == piece and guarded is not None and guarded.color == piece.color \
-                and later.to_square in b4.attacks(answer.to_square) \
-                and b4.is_attacked_by(not piece.color, later.to_square):
+                and hints._threatens(b4, answer.to_square, later.to_square) \
+                and any(hints._threatens(b4, sq, later.to_square) for sq in attackers):
             out["covers"] = {"piece": chess.piece_name(guarded.piece_type), "square": chess.square_name(later.to_square)}
     return out if out["kind"] or out["covers"] else None
 
@@ -921,8 +924,7 @@ def _material(branch: Branch, board: chess.Board, en: bool) -> str:
 
 def _dip_text(board: chess.Board, line: TeachLine, en: bool, best: bool = False) -> list[tuple[int, str]]:
     """A loss the line wins back: the capture, the regaining move and the answer to its attack (less important).
-    Only a loss won back in kind is "for a moment"; when the best line wins more back, the loss pays off, perhaps
-    because the capturing piece left a piece it guarded. A mating line says nothing of it."""
+    A trade can deflect a defender even when both pieces are worth the same. A mating line says nothing of it."""
     if line.reason == "mate":
         return []
     dip = _dip(board, line)
@@ -934,7 +936,18 @@ def _dip_text(board: chess.Board, line: TeachLine, en: bool, best: bool = False)
     when = ("right after that" if soon else "later") if en else ("hned potom" if soon else "později")
     regain = _act(boards[j], line.moves[j], True, en)
     out: list[tuple[int, str]] = []
-    if dip["kind"] == "temporary":
+    if best and dip["kind"] == "temporary" and dip["deflection"]:
+        guard, origin, kind, target = dip["deflection"]
+        origin, target = chess.square_name(origin), chess.square_name(target)
+        square = insight.capture_square(boards[i], chess.Move.from_uci(line.moves[i]))
+        if en:
+            taken = (f"The {NAMES_EN[guard]} leaves {origin} to take {_piece_en(dip['lost'], True, square)} "
+                     f"and no longer guards the {NAMES_EN[kind]} on {target}.")
+        else:
+            taken = (f"{_cap(claims.CS[guard][0])} z {origin} bere {_piece_acc_cs(dip['lost'], True, square)} "
+                     f"a tím přestane krýt {claims.CS[kind][1]} na {target}.")
+        out.append((2, f"{taken} {_cap(when)} {regain}."))
+    elif dip["kind"] == "temporary":
         if en:
             taken = _cap(_act(boards[i], line.moves[i], False, en, threats=False)) + ", but only for a moment."
         else:
@@ -1215,6 +1228,8 @@ def _other_text(c: Comparison, board: chess.Board, branch: Branch, en: bool) -> 
                          f"{_cap(name)} k plánu patří, ale až později: v nejlepší variantě je to tvůj {n}. tah."))
     if "played" in branch.roles and "attempt" not in branch.roles:
         lead = ("Po tahu z partie soupeř", "after your game move,")
+    elif "tempting" in branch.roles and "attempt" not in branch.roles:
+        lead = ("Po lákavém tahu soupeř", "after the tempting move,")
     elif ordered:
         lead = ("Když ho zahraješ hned, soupeř", "if you play it right away,")
     else:
@@ -1408,6 +1423,9 @@ def _tip(c: Comparison) -> str:
         return "missed_mate"
     if any(b.facts["outcome"] == "mated" for b in others):
         return "defend"
+    dip = (best.facts.get("dip") or {}) if best else {}
+    if dip.get("deflection"):
+        return "deflection"
     if any(_greedy(c, b) for b in others):
         return "greedy"
     if any(not p["mine"] for b in others for p in b.facts["promotions"]):
@@ -1421,9 +1439,8 @@ def _tip(c: Comparison) -> str:
         reply = b.facts.get("reply") or {}
         if reply.get("capture") and b.line.settled and b.line.end < b.line.start:
             return "blunder"
-    dip = (best.facts.get("dip") or {}) if best else {}
     if dip.get("kind") == "payoff":
-        return "deflection" if dip.get("deflection") else "sacrifice"
+        return "sacrifice"
     if best and best.facts.get("material", {}).get("temporary"):
         return "temporary"
     first = (best.facts.get("first") or {}) if best else {}
@@ -1506,9 +1523,8 @@ def render(c: Comparison, lang: str, vid: str = "explain") -> dict:
             "branches": out_branches, "alternatives": list(c.alternatives), "tip": tip, "polished": False}
 
 
-NO_ENGINE = ("Počítač teď není k dispozici, proto vidíš řešení z databáze úloh bez jeho hodnocení.",
-             "The engine isn’t available right now, so this is the puzzle database’s solution without its "
-             "evaluation.")
+NO_ENGINE = ("Řešení se nepodařilo ověřit počítačem, proto vidíš variantu z databáze úloh bez jeho hodnocení.",
+             "The engine hasn’t confirmed this line, so you’re seeing the database solution without an evaluation.")
 
 
 def plain(fen: str, solution: list[str], lang: str, attempt: str | None = None, vid: str = "explain") -> dict:
@@ -1539,7 +1555,8 @@ def plain(fen: str, solution: list[str], lang: str, attempt: str | None = None, 
     name = move_name(board, line.moves[0], en)[0]
     out_branches = [{
         "role": "best", "roles": ["best"], "uci": best.uci, "san": best.san, "cls": None, "text": _pick(parts, 5),
-        "line": variant(f"{vid}-best", LABELS["best"][1 if en else 0], fen, line.full, line.full_san, limit=line.n),
+        "line": variant(f"{vid}-solution", "Puzzle solution" if en else "Řešení úlohy", fen, line.full, line.full_san,
+                        limit=line.n),
         "material": dict(best.facts["material"]), "outcome": None, "reason": line.reason, "settled": line.settled,
         "extended": 0,
     }]
@@ -1549,17 +1566,15 @@ def plain(fen: str, solution: list[str], lang: str, attempt: str | None = None, 
         start = balance(board, board.turn)
         out_branches.append({
             "role": "attempt", "roles": ["attempt"], "uci": attempt, "san": board.san(tried), "cls": None,
-            "text": (f"{_cap(tried_name)} wasn’t the puzzle’s solution. Without the engine, how your opponent "
-                     "would answer it can’t be shown right now." if en else
-                     f"{_cap(tried_name)} nebyl řešením úlohy. Bez počítače teď nejde ukázat, jak by na to soupeř "
-                     "odpověděl."),
+            "text": (f"{_cap(tried_name)} wasn’t the puzzle’s solution. There’s no verified reply to show right now."
+                     if en else f"{_cap(tried_name)} nebyl řešením úlohy. Ověřenou odpověď soupeře teď nemám."),
             "line": variant(f"{vid}-attempt", LABELS["attempt"][1 if en else 0], fen, [attempt], [board.san(tried)],
                             limit=1),
             "material": {"start": start, "end": start, "low": start, "high": start, "change": 0, "temporary": False},
             "outcome": None, "reason": "end", "settled": False, "extended": 0,
         })
-    motif = hints.derive(board, line.full).motif
-    tip = TIPS[MOTIF_TIPS.get(motif, "quiet")][1 if en else 0]
+    deflected = (best.facts["dip"] or {}).get("deflection")
+    tip = TIPS["deflection" if deflected else MOTIF_TIPS.get(best.facts["idea"]["motif"], "quiet")][1 if en else 0]
     headline = (f"The puzzle’s solution is {name}." if en else f"Řešení úlohy je {name}.")
     return {"v": VERSION, "lang": "en" if en else "cs", "kind": "reveal", "headline": headline,
             "branches": out_branches, "alternatives": [], "tip": tip, "polished": False, "engine": False}

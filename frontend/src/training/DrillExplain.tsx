@@ -13,6 +13,7 @@ export function explainBranch(explanation: DrillExplanation, role: ExplainRole):
 
 function tabLabel(branch: DrillExplainBranch): string {
   const has = (role: ExplainRole) => branch.roles.includes(role);
+  if (has("best") && branch.outcome === null) return t("puzzle.solution");
   if (has("best") && has("attempt")) return t("drill.explain.tab.bestAttempt");
   if (has("attempt") && has("played")) return t("drill.explain.tab.attemptPlayed");
   return t(`drill.explain.tab.${branch.role}` as MessageKey);

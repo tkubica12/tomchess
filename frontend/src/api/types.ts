@@ -557,8 +557,8 @@ export interface DrillExplainBranch {
   line: Variant;
   /** Material balance for the player in pawn units: at the start, at the end and lowest/highest in between. */
   material: { start: number; end: number; low: number; high: number; change: number; temporary: boolean };
-  /** The engine's verdict after the move, for the player: a forced mate either way or a beginner category. */
-  outcome: "mate" | "winning" | "better" | "equal" | "worse" | "losing" | "mated";
+  /** The engine's verdict for the player, or null for a database solution without a verified evaluation. */
+  outcome: "mate" | "winning" | "better" | "equal" | "worse" | "losing" | "mated" | null;
   /** ``settled``/``mate`` when the line has shown its point; ``open`` when it never settles and is shown to a quiet
    *  ply of a readable length (the text then speaks of the engine's verdict); ``end``/``limit`` when even that
    *  quiet ply is missing. */

@@ -304,6 +304,33 @@ def test_a_solution_revealed_after_a_good_start_is_not_taken_for_a_wrong_move(pl
     assert not any("attempt" in b["roles"] for b in lesson["branches"])
 
 
+@pytest.mark.parametrize("lang, headline", [
+    ("cs", "První tah máš správně. Řešení úlohy je"), ("en", "Your first move was right. The puzzle’s solution is"),
+])
+def test_unconfirmed_continuation_gets_no_verdict_and_is_retried(player, monkeypatch, lang, headline):
+    set_language(player, lang)
+    p = BANK.get("G353c")
+    use_puzzle(player, p)
+    ranked = asyncio.run(potd.rank(Scripted({"a7d7": -700}, []), p, 1200))
+    edit_plan(player, lambda plan, doc: potd.apply_rank(plan["position"], ranked))
+    prefix = list(p.moves[1:3])
+    player.post(f"/api/puzzles/{p.id}/move", {"moves": prefix, "uci": "g8h8", "mode": "daily"})
+    at = potd.start_board(p)
+    for uci in prefix:
+        at.push_uci(uci)
+    # Simulate a conflicting evaluation for Black after the prefix, not a missing line.
+    with monkeypatch.context() as patch:
+        patch.setattr(player.engines, "deep_eval", Scripted({"g8h8": -700, "g8f7": 0}, []).deep_eval)
+        lesson = player.post("/api/training/position/explain").json()
+    assert lesson["headline"].startswith(headline) and lesson["engine"] is False
+    assert [b["line"]["moves"] for b in lesson["branches"]] == [["g8f7"], ["g8h8"]]
+    assert lesson["branches"][0]["line"]["id"] == "potd-solution"
+    assert all(b["line"]["fen"] == at.fen() and b["cls"] is None and b["outcome"] is None for b in lesson["branches"])
+    assert not asyncio.run(store_of(player).load("sub-player"))["daily"]["position"]["texts"]
+    verified = player.post("/api/training/position/explain").json()
+    assert verified["branches"][0]["cls"] == "best"
+
+
 def test_without_stockfish_the_lesson_tells_the_puzzle_solution_without_a_verdict_and_is_not_kept(player, monkeypatch):
     p = late_puzzle()
     use_puzzle(player, p)
