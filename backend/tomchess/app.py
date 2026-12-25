@@ -47,6 +47,7 @@ from .storage import Conflict
 from .lessons.api import register_lessons
 from .lessons.tablebase import LichessTablebase
 from .training.api import register_training
+from .training.position_api import register_position
 from .training.progress import ProgressStore
 from .worker import AnalysisWorker
 
@@ -161,6 +162,9 @@ def create_app(
         yield
         if drain is not None:
             drain.cancel()
+        position_of_day = getattr(app.state, "position_of_day", None)
+        if position_of_day is not None:
+            await position_of_day.close()
         await engines.close()
         await chesscom.close()
         await tablebase.close()
@@ -435,7 +439,9 @@ def create_app(
         return {"continue": found is not None}
 
     register_review(app, repo, engines, games, coach, enqueue_analysis, progress_store)
-    training = register_training(app, repo, engines, progress_store, games.now)
+    training = register_training(app, repo, engines, progress_store, games.now, coach=coach)
+    register_position(app, repo, engines, progress_store, games, coach, training)
+    app.state.position_of_day = training.position
     register_lessons(app, repo, engines, progress_store, games.now, training, tablebase)
     register_learning(app, repo, games, coach, importer, enqueue_analysis, load_profile)
 

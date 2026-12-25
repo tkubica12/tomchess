@@ -21,12 +21,15 @@ import type {
   ImportStatus,
   LiveComment,
   DrillCard,
+  DrillExplanation,
   DrillResult,
   Hint,
   MotifCode,
   Progress,
   PuzzleMoveResult,
   PuzzleView,
+  PositionLesson,
+  PositionOfDay,
   RushState,
   TrainingState,
   Me,
@@ -201,7 +204,9 @@ export const api = {
     request<Hint>(`/api/drills/${encodeURIComponent(id)}/hint`, { method: "POST", body: { level } }),
   /** Give up: the solution, counted as not solved when the card is due. */
   drillReveal: (id: string) => request<DrillResult>(`/api/drills/${encodeURIComponent(id)}/reveal`, { method: "POST", body: {} }),
-  puzzle: (id: string, mode: PuzzleView["mode"] = "training") =>
+  /** Why the best move works, compared with the try (``uci``; null after "show the solution") and the game move. */
+  drillExplain: (id: string, uci: string | null) =>
+    request<DrillExplanation>(`/api/drills/${encodeURIComponent(id)}/explain`, { method: "POST", body: uci ? { uci } : {} }),  puzzle: (id: string, mode: PuzzleView["mode"] = "training") =>
     request<PuzzleView>(`/api/puzzles/${encodeURIComponent(id)}?mode=${mode}`),
   nextPuzzle: (motif?: MotifCode) =>
     request<PuzzleView>(`/api/puzzles/next${motif ? `?motif=${motif}` : ""}`),
@@ -217,6 +222,16 @@ export const api = {
   startRush: (minutes: 3 | 5) =>
     request<{ rush: RushState; puzzle: PuzzleView }>("/api/rush", { method: "POST", body: { minutes } }),
   rush: (id: string) => request<RushState>(`/api/rush/${encodeURIComponent(id)}`),
+
+  // Position of the day (0.6.0): the position, its lesson, other tries and the coach; rating and XP stay with
+  // the ordinary puzzle routes in mode "daily".
+  position: () => request<PositionOfDay>("/api/training/position"),
+  positionExplain: () => request<PositionLesson>("/api/training/position/explain", { method: "POST", body: {} }),
+  /** ``moves``: everything played from the position (the player starts); nothing is stored. */
+  positionReply: (moves: string[], signal?: AbortSignal) =>
+    request<BranchReply>("/api/training/position/reply", { method: "POST", body: { moves }, signal }),
+  positionAsk: (moves: string[], question: string) =>
+    request<CoachAnswer>("/api/training/position/ask", { method: "POST", body: { moves, question } }),
 
   // Lessons: openings, mates and endgames (stage 3c).
   lessons: () => request<LessonsResponse>("/api/lessons"),

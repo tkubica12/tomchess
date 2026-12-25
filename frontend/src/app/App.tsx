@@ -18,6 +18,7 @@ import { DEFAULT_LANGUAGE, isLanguage, setLanguage, t, type Language } from "../
 import { LessonScreen } from "../lessons/LessonScreen";
 import { LessonsScreen } from "../lessons/LessonsScreen";
 import { DrillScreen } from "../training/DrillScreen";
+import { PositionScreen } from "../training/PositionScreen";
 import { PuzzleScreen } from "../training/PuzzleScreen";
 import { RushScreen } from "../training/RushScreen";
 import { TrainingScreen } from "../training/TrainingScreen";
@@ -26,7 +27,7 @@ import { AppContext, type AppContextValue } from "./context";
 import { IconCog, Logo } from "./icons";
 
 /** Screens that own the whole viewport: board first, no tab rail. */
-const FULLSCREEN = new Set<Route["name"]>(["game", "review", "drill", "puzzle", "practice", "rush", "lesson"]);
+const FULLSCREEN = new Set<Route["name"]>(["game", "review", "drill", "puzzle", "practice", "rush", "position", "lesson"]);
 
 type Boot = { phase: "loading" } | { phase: "login"; forbidden?: boolean } | { phase: "ready"; me: Me } | { phase: "failed" };
 
@@ -328,6 +329,8 @@ function Screen({ route }: { route: Route }) {
       return <PuzzleScreen key={`${route.id}:${route.mode}`} source={{ kind: "id", id: route.id, mode: route.mode }} />;
     case "practice":
       return <PuzzleScreen key={`free:${route.motif ?? ""}`} source={{ kind: "free", motif: route.motif }} />;
+    case "position":
+      return <PositionScreen />;
     case "rush":
       return <RushScreen autostart={route.minutes} />;
     case "lessons":

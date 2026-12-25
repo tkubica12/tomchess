@@ -204,7 +204,10 @@ def test_daily_training_repeats_first_then_trains_a_weak_motif_and_builds_a_stre
     assert daily["motif"] == "hanging_piece"
     assert all(BANK.get(p).themes & set(MOTIF_THEMES["hanging_piece"]) for p in daily["puzzles"])
     assert daily["dailyPuzzle"] not in daily["puzzles"] and not daily["complete"]
-    assert player.client.get("/api/training").json()["daily"] == daily
+    again = player.client.get("/api/training").json()["daily"]
+    # Only the position of the day may still change until it is opened (its background preparation).
+    assert {k: v for k, v in again.items() if k != "dailyPuzzle"} == {k: v for k, v in daily.items()
+                                                                      if k != "dailyPuzzle"}
 
     gains = finish_daily(player, state)
     assert gains[-1]["reason"] == "daily" and gains[-1]["amount"] == 2 + 25
@@ -213,7 +216,9 @@ def test_daily_training_repeats_first_then_trains_a_weak_motif_and_builds_a_stre
     hanging = next(m for m in state["motifs"] if m["code"] == "hanging_piece")
     assert hanging["recent"]["of"] == 5 and hanging["recent"]["count"] == 0 and hanging["recent"]["enough"]
 
-    daily_view = player.client.get(f"/api/puzzles/{state['daily']['dailyPuzzle']}", params={"mode": "daily"}).json()
+    opened = player.client.get("/api/training/position").json()
+    assert opened["puzzle"]["id"] == player.client.get("/api/training").json()["daily"]["dailyPuzzle"]
+    daily_view = player.client.get(f"/api/puzzles/{opened['puzzle']['id']}", params={"mode": "daily"}).json()
     assert daily_view["mode"] == "daily"
     outcome = solve(player, daily_view, mode="daily")["outcome"]
     assert outcome["xp"]["amount"] == 8 + 10
@@ -416,17 +421,25 @@ def gamestat(h, game_id, at, reasons):
                    "chances": [], "trouble": None} for i, r in enumerate(reasons)]}))
 
 
-def test_daily_training_takes_turns_between_two_real_weaknesses_and_stretches_on_the_other(player):
+def test_daily_training_takes_turns_between_two_real_weaknesses_and_the_position_trains_the_other(player):
     gamestat(player, "g1", player.clock() - DAY, ["hanging_piece", "hanging_piece", "allowed_fork"])
     gamestat(player, "g2", player.clock() - DAY, ["allowed_fork"])
-    motifs = []
-    for _ in range(3):
+    motifs, categories = [], []
+    for _ in range(4):
         daily = player.client.get("/api/training").json()["daily"]
         motifs.append(daily["motif"])
         other = "fork" if daily["motif"] == "hanging_piece" else "hanging_piece"
-        assert BANK.get(daily["dailyPuzzle"]).themes & set(MOTIF_THEMES[other])
+        position = player.client.get("/api/training/position").json()
+        assert position["puzzle"]["id"] == player.client.get("/api/training").json()["daily"]["dailyPuzzle"]
+        doc = asyncio.run(player.app.state.position_of_day.store.load("sub-player"))
+        categories.append(doc["daily"]["position"]["category"])
+        if categories[-1] == "weakness":
+            assert BANK.get(position["puzzle"]["id"]).themes & set(MOTIF_THEMES[other])
         player.clock.advance(DAY)
-    assert motifs == ["hanging_piece", "fork", "hanging_piece"]
+    assert motifs == ["hanging_piece", "fork", "hanging_piece", "fork"]
+    # The player's weakness every other day, a different theme in between.
+    assert categories[0::2] == ["weakness", "weakness"] and "weakness" not in categories[1::2]
+    assert categories[1] != categories[3]
 
 
 def test_puzzles_failed_again_and_again_make_a_weakness_before_it_shows_in_a_game(player):

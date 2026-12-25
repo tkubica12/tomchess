@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import logging
 import uuid
+from collections import OrderedDict
 
 import chess
 from types import SimpleNamespace
@@ -10,14 +12,16 @@ from types import SimpleNamespace
 from fastapi import Depends, FastAPI, Query
 from pydantic import BaseModel, Field
 
-from ..analysis.grade import grade_move
+from ..analysis.grade import grade_move, move_line, parse_move
 from ..auth import SessionUser, require_user
+from ..coach.study import CoachError
 from ..games.service import GameError
 from ..i18n import account_lang
 from ..learning import stats as gamestats
 from ..storage import Conflict, NotFound
 from . import drills as drill_cards
-from . import hints
+from . import explain, hints
+from . import potd
 from .progress import (MOTIF_THEMES, ProgressStore, motif_training, previous_day, public_progress, public_rating,
                        puzzle_motif)
 from .puzzles import PuzzleBank, board_after, check_move, view
@@ -34,10 +38,21 @@ RUSH_TTL_S = 2 * 86_400
 DAY_MS = 86_400_000
 PUZZLE_WEAK_RATE = 0.6
 DAILY_STRETCH = 50
+RECENT_LINES = 128
+TEACH_LINES = 8
+TEACH_TEXTS = 6
+EXPLAIN_READY_S = 5
+
+log = logging.getLogger(__name__)
 
 
 class AttemptIn(BaseModel):
     uci: str = Field(min_length=4, max_length=5)
+
+
+class ExplainIn(BaseModel):
+    """The tried move to explain; none after "Show solution"."""
+    uci: str | None = Field(default=None, min_length=4, max_length=5)
 
 
 class PuzzleMoveIn(BaseModel):
@@ -74,9 +89,13 @@ def merge_gains(gains: list[dict | None]) -> dict | None:
 
 
 def register_training(app: FastAPI, repo, engines, store: ProgressStore, now,
-                      bank: PuzzleBank | None = None) -> SimpleNamespace:
-    """Registers the routes; returns the puzzle bank and ``finish_puzzle`` for lesson puzzles."""
+                      bank: PuzzleBank | None = None, coach=None) -> SimpleNamespace:
+    """Registers the routes; returns the puzzle bank, ``finish_puzzle`` for lesson puzzles and the position of the
+    day (``position``, ``today_plan``) for its routes."""
     bank = bank or PuzzleBank()
+    position_of_day = potd.PositionOfDay(store, engines, bank)
+    # Lines of tried moves computed by Stockfish, so the explanation right after a try does not compute them again.
+    recent: OrderedDict[tuple[str, str, str], dict] = OrderedDict()
 
     # ------------------------------------------------------------ daily plan
 
@@ -84,6 +103,13 @@ def register_training(app: FastAPI, repo, engines, store: ProgressStore, now,
         if not plan:
             return None
         public = {k: plan[k] for k in ("drills", "puzzles", "done", "complete", "dailyPuzzle", "dailyPuzzleDone")}
+        # Position of the day: its category only once it is played (the prompt never gives it away).
+        position = plan.get("position")
+        done = plan["dailyPuzzleDone"]
+        public["position"] = None if not position else {
+            "category": potd.shown_category(position, bank.get(position["id"])) if done else None,
+            "weakness": puzzle_motif(position.get("weakness")) if done else None,
+            "result": position.get("result")}
         return {**public, "motif": puzzle_motif(plan["motif"])}
 
     def finish_plan_item(doc: dict, item_id: str, today: str) -> tuple[bool, list[dict | None]]:
@@ -136,11 +162,36 @@ def register_training(app: FastAPI, repo, engines, store: ProgressStore, now,
             return second[0]
         return top
 
+    async def upgrade_plan(user_id: str, doc: dict) -> dict:
+        """Today's plan made before the position of the day (0.5): its daily puzzle becomes today's position under the
+        same ID, so hints, the done mark, XP, streak and rating stay as they are. A day already played keeps an unknown
+        result (nobody knows how it went); its lesson is told afresh. Safe to repeat."""
+        plan = doc.get("daily") or {}
+        p = bank.get(plan.get("dailyPuzzle") or "")
+        if plan.get("position") or p is None:
+            return doc
+        today = plan["day"]
+
+        def fn(fresh: dict):
+            current = fresh.get("daily") or {}
+            if current.get("day") != today or current.get("position") or current.get("dailyPuzzle") != p.id:
+                return False, None
+            position = potd.plain_position(p, fresh, bank)
+            position["opened"] = bool(current.get("dailyPuzzleDone"))
+            current["position"] = position
+            potd.remember(fresh, today, position)
+            return True, None
+
+        doc, _ = await store.update(user_id, fn)
+        if not (doc.get("daily") or {}).get("dailyPuzzleDone"):
+            position_of_day.schedule(user_id, today)
+        return doc
+
     async def ensure_plan(user_id: str, due: list[dict]) -> dict:
         today = store.today()
         doc = await store.load(user_id)
         if doc.get("daily") and doc["daily"]["day"] == today:
-            return doc
+            return await upgrade_plan(user_id, doc)
         ranked = await weak_motifs(user_id, doc)
         motif = day_motif(doc, ranked, today)
         rating = doc["puzzle"]["rating"]
@@ -148,24 +199,32 @@ def register_training(app: FastAPI, repo, engines, store: ProgressStore, now,
         themes = MOTIF_THEMES.get(motif) if motif else None
         puzzles = bank.pick(rating - 100, themes=themes, exclude=seen, seed=f"plan:{today}:{user_id}",
                             count=DAILY_PUZZLES)
-        # The puzzle of the day is a small stretch on another weakness of the player (any theme without one).
-        other = next((m for m, _ in ranked if m != motif), None)
-        daily = bank.pick(rating + DAILY_STRETCH, themes=MOTIF_THEMES.get(other) if other else None,
-                          exclude=seen | {p.id for p in puzzles}, seed=f"daily:{today}:{user_id}")
+        # The position of the day: a mini-lesson on another weakness or a rotating theme, prepared by the engines in
+        # the background (a cheap pick right away, so the plan never waits for them).
+        other = next((m for m, _ in ranked if m != motif), motif)
+        position = potd.plan_position(bank, doc, today, user_id, seen | {p.id for p in puzzles}, other)
+        if position is None:
+            fallback = bank.pick(rating + DAILY_STRETCH, exclude=seen | {p.id for p in puzzles},
+                                 seed=f"daily:{today}:{user_id}")
+            position = potd.plain_position(fallback[0], doc, bank) if fallback else None
         # Own mistakes of today's weakness come first, then the longest waiting ones.
         drills = sorted(due, key=lambda c: (motif is None or motif not in {puzzle_motif(m) for m in c["motifs"]},
                                             c["due"]))
         plan = {"day": today, "drills": [c["id"] for c in drills[:DAILY_DRILLS]], "puzzles": [p.id for p in puzzles],
-                "motif": motif, "done": [], "complete": False, "dailyPuzzle": daily[0].id if daily else None,
-                "dailyPuzzleDone": False}
+                "motif": motif, "done": [], "complete": False, "dailyPuzzle": position["id"] if position else None,
+                "dailyPuzzleDone": False, "position": position}
 
         def fn(fresh: dict):
             if fresh.get("daily") and fresh["daily"]["day"] == today:
                 return False, None
             fresh["daily"] = plan
+            if position:
+                potd.remember(fresh, today, position)
             return True, None
 
         doc, _ = await store.update(user_id, fn)
+        if position:
+            position_of_day.schedule(user_id, today)
         return doc
 
     # ------------------------------------------------------------ overview
@@ -208,10 +267,43 @@ def register_training(app: FastAPI, repo, engines, store: ProgressStore, now,
         card, _ = await load_card(user.user_id, card_id)
         return drill_cards.public(card)
 
+    def teach_of(card: dict) -> dict:
+        """What the explanation stored on the card: lines extended or computed for it and its texts."""
+        teach = card.get("teach")
+        if not isinstance(teach, dict) or teach.get("v") != explain.VERSION:
+            return {"v": explain.VERSION, "lines": {}, "texts": {}}
+        return teach
+
+    def drill_lines(card: dict) -> list[dict]:
+        """The card's engine lines, best first, with the longer lines the explanation found for them."""
+        extended = teach_of(card)["lines"]
+        return [extended.get(ln["uci"], ln) for ln in card.get("lines") or []]
+
+    def known_line(user_id: str, card: dict, uci: str) -> dict | None:
+        found = next((ln for ln in drill_lines(card) if ln["uci"] == uci), None)
+        return found or teach_of(card)["lines"].get(uci) or recent.get((user_id, card["id"], uci))
+
+    def remember(user_id: str, card_id: str, line: dict) -> None:
+        key = (user_id, card_id, line["uci"])
+        recent[key] = line
+        recent.move_to_end(key)
+        while len(recent) > RECENT_LINES:
+            recent.popitem(last=False)
+
+    def drill_cut(board: chess.Board, pv: list[str]) -> int:
+        return explain.plies(board, pv)
+
     @app.post("/api/drills/{card_id}/attempt")
     async def drill_attempt(card_id: str, body: AttemptIn, user: SessionUser = Depends(require_user)):
         card, etag = await load_card(user.user_id, card_id)
-        result = await grade_move(engines, card["fen"], card["eval"], card["lines"], body.uci, f"drill-{card['ply']}")
+        board, move = parse_move(card["fen"], body.uci)
+        lines = drill_lines(card)
+        if not lines:
+            raise GameError(503, "engines_not_ready")
+        line = known_line(user.user_id, card, move.uci()) or await move_line(engines, board, lines, move)
+        remember(user.user_id, card_id, line)
+        result = await grade_move(engines, card["fen"], card["eval"], lines + [line], body.uci,
+                                  f"drill-{card['ply']}", cut=drill_cut)
         return await finish_drill(user.user_id, card_id, card, etag, result, result["accepted"])
 
     async def finish_drill(user_id: str, card_id: str, card: dict, etag: str, result: dict, success: bool,
@@ -264,9 +356,94 @@ def register_training(app: FastAPI, repo, engines, store: ProgressStore, now,
         card, etag = await load_card(user.user_id, card_id)
         if not card.get("lines"):
             raise GameError(503, "engines_not_ready")
-        best = card["lines"][0]["uci"]
-        result = await grade_move(engines, card["fen"], card["eval"], card["lines"], best, f"drill-{card['ply']}")
+        lines = drill_lines(card)
+        result = await grade_move(engines, card["fen"], card["eval"], lines, lines[0]["uci"], f"drill-{card['ply']}",
+                                  cut=drill_cut)
         return await finish_drill(user.user_id, card_id, card, etag, result, False, revealed=True)
+
+    @app.post("/api/drills/{card_id}/explain")
+    async def drill_explain(card_id: str, body: ExplainIn, user: SessionUser = Depends(require_user)):
+        """Why the best move works and what goes wrong after the try (``uci``) and after the move from the game,
+        each with a line cut by its teaching value (VYU-8). Only once the card was tried or is not due; computed
+        once per language and try, then served from the card."""
+        card, etag = await load_card(user.user_id, card_id)
+        lines = drill_lines(card)
+        if not lines:
+            raise GameError(503, "engines_not_ready")
+        board, move = parse_move(card["fen"], body.uci) if body.uci else (chess.Board(card["fen"]), None)
+        if card["status"] == "learning" and card["due"] <= now():
+            raise GameError(409, "not_attempted")
+        lang = await account_lang(repo, user.user_id)
+        key = f"{lang}:{move.uci() if move else '-'}"
+        cached = teach_of(card)["texts"].get(key)
+        if cached:
+            return cached
+        ready = await engines.ensure_ready(timeout=EXPLAIN_READY_S)
+        attempt = None
+        if move is not None:
+            attempt = known_line(user.user_id, card, move.uci())
+            if attempt is None:
+                if not ready:
+                    raise GameError(503, "engines_not_ready")
+                attempt = await move_line(engines, board, lines, move, wait=EXPLAIN_READY_S)
+                remember(user.user_id, card_id, attempt)
+        played = None
+        played_uci = (card.get("played") or {}).get("uci")
+        if played_uci:
+            played = known_line(user.user_id, card, played_uci)
+            if played is None and ready:
+                try:
+                    played = await move_line(engines, board, lines, chess.Move.from_uci(played_uci),
+                                             wait=EXPLAIN_READY_S)
+                except GameError:
+                    played = None
+        comparison = await explain.compare(engines if ready else None, card["fen"], lines, score=card["eval"],
+                                           attempt=attempt, played=played, played_cls=card.get("cls"))
+        out = explain.render(comparison, lang, vid=f"drill-{card['ply']}-x")
+        out = await polished(user.user_id, comparison, out, lang)
+        if played is not None or not played_uci:
+            used = {ln["uci"]: ln for ln in (lines[0], attempt, played) if ln}
+            await save_teach(user.user_id, card_id, card, etag, comparison, used, key, out)
+        return out
+
+    async def polished(user_id: str, comparison: explain.Comparison, out: dict, lang: str) -> dict:
+        if coach is None or not coach.enabled:
+            return out
+        try:
+            await coach._spend(user_id)
+        except CoachError:
+            return out
+        return await explain.polish(coach.llm, comparison, out, lang)
+
+    async def save_teach(user_id: str, card_id: str, card: dict, etag: str, comparison: explain.Comparison,
+                         used: dict[str, dict], key: str, out: dict) -> None:
+        """Keep the lines as shown (extended by Stockfish) and the text on the card; best effort."""
+        found = {}
+        for branch in comparison.branches:
+            line = used.get(branch.uci)
+            if line is not None:
+                found[branch.uci] = {**line, "pv": branch.line.full, "pvSan": branch.line.full_san}
+        for _ in range(3):
+            teach = teach_of(card)
+            for uci, line in found.items():
+                teach["lines"].pop(uci, None)
+                teach["lines"][uci] = line
+            teach["texts"][key] = out
+            for name, bound in (("lines", TEACH_LINES), ("texts", TEACH_TEXTS)):
+                while len(teach[name]) > bound:
+                    teach[name].pop(next(iter(teach[name])))
+            card["teach"] = teach
+            try:
+                await repo.replace(card, etag)
+                return
+            except Conflict:
+                try:
+                    card, etag = await drill_cards.load(repo, user_id, card_id)
+                except NotFound:
+                    return
+            except NotFound:
+                return
+        log.info("drill explanation not stored after conflicts")
 
     # ------------------------------------------------------------ puzzles
 
@@ -300,8 +477,11 @@ def register_training(app: FastAPI, repo, engines, store: ProgressStore, now,
         doc = await store.load(user.user_id)
         return view(p, mode, plan_motif(doc, puzzle_id))
 
-    async def finish_puzzle(user_id: str, p, solved: bool, mode: str, extra=None) -> dict:
-        """Rating, XP and plan for a finished puzzle; ``extra(doc)`` adds ``(changed, gains, info)`` in the same write."""
+    async def finish_puzzle(user_id: str, p, solved: bool, mode: str, extra=None, attempt: str | None = None,
+                            prefix: list[str] | None = None) -> dict:
+        """Rating, XP and plan for a finished puzzle; ``extra(doc)`` adds ``(changed, gains, info)`` in the same write.
+        ``attempt`` is the player's wrong move and ``prefix`` the correct moves before it (or before a revealed
+        solution): the position of the day explains it where it happened."""
         today = store.today()
 
         def fn(doc: dict):
@@ -330,6 +510,12 @@ def register_training(app: FastAPI, repo, engines, store: ProgressStore, now,
                     plan["dailyPuzzleDone"] = plan_changed = True
                     if solved:
                         gains.append(store.apply(doc, f"dailyPuzzle:{today}", "dailyPuzzle"))
+                    if plan.get("position"):
+                        # The position of the day remembers how it went: the lesson and tomorrow's difficulty use it.
+                        result = "failed" if not solved else "hinted" if helped else "solved"
+                        plan["position"].update({"result": result, "attempt": attempt, "prefix": list(prefix or []),
+                                                 "opened": True})
+                        potd.record_result(doc, today, result)
                 done_now, plan_gains = finish_plan_item(doc, p.id, today)
                 plan_changed = plan_changed or done_now
                 gains += plan_gains
@@ -366,7 +552,7 @@ def register_training(app: FastAPI, repo, engines, store: ProgressStore, now,
         """Give up and see the solution from the current move: the puzzle ends as not solved."""
         p = get_puzzle(puzzle_id)
         board_after(p, body.moves)
-        outcome = await finish_puzzle(user.user_id, p, False, body.mode)
+        outcome = await finish_puzzle(user.user_id, p, False, body.mode, prefix=body.moves)
         return {"correct": False, "done": True, "reply": None, "solution": list(p.moves[1 + len(body.moves):]),
                 "outcome": outcome}
 
@@ -378,7 +564,9 @@ def register_training(app: FastAPI, repo, engines, store: ProgressStore, now,
         result = check_move(p, body.moves, body.uci)
         result["outcome"] = None
         if result["done"]:
-            result["outcome"] = await finish_puzzle(user.user_id, p, result["correct"], body.mode)
+            missed = None if result["correct"] else body.uci
+            result["outcome"] = await finish_puzzle(user.user_id, p, result["correct"], body.mode, attempt=missed,
+                                                    prefix=None if result["correct"] else body.moves)
         return result
 
     # ------------------------------------------------------------ puzzle rush
@@ -506,4 +694,18 @@ def register_training(app: FastAPI, repo, engines, store: ProgressStore, now,
                     "next": None if nxt is None else view(nxt, "rush", rush_id=raw)}
         raise GameError(409, "conflict")
 
-    return SimpleNamespace(bank=bank, finish_puzzle=finish_puzzle)
+    # ------------------------------------------------------------ position of the day (routes: position_api.py)
+
+    async def today_plan(user_id: str) -> dict:
+        """The player's progress document with today's plan, made as ``GET /api/training`` makes it."""
+        doc = await store.load(user_id)
+        plan = doc.get("daily")
+        if plan and plan["day"] == store.today():
+            return await upgrade_plan(user_id, doc)
+        await drill_cards.backfill(repo, store, user_id, now())
+        t = now()
+        due = sorted((c for c in await repo.query(user_id, "drill") if c["status"] == "learning" and c["due"] <= t),
+                     key=lambda c: c["due"])
+        return await ensure_plan(user_id, due)
+
+    return SimpleNamespace(bank=bank, finish_puzzle=finish_puzzle, position=position_of_day, today_plan=today_plan)

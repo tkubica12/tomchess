@@ -64,7 +64,7 @@ export const motifName = (code: MotifCode) => tMaybe(`motif.${code}`, code);
 
 export const badgeName = (code: string) => tMaybe(`badge.${code}.name`, code);
 
-/** "Znovu za 3 dny" for a card still being learnt. */
+/** "Vrátí se za 3 dny" for a card still being learnt. */
 export function againText(card: DrillCard, now = Date.now()): string {
   const days = daysUntil(card.due, now);
   return days === 0 ? t("training.again.today") : tPlural("training.again", days);

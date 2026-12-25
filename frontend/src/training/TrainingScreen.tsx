@@ -10,6 +10,7 @@ import { formatDate, t, tMaybe, tPlural } from "../i18n";
 import { LessonsCard } from "../lessons/LessonsCard";
 import { ShareBar, Spark } from "../screens/ProfileCharts";
 import { badgeName, errorText, motifName, planPath, tabStyle } from "./common";
+import { positionCategoryName } from "./position";
 import { nextDailyItem, planProgress, xpShare } from "./model";
 
 
@@ -70,7 +71,7 @@ export function TrainingScreen() {
             <div className="training__col training__col--a">
               <DailyCard data={data} />
               <LessonsCard />
-              <DailyPuzzleCard data={data} />
+              <PositionCard data={data} />
               <RushCard rush={data.rush} />
           <RatingCard rating={data.puzzleRating} />
             </div>
@@ -218,31 +219,37 @@ function DailyCard({ data }: { data: TrainingState }) {
   );
 }
 
-function DailyPuzzleCard({ data }: { data: TrainingState }) {
+export function PositionCard({ data }: { data: TrainingState }) {
   const { dailyPuzzle, dailyPuzzleDone } = data.daily;
+  const category = data.daily.position?.category ?? null;
   return (
-    <section className="card tr-card tr-dp" aria-labelledby="tr-dp-title">
+    <section className="card tr-card tr-dp tr-potd" aria-labelledby="tr-dp-title">
       <span className="card__tab" style={tabStyle("train")}>
-        {t("training.dailyPuzzle.tab")}
+        {t("position.tab")}
       </span>
       <div className="card__head">
         <h2 className="card__title" id="tr-dp-title">
-          {t("training.dailyPuzzle.title")}
+          {t("position.title")}
         </h2>
-        {dailyPuzzleDone && <span className="stamp stamp--win tr-dp__stamp">{t("training.dailyPuzzle.done")}</span>}
+        {dailyPuzzleDone && <span className="stamp stamp--win tr-dp__stamp">{t("position.done")}</span>}
       </div>
       <div className="card__body tr-row">
-        <p className="pf-note">{dailyPuzzle ? t("training.dailyPuzzle.text") : t("training.dailyPuzzle.none")}</p>
+        <p className="pf-note">
+          {!dailyPuzzle
+            ? t("position.none")
+            : dailyPuzzleDone && category
+              ? t("position.cardTheme", { theme: positionCategoryName(category) })
+              : t("position.text")}
+        </p>
         {dailyPuzzle && (
-          <a className={dailyPuzzleDone ? "btn btn--quiet" : "btn btn--primary"} {...linkProps(paths.puzzle(dailyPuzzle, "daily"))}>
-            {dailyPuzzleDone ? t("training.dailyPuzzle.again") : t("training.dailyPuzzle.solve")}
+          <a className={dailyPuzzleDone ? "btn btn--quiet" : "btn btn--primary"} {...linkProps(paths.position())}>
+            {dailyPuzzleDone ? t("position.again") : t("position.open")}
           </a>
         )}
       </div>
     </section>
   );
 }
-
 function RushCard({ rush }: { rush: TrainingState["rush"] }) {
   const options: { minutes: 3 | 5; label: string; best: number | null }[] = [
     { minutes: 3, label: t("training.rush.min3"), best: rush.best3 },

@@ -78,9 +78,7 @@
 }
 
 .solve__meta {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
+  display: block;
   min-width: 0;
   color: var(--ink-2);
   white-space: nowrap;
@@ -1499,5 +1497,246 @@
 @media (prefers-reduced-motion: reduce) {
   .hint {
     animation: none;
+  }
+}
+
+/* ---------------------------------------------- drill explanation (VYU-8) */
+
+/* The hint card's look in the green of the best line: why the best move works, then the try and the game move. */
+.explain {
+  display: grid;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid color-mix(in srgb, var(--line-better) 30%, var(--card-rule));
+  border-left: 4px solid var(--line-better);
+  border-radius: var(--radius-card);
+  background: color-mix(in srgb, var(--line-better) 7%, var(--card-raised));
+  animation: hint-in 240ms var(--ease-out);
+}
+
+.explain__headline {
+  margin: 0;
+  font-size: var(--step-0);
+  font-weight: 700;
+  line-height: 1.4;
+  color: var(--card-ink);
+  text-wrap: balance;
+}
+
+.explain .explain__tabs {
+  margin-top: 0;
+}
+
+/* The compared moves share one row even in the narrow desktop side card: the colour key sits above the label. */
+.explain__tabs .rv-branch {
+  flex: 1 1 0;
+  min-width: 0;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 6px;
+  padding-inline: var(--space-2);
+  white-space: normal;
+}
+
+.rv-branch--line {
+  --key: var(--line-engine);
+}
+
+.rv-branch--played {
+  --key: var(--cls-mistake);
+}
+
+.explain__panel {
+  display: grid;
+  gap: var(--space-2);
+  animation: hint-in 200ms var(--ease-out);
+}
+
+.explain__text,
+.explain__tip-text {
+  margin: 0;
+  font-size: var(--step-0);
+  line-height: 1.5;
+  color: var(--card-ink);
+  text-wrap: pretty;
+}
+
+.explain .rv-branches__line {
+  margin-top: 0;
+}
+
+.explain__tip {
+  display: grid;
+  gap: var(--space-1);
+  padding-top: var(--space-2);
+  border-top: 1px solid color-mix(in srgb, var(--line-better) 22%, var(--card-rule));
+}
+
+.explain__label {
+  font-family: var(--font-display);
+  font-weight: 760;
+  font-stretch: 86%;
+  font-size: var(--step--1);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--cls-best);
+}
+
+.explain__wait {
+  margin-top: var(--space-3);
+}
+
+@media (max-width: 380px) {
+  .explain {
+    padding: var(--space-2);
+  }
+
+  .explain__tabs .rv-branch {
+    padding-inline: var(--space-1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .explain,
+  .explain__panel {
+    animation: none;
+  }
+}
+
+/* ------------------------------------------------------------- position of the day (0.6.0) */
+
+.potd-prompt {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-3);
+  border-left: 4px solid var(--tab-train);
+  border-radius: var(--radius-card);
+  background: color-mix(in srgb, var(--tab-train) 10%, var(--card-raised));
+}
+
+.potd-prompt__lead {
+  margin: 0;
+  font-size: var(--step-0);
+  line-height: 1.45;
+  color: var(--card-ink);
+  text-wrap: pretty;
+}
+
+.potd-prompt__ask {
+  margin: 0;
+  font-size: var(--step-0);
+  line-height: 1.35;
+  color: var(--card-ink-2);
+  text-wrap: pretty;
+}
+
+.potd-theme {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 760;
+  font-stretch: 86%;
+  font-size: var(--step--1);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--card-ink-2);
+}
+
+.potd-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  border: 2px solid var(--card-rule);
+  border-radius: calc(var(--radius-card) + 4px);
+  background: var(--card-raised);
+}
+
+.potd-tab {
+  min-height: calc(var(--touch) - 4px);
+  padding: var(--space-1) var(--space-2);
+  border: 2px solid transparent;
+  border-radius: var(--radius-card);
+  background: transparent;
+  color: var(--card-ink-2);
+  font-family: var(--font-display);
+  font-weight: 760;
+  font-stretch: 86%;
+  font-size: var(--step--1);
+  line-height: 1.15;
+  transition: background-color 140ms var(--ease-out), color 140ms var(--ease-out);
+}
+
+.potd-tab:hover {
+  color: var(--card-ink);
+}
+
+.potd-tab[aria-pressed="true"] {
+  border-color: var(--choice-on-line);
+  background: var(--choice-on-fill);
+  color: var(--card-ink);
+}
+
+.potd-lesson .explain {
+  margin-top: 0;
+}
+
+/* A quiet note: the accent bar stays with the lesson below it. */
+.potd-tempting {
+  margin: 0 0 var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid color-mix(in srgb, var(--line-human) 30%, var(--card-rule));
+  border-radius: var(--radius-card);
+  background: color-mix(in srgb, var(--line-human) 9%, var(--card-raised));
+  font-size: var(--step-0);
+  line-height: 1.45;
+  color: var(--card-ink);
+  text-wrap: pretty;
+}
+
+.potd-play {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.potd-play .potd-play__status {
+  margin: 0;
+  min-height: 1.5em;
+  font-size: var(--step-0);
+  font-weight: 700;
+  color: var(--card-ink);
+}
+
+.potd-play__line {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  color: var(--card-ink);
+  overflow-wrap: anywhere;
+}
+
+.potd-play__actions .btn,
+.solve--potd .rv-ask .btn {
+  min-height: var(--touch);
+}
+
+.potd-note {
+  margin: 0;
+}
+
+@media (max-width: 380px) {
+  .potd-tab {
+    padding-inline: var(--space-1);
+  }
+}
+
+/* Stepping through an explained line is read beside its board: on a phone the board stays pinned at the top while the
+   explanation scrolls under it, as in a training game's coach prompt. A short landscape screen keeps the normal flow. */
+@media (max-width: 899.98px) and (min-height: 700px) {
+  .solve:has(.explain, .potd-tabs) .solve__stage {
+    position: sticky;
+    top: env(safe-area-inset-top);
+    z-index: 3;
+    box-shadow: 0 0 0 var(--space-2) var(--drawer-0);
   }
 }
