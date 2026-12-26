@@ -8,11 +8,11 @@ The source is public. The hosted app is **invitation-only**: sign in with a Goog
 
 ## On your phone
 
-**Play and review.** Tap a piece and its destination, or drag it. After the game, the summary tells its story and **Show on the board** jumps to each turning point.
+**Play and review.** Tap a piece and its destination, or drag it. After the game, **Show on the board** jumps to each turning point in the summary. The move list scrolls with the page on your phone. Tap any move to jump back to the board.
 
 <p align="center">
   <a href="docs/screenshots/mobile-game.png"><img src="docs/screenshots/mobile-game.png" width="300" alt="Rated 10+5 game on a phone: White to move after 9...Ke7, with both clocks and the move list under the board"></a>
-  <a href="docs/screenshots/mobile-review.png"><img src="docs/screenshots/mobile-review.png" width="300" alt="Dark theme on a phone: the review of 6.Bb5, graded Blunder, with an arrow for 6.Nxe5, which takes the undefended pawn, and a Try again button"></a>
+  <a href="docs/screenshots/mobile-review.png"><img src="docs/screenshots/mobile-review.png" width="300" alt="Dark theme on a phone: the review of 6.Bb5, graded Blunder, with an arrow for 6.Nxe5, Play through lines collapsed and a tip to try another move on the board"></a>
 </p>
 
 **Learn while you play.** In a training game the coach grades each move at once. After 7.g3, when 7.Qf7# was on the board, it asks whether you can see the mate you had, and the hint circles your queen. **Show solution** names the mate and draws the arrow.
@@ -71,7 +71,9 @@ Suppose you played Black and the game began **1. e4 c5 2. d4 Nc6 3. d5**. The wh
 
 1. Go back to the position after **2. d4** and ask the coach: *Does 2...e6 prevent 3.d5?* No. The pawn on d4 can still advance. **2...cxd4**, by contrast, takes that pawn.
 2. Open **Play through lines** to compare the game with a better choice or a typical human move.
-3. Play a different move straight on the board, by dragging or tapping. An **Alternative game** starts there: the same bot answers and you play on, with the coach grading your moves, until you choose **Back to review**. The original game stays intact, and you can resume the alternative game later. Turn off **Opponent replies** to move both sides, or use **Try again** to replay a single mistake.
+3. Play a different move straight on the board, by dragging or tapping. An **Alternative game** starts there: the same bot answers and you play on, with the coach grading your moves, until you choose **Back to review**. The original game stays intact, and you can resume the alternative game later. Turn off **Opponent replies** to move both sides.
+
+To practise just one decision, choose **Practise move** in **Key moments** or open **Play through lines** on one of your inaccuracies, mistakes, blunders or missed chances. The board goes back to the position before your move and hides the solution. You can ask for a hint, get your move graded and **Try again** if needed. Fixing a mistake earns XP the first time, a little less with a hint.
 
 ## What to practise next
 

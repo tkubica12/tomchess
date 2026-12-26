@@ -1479,6 +1479,10 @@ button.san--best:hover {
   padding-bottom: var(--space-2);
 }
 
+.rv-branches__practice {
+  margin-bottom: var(--space-2);
+}
+
 .rv-branches__tabs {
   margin-top: var(--space-2);
   display: flex;
@@ -1577,17 +1581,6 @@ button.san--best:hover {
   display: grid;
   gap: var(--space-3);
   padding: var(--space-4) var(--space-4) 0;
-}
-
-.rv-move__actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  padding: var(--space-4) var(--space-4) 0;
-}
-
-.rv-move__actions .btn {
-  padding-inline: var(--space-4);
 }
 
 /* --------------------------------------------------------------- practice */
@@ -2279,26 +2272,12 @@ a.result__analysis--link:hover .result__analysis-label {
     margin-top: var(--space-1);
   }
 
-  .rv-move__actions {
-    float: right;
-    padding: 0 var(--space-2) 0 var(--space-1);
-  }
-
-  .rv-move__actions .btn {
-    padding-inline: var(--space-2);
-    font-size: var(--step--1);
-  }
-
   .rv-branches {
     margin: var(--space-1) var(--space-3);
   }
 
   .rv-branches summary {
     font-size: 0.9375rem;
-  }
-
-  .rv-branches[open] > :nth-child(2) {
-    clear: both;
   }
 
   .review__side .rv-summary {
@@ -2430,8 +2409,11 @@ a.result__analysis--link:hover .result__analysis-label {
     padding-inline: var(--space-3);
   }
 
+  /* The full score sheet is part of the page, not a nested scroll area. */
   .rmoves {
     max-height: none;
+    overflow: visible;
+    overscroll-behavior: auto;
     background-image: none;
   }
 

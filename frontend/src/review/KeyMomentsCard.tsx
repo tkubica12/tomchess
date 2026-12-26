@@ -1,5 +1,5 @@
 import type { Analysis } from "../api/types";
-import { IconRetry } from "../app/icons";
+import { IconBoard } from "../app/icons";
 import { t } from "../i18n";
 import { ClassGlyph } from "./ClassGlyph";
 import { movePrefix } from "./branch";
@@ -45,8 +45,8 @@ export function KeyMomentsCard({ analysis, activePly, onOpen, onTry }: KeyMoment
                   </span>
                 </button>
                 <button type="button" className="btn btn--quiet rv-moment__try" onClick={() => onTry(moment.ply)}>
-                  <IconRetry />
-                  {t("review.replayMove")}
+                  <IconBoard />
+                  {t("review.practiceMove")}
                 </button>
               </li>
             );

@@ -232,7 +232,7 @@ export const en: Record<MessageKey, string> = {
   "moment.good": "Good decision",
   "moment.missed": "Missed chance",
   "moment.practice": "To practise",
-  "moment.hint.good": "You worked this out well. Can you find it again?",
+  "moment.hint.good": "You played well here. What would you play now?",
   "moment.hint.missed": "There was a better option here. Can you find it?",
   "moment.hint.practice": "What's the best move here?",
   "review.hidden": "The solution is hidden",
@@ -296,7 +296,7 @@ export const en: Record<MessageKey, string> = {
 
   "review.coachRetry": "Load the summary again",
   "review.showOnBoard": "Show on the board",
-  "review.replayMove": "Try again",
+  "review.practiceMove": "Practise move",
   "eval.equal": "Equal position",
   "eval.slight.white": "White is slightly better",
   "eval.slight.black": "Black is slightly better",

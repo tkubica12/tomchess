@@ -470,7 +470,7 @@ export function ReviewScreen({ gameId, initialPly }: { gameId: string; initialPl
     revealStage();
   };
 
-  // ---- practice ("Zkusit znovu") ----------------------------------------------------------------
+  // ---- practice ("Procvičit tah") ---------------------------------------------------------------
   const startPractice = (at: number, kind: KeyMoment["kind"] | null, phase: PracticePhase) => {
     trySeq.current += 1;
     setPromotion(null);
