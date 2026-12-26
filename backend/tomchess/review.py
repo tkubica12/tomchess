@@ -229,7 +229,7 @@ def register_review(app: FastAPI, repo, engines, games: GameService, coach: Coac
 
     @app.post("/api/games/{game_id}/hint")
     async def try_hint(game_id: str, body: TryHintIn, user: SessionUser = Depends(require_user)):
-        """A nudge for "Zkusit znovu", derived from the review's own best line; a fix after it earns less XP."""
+        """A nudge for "Procvičit tah", derived from the review's own best line; a fix after it earns less XP."""
         await no_live_rated_game(user.user_id)
         _doc, analysis = await ready_analysis(user.user_id, game_id)
         positions = analysis["positions"]

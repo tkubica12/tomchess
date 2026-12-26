@@ -1,6 +1,6 @@
 """Grading a single tried move against the engine lines of a known position.
 
-Used by "Zkusit znovu" in the review and by the repetition of the player's own mistakes, so both judge a move
+Used by "Procvičit tah" in the review and by the repetition of the player's own mistakes, so both judge a move
 the same way: loss of expected points against the best line, the move's own line computed when it is not
 among the stored ones.
 """

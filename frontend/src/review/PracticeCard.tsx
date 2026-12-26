@@ -1,5 +1,5 @@
 import type { Hint, KeyMoment, TryResult } from "../api/types";
-import { IconBranch, IconEye, IconRetry } from "../app/icons";
+import { IconBoard, IconBranch, IconEye, IconRetry } from "../app/icons";
 import { figurine, turnOf } from "../lib/chess";
 import { t } from "../i18n";
 import { HintBox } from "../training/HintBox";
@@ -39,7 +39,7 @@ export function PracticeCard({ fen, kind, phase, result, error, onTry, onReveal,
       <span className="card__tab rv-tab">{t("review.moveTab", { n: number })}</span>
       <div className="card__head">
         <h2 id="rv-practice-title" className="card__title">
-          {kind ? t(`moment.${kind}`) : t("review.tryAgain")}
+          {kind ? t(`moment.${kind}`) : t("review.practiceMove")}
         </h2>
       </div>
       <div className="rv-practice__body">
@@ -49,8 +49,8 @@ export function PracticeCard({ fen, kind, phase, result, error, onTry, onReveal,
             <p className="rv-practice__sub">{t("review.findMove", { color })}</p>
             <div className="rv-practice__actions">
               <button type="button" className="btn btn--primary" onClick={onTry}>
-                <IconRetry />
-                {t("review.tryAgain")}
+                <IconBoard />
+                {t("review.practiceMove")}
               </button>
               <button type="button" className="btn btn--quiet" onClick={onReveal}>
                 <IconEye />

@@ -1,5 +1,5 @@
 import type { Analysis, MoveRecord, Variant } from "../api/types";
-import { IconRetry } from "../app/icons";
+import { IconBoard } from "../app/icons";
 import { figurine } from "../lib/chess";
 import { t } from "../i18n";
 import { CoachProse, CoachLines, VariantLine, tMove } from "./CoachProse";
@@ -86,18 +86,16 @@ export function MoveCard(props: MoveCardProps) {
       {a && !explanation && san.endsWith("#") && !loading && (
         <p className="rv-move__note">{mine ? t("review.mateYou") : t("review.mateThem")}</p>
       )}
-      {canTry && (
-        <div className="rv-move__actions">
-          <button type="button" className="btn btn--quiet" onClick={props.onTry}>
-            <IconRetry />
-            {t("review.replayMove")}
-          </button>
-        </div>
-      )}
 
       {a && (
         <details className="rv-branches" key={index}>
           <summary>{t("branch.playLines")}</summary>
+          {canTry && (
+            <button type="button" className="btn btn--quiet rv-branches__practice" onClick={props.onTry}>
+              <IconBoard />
+              {t("review.practiceMove")}
+            </button>
+          )}
           {(reasons.length > 0 || a.missedMate) && (
             <ul className="rv-chips" aria-label={t("branch.label")}>
               {a.missedMate ? <li className="rv-chip rv-chip--alert">{t("why.mateIn", { n: a.missedMate })}</li> : null}

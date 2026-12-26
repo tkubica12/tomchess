@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import { INITIAL_FEN } from "chessops/fen";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ApiError, api } from "../api/client";
-import type { Color, Variant } from "../api/types";
+import type { Color, KeyMoment, Variant } from "../api/types";
 import type { BoardProps } from "../game/Board";
 import { setLanguage } from "../i18n";
 import { play, sanOf } from "../lib/chess";
@@ -25,7 +25,7 @@ const fixture = {
     opponent: { id: "maia-800", label: "Maia" },
   },
   analysis: {
-    moves, positions: [], keyMoments: [], coach: { status: "done" },
+    moves, positions: [], keyMoments: [] as KeyMoment[], coach: { status: "done" },
     accuracy: { white: null, black: null }, counts: { white: {}, black: {} },
   },
 };
@@ -300,6 +300,51 @@ it.each(["cs", "en"] as const)("shows the pin explanation just once in %s, never
   expect(el.querySelector(".rv-thread .prose__show")).toBeNull();
 });
 
+it.each(["cs", "en"] as const)("keeps single-move practice inside the lines and reserves retry for a failed attempt in %s", async (lang) => {
+  setLanguage(lang);
+  const practice = lang === "cs" ? "Procvičit tah" : "Practise move";
+  const retry = lang === "cs" ? "Zkusit znovu" : "Try again";
+  vi.spyOn(api, "tryMove").mockResolvedValue({
+    accepted: false, cls: "mistake", loss: 0.2, san: "e5", best: { uci: "c7c5", san: "c5" },
+    line: { id: "try", label: "", fen: afterE4, moves: ["e7e5"], san: ["e5"] },
+  });
+  await mount();
+  expect(el.querySelector(".rv-move button:not(.rv-branches *)")).toBeNull();
+  expect(el.querySelector(".rv-branches")?.hasAttribute("open")).toBe(false);
+  await click(".rv-branches summary");
+  expect(el.querySelector(".rv-branches[open] .rv-branches__practice")?.textContent).toBe(practice);
+  await click(".rv-branches__practice");
+  expect(board()).toBe(afterE4);
+  expect(el.querySelector("#rv-practice-title")?.textContent).toBe(practice);
+  expect(el.querySelector(".hint-box__btn")).not.toBeNull();
+  expect(el.querySelector(".rv-practice")?.textContent).not.toContain(retry);
+  await click("#e7e5");
+  expect(api.tryMove).toHaveBeenCalledWith("g1", { ply: 1, uci: "e7e5" });
+  expect(el.querySelector(".rv-practice .btn--primary")?.textContent).toBe(retry);
+  await click(".rv-practice .btn--primary");
+  expect(board()).toBe(afterE4);
+  expect(el.querySelector(".hint-box__btn")).not.toBeNull();
+  await click(".rmoves__cell");
+  expect(el.querySelector(".rv-branches__practice")).toBeNull();
+});
+
+it.each(["cs", "en"] as const)("offers the same practice action directly and after opening a key moment in %s", async (lang) => {
+  setLanguage(lang);
+  data.analysis.keyMoments = [{ ply: 1, kind: "practice", cls: "mistake" }];
+  const practice = lang === "cs" ? "Procvičit tah" : "Practise move";
+  await mount();
+  expect(el.querySelector(".rv-moment__try")?.textContent).toBe(practice);
+  await click(".rv-moment__open");
+  expect(el.querySelector(".rv-practice .btn--primary")?.textContent).toBe(practice);
+  await click(".rv-practice .btn--primary");
+  expect(board()).toBe(afterE4);
+  expect(el.querySelector(".hint-box__btn")).not.toBeNull();
+  await click(".rv-practice__actions button");
+  await click(".rv-moment__try");
+  expect(board()).toBe(afterE4);
+  expect(el.querySelector(".hint-box__btn")).not.toBeNull();
+});
+
 it("keeps the question pinned across practice and translates the coach's corrected lines", async () => {
   setLanguage("en");
   const v = { fen: afterE4, moves: ["c7c5"], san: ["c5"] };
@@ -309,7 +354,8 @@ it("keeps the question pinned across practice and translates the coach's correct
   ));
   await mount();
   await ask("Alternative?");
-  await click(".rv-move__actions button");
+  await click(".rv-branches summary");
+  await click(".rv-branches__practice");
   expect(el.querySelector(".rv-ask")).toBeNull();
   await click(".rv-practice__actions button:last-child");
   expect(el.querySelector(".rv-thread")?.textContent).toContain("Alternative?");

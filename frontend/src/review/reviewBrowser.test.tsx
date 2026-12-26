@@ -1,17 +1,67 @@
 // @vitest-environment node
-// Hover, focus and sticky touch hover only exist in a real browser, so this renders the app's CSS in Chromium.
+// Pointer states and touch scrolling need the app's actual CSS in a real browser.
+import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { chromium, type Browser, type Page } from "playwright-core";
+import { ReviewMoveList } from "./ReviewMoveList";
+
 // Vitest replaces CSS imports, even ?raw ones, with an empty string, so the browser reads the files itself.
 const stylesheets = ["tokens", "base", "review"].map((name) =>
   decodeURIComponent(new URL(`../styles/${name}.css`, import.meta.url).pathname).replace(/^\/(?=[A-Za-z]:)/, ""));
 
-const html = (theme: string) => `<!doctype html>
+let browser: Browser;
+const phone = { viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true };
+
+beforeAll(async () => {
+  const executablePath = import.meta.env.CHROME_BIN as string | undefined;
+  const windows = (globalThis as { process?: { platform?: string } }).process?.platform === "win32";
+  browser = await chromium.launch(executablePath ? { executablePath } : { channel: windows ? "msedge" : "chrome" });
+}, 60_000);
+
+afterAll(async () => {
+  await browser?.close();
+}, 60_000);
+
+async function render(page: Page, theme: string, content: string) {
+  await page.setContent(`<!doctype html>
 <html lang="cs" data-theme="${theme}"><head><meta name="viewport" content="width=device-width, initial-scale=1"></head>
-<body><section class="card"><div class="prose"><ul class="prose__lines">
+<body>${content}</body></html>`);
+  for (const path of stylesheets) await page.addStyleTag({ path });
+}
+
+test("a swipe on the phone move list scrolls the page both ways, including back from the bottom", async () => {
+  const page = await browser.newPage(phone);
+  const sans = Array.from({ length: 40 }, (_, i) => ["Nf3", "Nf6", "Ng1", "Ng8"][i % 4]);
+  await render(page, "light", renderToStaticMarkup(
+    <section className="card rv-list">
+      <ReviewMoveList sans={sans} classes={sans.map(() => null)} startPly={0} firstMoveNumber={1} current={0} onSelect={() => undefined} />
+    </section>,
+  ));
+  const cdp = await page.context().newCDPSession(page);
+  const swipe = async (selector: string, dy: number) => {
+    const { x, y } = await page.locator(selector).evaluate((el) => {
+      const box = el.getBoundingClientRect();
+      return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    });
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+    for (let i = 1; i <= 6; i++) {
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y: y + dy * i / 6 }] });
+    }
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  };
+  const bottom = await page.evaluate(() => document.documentElement.scrollHeight - innerHeight);
+  expect(bottom).toBeGreaterThan(0);
+  await swipe(".rmoves__row:nth-child(10) .rmoves__no", -240);
+  await expect.poll(() => page.evaluate(() => scrollY), { timeout: 3_000 }).toBe(bottom);
+  await swipe(".rmoves__row:nth-child(12) button:first-of-type .san", 240);
+  await expect.poll(() => page.evaluate(() => scrollY), { timeout: 3_000 }).toBe(0);
+  await page.close();
+}, 60_000);
+
+const lines = `<section class="card"><div class="prose"><ul class="prose__lines">
 <li><span class="vline">1. e4 e5</span><button type="button" class="btn btn--quiet prose__show" aria-pressed="false">Ukázat</button></li>
 <li><span class="vline">1. d4 d5</span><button type="button" class="btn btn--quiet prose__show" aria-pressed="false">Ukázat</button></li>
-</ul></div></section></body></html>`;
+</ul></div></section>`;
 
 interface Look {
   ratio: number;
@@ -76,8 +126,7 @@ function observeButtons() {
 }
 
 async function open(page: Page, theme: string, input: "mouse" | "keyboard" | "touch") {
-  await page.setContent(html(theme));
-  for (const path of stylesheets) await page.addStyleTag({ path });
+  await render(page, theme, lines);
   const ink = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--card-ink").trim());
   expect(ink).toMatch(/^#[0-9a-f]{6}$/i);
   const button = page.locator(".prose__show").nth(1);
@@ -110,18 +159,6 @@ async function open(page: Page, theme: string, input: "mouse" | "keyboard" | "to
 }
 
 describe.each(["light", "dark"])("active Show button in the %s theme", (theme) => {
-  let browser: Browser;
-
-  beforeAll(async () => {
-    const executablePath = import.meta.env.CHROME_BIN as string | undefined;
-    const windows = (globalThis as { process?: { platform?: string } }).process?.platform === "win32";
-    browser = await chromium.launch(executablePath ? { executablePath } : { channel: windows ? "msedge" : "chrome" });
-  }, 60_000);
-
-  afterAll(async () => {
-    await browser?.close();
-  }, 60_000);
-
   test("keeps its colours while the mouse stays on it", async () => {
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
     const { look, toggle } = await open(page, theme, "mouse");
@@ -147,7 +184,7 @@ describe.each(["light", "dark"])("active Show button in the %s theme", (theme) =
   }, 60_000);
 
   test("keeps its colours after a tap on a 360 px phone", async () => {
-    const context = await browser.newContext({ viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true });
+    const context = await browser.newContext(phone);
     const page = await context.newPage();
     const { look, toggle } = await open(page, theme, "touch");
     const shows = page.locator(".prose__show");

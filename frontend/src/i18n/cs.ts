@@ -233,7 +233,7 @@ export const cs = {
   "moment.good": "Povedené rozhodnutí",
   "moment.missed": "Promarněná příležitost",
   "moment.practice": "K procvičení",
-  "moment.hint.good": "Tady jsi to vymyslel dobře. Najdeš to znovu?",
+  "moment.hint.good": "Tady se ti tah povedl. Co bys zahrál teď?",
   "moment.hint.missed": "Tady byla lepší možnost. Najdeš ji?",
   "moment.hint.practice": "Jaký tah je tu nejlepší?",
   "review.hidden": "Řešení je skryté",
@@ -297,7 +297,7 @@ export const cs = {
 
   "review.coachRetry": "Načíst shrnutí znovu",
   "review.showOnBoard": "Ukázat na šachovnici",
-  "review.replayMove": "Zkusit znovu",
+  "review.practiceMove": "Procvičit tah",
   "eval.equal": "Vyrovnaná pozice",
   "eval.slight.white": "Mírně lépe stojí bílý",
   "eval.slight.black": "Mírně lépe stojí černý",

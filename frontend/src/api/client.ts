@@ -160,7 +160,7 @@ export const api = {
     request<EvaluateResult>(`/api/games/${encodeURIComponent(id)}/evaluate`, { method: "POST", body, signal }),
   tryMove: (id: string, body: { ply: number; uci: string }) =>
     request<TryResult>(`/api/games/${encodeURIComponent(id)}/try`, { method: "POST", body }),
-  /** A hint for "Zkusit znovu"; a fix after it earns less XP. */
+  /** A hint for "Procvičit tah"; a fix after it earns less XP. */
   tryHint: (id: string, body: { ply: number; level: number }) =>
     request<Hint>(`/api/games/${encodeURIComponent(id)}/hint`, { method: "POST", body }),
   branchReply: (id: string, body: { ply: number; moves: string[] }, signal?: AbortSignal) =>
