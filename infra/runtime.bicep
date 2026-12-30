@@ -7,8 +7,9 @@ param openAIEndpoint string
 param openAIDeployment string = 'gpt-6.2-sol'
 param fastDeployment string = 'gpt-6-luna'
 param deepDeployment string = 'gpt-6.3-astra'
-param apiDomain string = ''
-param certificateId string = ''
+@description('Deploy the worker only after the previous consumer is suspended and drained.')
+@allowed(['api', 'worker'])
+param target string
 @secure()
 param allowedEmails string
 @secure()
@@ -16,8 +17,8 @@ param sessionSecret string
 @secure()
 param chesscomLinks string
 
-resource environment 'Microsoft.App/managedEnvironments@2025-07-01' existing = {
-  name: 'tomchess-vnet-${location}'
+resource environment 'Microsoft.App/managedEnvironments@2026-07-01' existing = {
+  name: target == 'api' ? 'tomchess-express-${location}' : 'tomchess-jobs-${location}'
 }
 
 resource runtime 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31' existing = {
@@ -63,23 +64,18 @@ var sharedEnv = [
   { name: 'AZURE_OPENAI_DEEP_DEPLOYMENT', value: deepDeployment }
 ]
 
-resource api 'Microsoft.App/containerApps@2025-07-01' = {
-  name: 'tomchess-api-vnet'
+resource api 'Microsoft.App/containerApps@2026-07-01' = if (target == 'api') {
+  name: 'tomchess-api-express'
   location: location
   identity: identity
   properties: {
     environmentId: environment.id
-    workloadProfileName: 'Consumption'
     configuration: {
-      activeRevisionsMode: 'Single'
       ingress: {
         external: true
         targetPort: 8000
-        transport: 'auto'
+        transport: 'http'
         allowInsecure: false
-        customDomains: empty(apiDomain) ? [] : [
-          { name: apiDomain, bindingType: 'SniEnabled', certificateId: certificateId }
-        ]
       }
       registries: registries
       secrets: [
@@ -107,7 +103,6 @@ resource api 'Microsoft.App/containerApps@2025-07-01' = {
       scale: {
         minReplicas: 0
         maxReplicas: 1
-        cooldownPeriod: 1200
         rules: [
           { name: 'http', http: { metadata: { concurrentRequests: '1' } } }
         ]
@@ -116,8 +111,8 @@ resource api 'Microsoft.App/containerApps@2025-07-01' = {
   }
 }
 
-resource worker 'Microsoft.App/jobs@2025-07-01' = {
-  name: 'tomchess-worker-vnet'
+resource worker 'Microsoft.App/jobs@2025-07-01' = if (target == 'worker') {
+  name: 'tomchess-worker-nsp'
   location: location
   identity: identity
   properties: {
@@ -164,7 +159,7 @@ resource worker 'Microsoft.App/jobs@2025-07-01' = {
   }
 }
 
-resource apiDeploy 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+resource apiDeploy 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (target == 'api') {
   scope: api
   name: guid(api.id, deploy.id, 'update')
   properties: {
@@ -174,7 +169,7 @@ resource apiDeploy 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
   }
 }
 
-resource jobDeploy 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+resource jobDeploy 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (target == 'worker') {
   scope: worker
   name: guid(worker.id, deploy.id, 'update')
   properties: {
@@ -204,5 +199,4 @@ resource environmentReader 'Microsoft.Authorization/roleAssignments@2022-04-01' 
   }
 }
 
-output apiHost string = api.properties.configuration.ingress.fqdn
-output verificationId string = api.properties.customDomainVerificationId
+output apiHost string = target == 'api' ? api!.properties.configuration.ingress.fqdn : ''

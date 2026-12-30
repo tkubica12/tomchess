@@ -1,6 +1,6 @@
 # Architektura
 
-**Stav k 20. 12. 2026:** dohodnutý kontrakt nasazení a návrh chování aplikace. Názvy rozhraní, proměnných a prostředků níže určují, jak do sebe mají části zapadat. Nejsou potvrzením provozu v Azure. Způsob ověření popisuje [roadmapa](roadmap.md), chování pro hráče [požadavky](requirements.md).
+**Stav k 30. 12. 2026:** kontrakt nasazení a návrh chování aplikace. Způsob ověření popisuje [roadmapa](roadmap.md), chování pro hráče [požadavky](requirements.md).
 
 ## 1. Shrnutí rozhodnutí
 
@@ -8,11 +8,11 @@
 |---|---|---|
 | Klient | Jedna PWA v Reactu a TypeScriptu pro web i Android | Jeden kód a instalace na plochu. Hra s enginem stejně potřebuje připojení, nativní aplikace by teď nic podstatného nepřinesla. |
 | Web | Azure Static Web Apps, plán Free, na `sachy.tomasonline.net` | Statické soubory a bezplatný certifikát. Plán Free podporuje [dvě vlastní domény](https://learn.microsoft.com/azure/static-web-apps/plans). |
-| Přístup k API | Přímo na vstup Azure Container Apps (ACA) na `api.sachy.tomasonline.net` se spravovaným certifikátem | [Propojení ACA se SWA](https://learn.microsoft.com/azure/static-web-apps/apis-container-apps) vyžaduje plán Standard a směruje jen cestu `/api`. Pro API ve SWA [platí](https://learn.microsoft.com/azure/static-web-apps/apis-overview): jen HTTP, bez WebSocketu a nejvýše 45 s na požadavek. To by blokovalo hru s přáteli. [Vstup ACA](https://learn.microsoft.com/azure/container-apps/ingress-overview) WebSocket podporuje a má limit požadavku 240 s. ACA Express zatím nepodporuje vlastní doménu. |
+| Přístup k API | `api.sachy.tomasonline.net` přes sdílenou Azure Front Door Standard | [ACA Express](https://learn.microsoft.com/azure/container-apps/express-overview) nemá vlastní domény. TLS končí na Front Door, dál se ověřuje HTTPS na jméno originu. Veřejná adresa pro Google ani cookies se nemění. |
 | Backend | Jeden obraz pro dvě úlohy: herní API ve FastAPI a samostatný proces pro rozbor v Azure Container Apps Job | API obsluhuje interaktivní požadavky. Rozbor celé partie běží nezávisle na klientovi a replikách API. Oba procesy používají python-chess, Stockfish přes UCI a Maia-3 přímo jako model PyTorch. |
-| Škálování | API: `minReplicas: 0`, `maxReplicas: 1`, `cooldownPeriod: 1200`. Rozbory: spuštění podle zpráv v Azure Storage Queue `analysis`. | Cílem je nízká odezva při hře a škálování API na nulu při nečinnosti. Souběh úloh rozboru se řídí samostatně. |
+| Škálování | API: `minReplicas: 0`, `maxReplicas: 1`, dobu nečinnosti řídí Express. Rozbory: spuštění podle zpráv v Azure Storage Queue `analysis`. | Express nepodporuje Jobs ani vlastní KEDA. Worker běží zvlášť na Consumption (0–1 běh, kontrola po 30 s). |
 | Data | Azure Cosmos DB for NoSQL v režimu serverless | Platba za požadavky bez minimální kapacity a podmíněné zápisy přes ETag. |
-| Síť | Vyhrazené prostředí ACA Consumption ve vlastní virtuální síti, z internetu je dostupné jen API. Cosmos DB a fronta jsou dostupné jen přes privátní endpointy, veřejný přístup a klíče mají vypnuté. | Data nejsou dosažitelná z internetu ani s uniklým klíčem. Cenou je pevný měsíční poplatek za load balancer a veřejné IP adresy prostředí, privátní endpointy a DNS zóny ([kapitola 9](#9-odhad-nákladů)). |
+| Síť | Dvě prostředí na výchozí síti Azure. Enforced Network Security Perimeter (NSP) pro Cosmos DB a frontu, pravidlo pro jedno předplatné a datové role identity. | Původní síť a privátní endpointy slouží jen pro návrat a dál mají [pevné náklady](#9-odhad-nákladů). |
 | Jazykový model | GPT-6.2 Sol v Azure AI Foundry, volání přes spravovanou identitu | Požadavek vlastníka. Bez klíčů v konfiguraci. |
 | Komunikace hry | V MVP HTTPS příkazy a stav s revizí. WebSocket až pro hru s přáteli. | Hra proti počítači nepotřebuje okamžité doručení změn od serveru. Obnova po uspání telefonu je jednodušší. WebSocket přidáme, až změříme jeho vliv na škálování. |
 | Monitoring | Plán: Application Insights přes OpenTelemetry | Odezva, studené starty a cena modelu na jednom místě. Zatím není zavedeno: šablony ho nezakládají a aplikace telemetrii neodesílá ([kapitola 10](#10-pozorovatelnost)). |
@@ -24,15 +24,16 @@ flowchart LR
     U["Prohlížeč / Android PWA"]
     G["Google Identity"]
     SWA["Static Web Apps<br/>sachy.tomasonline.net"]
-    subgraph NET["Virtuální síť, Germany West Central"]
-        subgraph ACA["Container Apps: api.sachy.tomasonline.net"]
+    FD["Front Door Standard<br/>api.sachy.tomasonline.net"]
+    subgraph NET["Germany West Central"]
+        subgraph ACA["Container Apps Express"]
             API["FastAPI<br/>pravidla, hodiny, relace"]
             MAIA["Maia-3<br/>PyTorch v procesu"]
             SF["Stockfish (UCI)"]
             CON["Úlohy, zahájení,<br/>koncovky"]
         end
         JOB["ACA Job<br/>worker s enginy"]
-        PE["Privátní endpointy<br/>a DNS zóny"]
+        NSP["Enforced NSP"]
     end
     DB[("Cosmos DB<br/>items")]
     Q["Storage Queue<br/>analysis"]
@@ -41,14 +42,15 @@ flowchart LR
     EXT["chess.com / Lichess"]
     U -->|"stažení aplikace"| SWA
     U -->|"přihlášení"| G
-    G -->|"GIS přes prohlížeč"| API
-    U -->|"Tahy a POST /api/heartbeat"| API
+    G -->|"GIS přes prohlížeč"| FD
+    U -->|"Tahy a POST /api/heartbeat"| FD
+    FD -->|HTTPS| API
     API --> MAIA
     API --> SF
-    API -->|"hra, rozbor, fronta"| PE
-    JOB -->|"partie a výsledky"| PE
-    PE <--> DB
-    PE <--> Q
+    API -->|"hra, rozbor, fronta"| NSP
+    JOB -->|"partie a výsledky"| NSP
+    NSP <--> DB
+    NSP <--> Q
     Q -.->|"spuštění podle fronty"| JOB
     JOB -->|"výklad partie"| LLM
     API -->|"dotaz nebo trénink"| LLM
@@ -58,7 +60,7 @@ flowchart LR
     JOB -.-> AI
 ```
 
-API i úloha rozboru přistupují k prostředkům Azure přes spravovanou identitu. Klient nečte databázi ani frontu a nevolá Foundry přímo. Diagram ukazuje produkční prostředí podle šablon v `infra/` ([kapitola 5](#5-nasazení)): Cosmos DB a frontu obě úlohy dosáhnou jen přes privátní endpointy uvnitř virtuální sítě, z internetu je dostupné jen API na vstupu ACA (podrobnosti v [kapitole 5](#síť-a-přístup-k-datům)). Čárkovaně vedené Application Insights šablony nezakládají a aplikace do nich zatím nic neposílá.
+API i úloha rozboru přistupují k prostředkům Azure přes spravovanou identitu. Klient nečte databázi ani frontu a nevolá Foundry přímo. NSP je pravidlo přístupu, nikoli síťová proxy. Čárkovaně vedené Application Insights šablony nezakládají a aplikace do nich zatím nic neposílá.
 
 ## 3. Komponenty
 
@@ -413,30 +415,28 @@ Body: krok 5 XP (`lessonStep:{lekce}:{krok}`), lekce 20 XP a zvládnutý reperto
 
 **Volba regionu:** pro ACA (API i Job), Cosmos DB, frontu a registr je zvolen společný region **Germany West Central**, protože každý tah čte a zapisuje stav partie. API i worker se napojí na stávající hlavní prostředek Azure AI Foundry bez ohledu na jeho region. Foundry se kvůli tomu nepřesouvá ani nenahrazuje. Static Web Apps obsah distribuuje globálně.
 
-**Stav:** šablony v `infra/` a workflow `.github/workflows/deploy.yml` popsané v této kapitole jsou v `main` od #9 (původně commit `0b074d4` relace Azure nasazení). První vydání z `main` podle nového workflow 20. 12. 2026 prošlo. Šablony do Azure nasazuje správce. Že prostředí takto skutečně běží, ověřují kontroly v [roadmapě](roadmap.md#f0-průzkumy-a-příprava). Názvy proměnných prostředí aplikace a schéma Cosmos DB se proti předchozímu prostředí nezměnily.
+Šablony do Azure nasazuje správce. [Postup přechodu a návratu](../infra/README.md) nemění schéma, data ani názvy proměnných aplikace.
 
 | Prostředek | Poznámka |
 |---|---|
 | Static Web App, plán Free | Web a PWA, doména `sachy.tomasonline.net` |
-| Virtuální síť | Podsíť delegovaná pro prostředí Container Apps a podsíť pro privátní endpointy |
-| Vyhrazené prostředí Container Apps (Consumption, externí vstup) a kontejnerová aplikace | API a enginy, doména `api.sachy.tomasonline.net`, port 8000, `GET /healthz` |
+| Front Door Standard | Vlastní endpoint, doména, trasa a skupina s jedním originem, bez cache a sond |
+| Container Apps Express | API a enginy, port 8000, `GET /healthz`, `GET /api/ready` |
 | Azure Storage Queue a ACA Job | Fronta `analysis`, úloha spouštěná podle fronty bez vlastního vstupu, příkaz `python -m tomchess.worker` |
 | Azure Container Registry (ACR), Basic | Privátní registr s ověřením a bez administrátorského účtu. API i worker stahují stejnou verzi obrazu přes spravovanou identitu. Registr není za privátním endpointem. |
 | Cosmos DB for NoSQL, serverless | Kontejner `items`, přístup jen přes Entra ID, klíče vypnuté |
-| Dva privátní endpointy a privátní DNS zóny | Cosmos DB (skupina `Sql`, zóna `privatelink.documents.azure.com`) a fronta (skupina `queue`, zóna `privatelink.queue.core.windows.net`). Zóny jsou propojené s virtuální sítí. |
-| Spravované síťové prostředky ACA | Nejsou v šablonách. Platforma je zakládá ve vlastní spravované skupině prostředků a nemají se měnit. Pro externí prostředí typu workload profiles ve vlastní síti se [podle dokumentace](https://learn.microsoft.com/azure/container-apps/custom-virtual-networks#managed-resources) účtuje jeden Standard Load Balancer a dvě statické veřejné IPv4 Standard (vstup a výstup). Podle ARM je ve spravované skupině vidět load balancer se dvěma pravidly a jedna příchozí statická IP. |
+| Network Security Perimeter | Vyhrazený profil pro oba datové prostředky, dvě asociace Enforced |
 | Hlavní prostředek Foundry s nasazením GPT-6.2 Sol | Existující sdílená služba, projekt potřebuje jen právo volat model |
 
 Application Insights a pracovní prostor Log Analytics jsou zatím jen plán ([kapitola 10](#10-pozorovatelnost)). Šablony v `infra/` je nezakládají a prostředí ACA v nich nemá nastavený cíl logů.
 
 ### Síť a přístup k datům
 
-- **Vstup:** prostředí Container Apps je vyhrazené pro TomChess a napojené do vlastní virtuální sítě. Vstup je externí, z internetu je dostupné jen API. ACA Job vstup nemá.
-- **Data:** Cosmos DB i účet úložiště s frontou mají vypnutý veřejný síťový přístup i místní ověření (klíče Cosmos DB, sdílený klíč úložiště). Pracovat s nimi lze jen přes Entra ID a jen z virtuální sítě přes privátní endpoint. Pravidlo škálování ACA Job čte délku fronty také spravovanou identitou, bez připojovacího řetězce.
-- **Překlad názvů:** aplikace a SDK používají běžné názvy služeb (`*.documents.azure.com`, `*.queue.core.windows.net`). Uvnitř sítě je privátní DNS zóna přeloží na adresu endpointu. Názvy `privatelink` do konfigurace nepatří.
+- **Vstup:** Front Door předává všechny cesty přes HTTPS do externího ingressu API. Výchozí doména Front Door není svázaná s trasou. Přímé jméno ACA zůstává dostupné, přístup k datům hráče vždy vyžaduje ověření. Job vstup nemá.
+- **Data:** `SecuredByPerimeter`, žádné výjimky pro IP ani důvěryhodné služby, vypnuté klíče. [Cosmos DB v NSP](https://learn.microsoft.com/azure/cosmos-db/how-to-configure-nsp) je v preview. [Queue Storage](https://learn.microsoft.com/azure/storage/common/storage-network-security-perimeter) má navíc `defaultAction: Deny`. Vstupní pravidlo předplatného nenahrazuje datové role. Stejnou UAMI používá i škálovací pravidlo Jobu.
+- **Překlad názvů:** běžné názvy služeb (`*.documents.azure.com`, `*.queue.core.windows.net`) na výchozí síti Azure vedou přes veřejné adresy chráněné NSP. Privátní DNS v původní síti vede na ponechané privátní endpointy mimo pravidla NSP.
 - **Veřejné služby:** Foundry a ACR zůstávají na veřejných endpointech a ověřují spravovanou identitu. Na veřejném endpointu bude i plánované Application Insights. API navíc odchozím HTTPS volá veřejné API chess.com (import partií) a tablebase Lichess (lekce koncovek), proto výstup do internetu nesmí být omezený jen na Azure.
-- **Důsledek pro provoz:** data nejde číst z vlastního počítače přes internet. Připojení ověřuje `python -m tomchess.selftest` uvnitř prostředí (viz [Konfigurace](#konfigurace)).
-- **Návrat:** předchozí prostředí bez vlastní sítě bylo po ověření nového a se souhlasem vlastníka 20. 12. 2026 odstraněno včetně identit, rolí a proměnných `ACR_NAME` a `AZURE_CLIENT_ID`. Verze se vrací novým vydáním, prostředí se obnovuje nasazením šablon ([infra/README.md](../infra/README.md)). Názvy a adresy prostředí jsou mimo Git.
+- **Návrat:** původní ACA, certifikát, síť a privátní endpointy zůstávají. Obě cesty pracují se stejnými daty; nikdy nezapínat dva konzumenty jedné fronty.
 
 ### Infrastruktura a vydání
 
@@ -450,7 +450,7 @@ Application Insights a pracovní prostor Log Analytics jsou zatím jen plán ([k
 2. Sestaví web s `VITE_API_BASE` a `VITE_GOOGLE_CLIENT_ID` z proměnných a obraz podle `backend/Dockerfile` s kontextem `backend/`, označený SHA commitu.
 3. Pokud mezitím `main` postoupil, vydání odmítne, takže starší commit nepřepíše novější. Souběžná vydání se řadí za sebe.
 4. Přihlásí se přes OIDC, nahraje obraz do ACR a stejnou verzi nasadí nejdřív do ACA Job, potom do API.
-5. Počká na připravenou novou revizi API a ověří, že zůstalo škálování `minReplicas: 0`, `maxReplicas: 1` a `cooldownPeriod: 1200`.
+5. Ověří stav nasazení Express, obraz a `minReplicas: 0`, `maxReplicas: 1`. Nečeká na nepovinné hodnoty `latestReadyRevisionName` ani `cooldownPeriod`.
 6. Na vygenerované doméně aplikace i na `api.sachy.tomasonline.net` ověří `GET /healthz` (`status: ok` a `version` shodná se souborem `VERSION`) a připravenost enginů přes `GET /api/ready?wait=25` (`ready: true`, `state: ready`).
 7. Teprve potom načte nasazovací token SWA z Azure Resource Manageru (ARM), ihned jej zamaskuje v protokolu běhu a nahraje `frontend/dist`. Token se neukládá do GitHub Secrets.
 
@@ -463,10 +463,11 @@ Když kontrola v krocích 5 nebo 6 selže, web zůstane na předchozí verzi. Re
 | Záznam | Typ | Cíl |
 |---|---|---|
 | `sachy` | CNAME | Výchozí název Static Web App |
-| `api.sachy` | CNAME | Vygenerovaná doména kontejnerové aplikace |
-| `asuid.api.sachy` | TXT | Ověřovací kód domény z ACA |
+| `api.sachy` | CNAME | Endpoint Front Door po ověření TLS |
+| `_dnsauth.api.sachy` | TXT | Ověření vlastní domény Front Door |
+| `asuid.api.sachy` | TXT | Ponechaný kód z původního ACA |
 
-Pro [spravovaný certifikát ACA](https://learn.microsoft.com/azure/container-apps/custom-domains-managed-certificates) musí CNAME ukazovat přímo na doménu aplikace, ne přes prostředníka, například proxy. Pokud má kořenová doména záznam CAA, musí povolit `digicert.com`. Aplikace nesmí být při vydání a obnově certifikátu zastavená. Že obnovu nepřeruší škálování na nulu, ověříme při první obnově.
+[Spravovaný certifikát Front Door](https://learn.microsoft.com/azure/frontdoor/domain) se ověří přes TXT před změnou CNAME. Sledujte expiraci původního certifikátu ACA: bez přímého CNAME nelze spoléhat na jeho automatickou obnovu pro pozdější návrat.
 
 ### Konfigurace
 
@@ -495,9 +496,9 @@ Veřejný kontrakt určuje názvy proměnných a účel. Skutečné adresy prost
 
 ## 6. Škálování a nečinnost
 
-Herní API se má škálovat na nulu až po zhruba 20 minutách skutečné nečinnosti, ne během aktivní hry. Toto pravidlo se nevztahuje na ACA Job: jeho spuštění řídí fronta `analysis`.
+Herní API se po nečinnosti škáluje na nulu. Toto pravidlo se nevztahuje na ACA Job: jeho spuštění řídí fronta `analysis`.
 
-- Pravidlo škálování HTTP s `minReplicas: 0` a `maxReplicas: 1`. Prodleva `cooldownPeriod: 1200` (výchozí hodnota je 300 s) je v [schématu ACA](https://learn.microsoft.com/azure/templates/microsoft.app/2025-07-01/containerapps#scale) k dispozici. Podle [dokumentace škálování](https://learn.microsoft.com/azure/container-apps/scale-app) se týká jen přechodu z poslední repliky na nulu.
+- HTTP s `minReplicas: 0` a `maxReplicas: 1`. V izolovaném testu Express vrátil `cooldownPeriod: null` i po zadání 1 200 s. Po posledním požadavku usnul mezi 354–386 s a při opakování mezi 317–342 s. Prodlevu řídí platforma.
 - Za aktivitu se počítají jen požadavky přes vstup ACA. Výpočet soupeře, rozbor, časovače ani volání `localhost` uvnitř kontejneru repliku vzhůru neudrží.
 
 ```mermaid
@@ -512,7 +513,7 @@ stateDiagram-v2
     Aktivni --> Aktivni: tah, heartbeat, dotaz
     Aktivni --> Dobihani: žádné požadavky
     Dobihani --> Aktivni: nový požadavek
-    Dobihani --> Nula: cíl 1200 s bez požadavku
+    Dobihani --> Nula: bez provozu, podle Express
 ```
 
 ### Heartbeat a vnitřní kontrola
@@ -522,7 +523,7 @@ Při aktivní hře, rozboru, lekci nebo tréninku (`kind: training`) posílá kl
 | Situace | Klient | Server |
 |---|---|---|
 | Otevření aplikace | Ihned zavolá `GET /api/ready` a ukáže „Připravuji soupeře“. | Vrátí připravenost enginů. Hodiny nové partie počkají na soupeře. `GET /healthz` ověřuje jen běh procesu, ne připravenost hrát. |
-| Časovaná partie, stránka viditelná | Heartbeat po celou dobu hry, i při delším přemýšlení. | Ověří, že partie trvá a hodiny nevypršely. |
+| Časovaná partie, stránka viditelná | Heartbeat jen při interakci v posledních 5 minutách. Delší přemýšlení ho neprodlužuje. | Ověří, že partie trvá a hodiny nevypršely. |
 | Partie bez času, stránka viditelná | Heartbeat po zahájení či obnovení hry a dokud hráč v posledních 5 minutách pracoval s deskou (např. vybral figuru nebo zahrál tah). Při odložení ihned skončí. | Ověří, že partie je rozehraná a není odložená. Nečinnost není důvodem k ukončení partie. |
 | Rozbor nebo lekce | Heartbeat i dotazy na průběh jen při viditelné stránce a interakci v posledních 5 minutách. | Ověří, že hráč má k danému rozboru nebo lekci přístup. |
 | Domovská stránka, skrytá karta, uspaný telefon nebo konec hry | Žádný heartbeat pro hru. | Stav zůstává v databázi. Opožděný heartbeat nesmí obnovit odloženou ani ukončenou hru. |
@@ -531,12 +532,12 @@ Při aktivní hře, rozboru, lekci nebo tréninku (`kind: training`) posílá kl
 
 **Proč server nepinguje sám sebe.** Kdyby server posílal požadavky na vlastní veřejnou adresu, nahradil by skutečný signál od hráče vlastním. Chyba v podmínce by pak službu udržovala vzhůru neomezeně. Server proto jen rozhoduje, zda heartbeat od klienta ještě platí.
 
-**Měření, ne záruka.** Jestli platforma uspí repliku přibližně po 1 200 s, ověříme podle metrik počtu replik, ne dotazováním API, které by ho probudilo. Scénáře měření jsou v [roadmapě](roadmap.md#f0-průzkumy-a-příprava). Otevřenou otázkou zůstává, zda se jako aktivita počítá otevřený WebSocket. Je to důležité pro hru s přáteli.
+**Měření, ne záruka.** Počet replik kontrolujeme přes ARM, ne voláním API, které by ho probudilo. Scénáře měření jsou v [roadmapě](roadmap.md#f0-průzkumy-a-příprava).
 
 ## 7. Bezpečnost a soukromí
 
 - **Oprávnění:** každý dotaz na partii, rozbor, profil nebo lekci ověří, že patří přihlášenému hráči (u hry s přáteli účastníkovi).
-- **Síť a data:** z internetu je dostupné jen API. Cosmos DB a fronta mají vypnutý veřejný přístup i klíče a obsluhují jen spravovanou identitu přes privátní endpoint ve virtuální síti ([kapitola 5](#síť-a-přístup-k-datům)).
+- **Síť a data:** přístup přes veřejné adresy vyžaduje souhlas NSP i datové role identity. Privátní endpointy pro návrat rovněž vyžadují datové role ([kapitola 5](#síť-a-přístup-k-datům)).
 - **Nasazení:** GitHub Actions nemá uložená tajemství Azure. Přihlašuje se přes OIDC jen z `main`, samostatnou nasazovací identitou bez práva měnit role nebo DNS.
 - **Vstupy:** tahy ve formátu UCI ověřuje python-chess. Klient nemůže zadat libovolný výpočet ani přímo ovládat enginy. Rozhraní pro jazykový model mají limity podle LLM-7.
 - **Hlavičky webu:** Content Security Policy v `staticwebapp.config.json` povolí `connect-src` jen pro API a služby Google pro přihlášení.
@@ -565,7 +566,7 @@ Kód pod GPL-3.0 lze s AGPL-3.0 kombinovat. Podle čl. 13 AGPL musí provozovate
 
 ## 9. Odhad nákladů
 
-**Jde o model, ne o vyúčtování.** Sazby jsou maloobchodní ceny z [Azure Retail Prices API](https://learn.microsoft.com/rest/api/cost-management/retail-prices/azure-retail-prices) v USD bez slev, závazků a daní, ověřené 20. 12. 2026. Regionální sazby platí pro Germany West Central, globální pro všechny regiony. Skutečnou částku ukáže až Cost Management po celém měsíci provozu. Spotřebu (data přes load balancer a privátní endpointy, dotazy DNS, logy a tokeny modelu) model počítá jen tam, kde to výslovně uvádí. Ceny se mohou změnit, před rozhodnutím je ověřte znovu.
+**Historický model klasické ACA, ne vyúčtování Express.** Ponechaná síť pro návrat dál stojí peníze i bez provozu. Nové prostředí nepřidává druhou vlastní síť; navíc účtuje provoz přes sdílenou Front Door. Původní model níže počítá s dvacetiminutovou prodlevou, ne s naměřeným chováním Express. Sazby jsou maloobchodní ceny z [Azure Retail Prices API](https://learn.microsoft.com/rest/api/cost-management/retail-prices/azure-retail-prices) v USD bez slev, závazků a daní, ověřené 20. 12. 2026. Skutečnou částku ukáže Cost Management po celém měsíci provozu.
 
 | Položka | Sazba |
 |---|---|

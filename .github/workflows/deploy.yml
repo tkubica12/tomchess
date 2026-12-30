@@ -65,8 +65,9 @@ jobs:
       RG: ${{ vars.AZURE_RESOURCE_GROUP }}
       ACR: ${{ vars.AZURE_ACR_NAME }}
       API_BASE: ${{ vars.API_BASE }}
-      API: tomchess-api-vnet
-      WORKER: tomchess-worker-vnet
+      API: tomchess-api-express
+      WORKER: tomchess-worker-nsp
+      APP_ROOT: /subscriptions/${{ vars.AZURE_SUBSCRIPTION_ID }}/resourceGroups/${{ vars.AZURE_RESOURCE_GROUP }}/providers/Microsoft.App
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -98,7 +99,7 @@ jobs:
           test -s dist/index.html
       - name: Build API and worker
         if: steps.app.outputs.ready == 'true'
-        run: docker build --build-arg "SOURCE_REVISION=$GITHUB_SHA" -t "$ACR.azurecr.io/tomchess:$GITHUB_SHA" backend
+        run: docker build --platform linux/amd64 --build-arg "SOURCE_REVISION=$GITHUB_SHA" -t "$ACR.azurecr.io/tomchess:$GITHUB_SHA" backend
       - name: Reject a superseded release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -115,8 +116,14 @@ jobs:
       - name: Verify deployment access
         run: |
           az acr login --name "$ACR"
-          az containerapp show -g "$RG" -n "$API" -o none
-          az containerapp job show -g "$RG" -n "$WORKER" -o none
+          api_env=$(az rest --url "$APP_ROOT/containerApps/$API?api-version=2026-07-01" --query properties.environmentId -o tsv)
+          test "$(az rest --url "$api_env?api-version=2026-07-01" --query properties.environmentMode -o tsv)" = Express
+          job=$(az rest --url "$APP_ROOT/jobs/$WORKER?api-version=2026-07-01")
+          jq -e '.properties | .runningState == "Ready" and .workloadProfileName == "Consumption" and
+            .configuration.triggerType == "Event" and
+            (.configuration.eventTriggerConfig.scale | .minExecutions == 0 and .maxExecutions == 1 and
+             .pollingInterval == 30 and .rules[0].type == "azure-queue" and .rules[0].metadata.queueLength == "1")' \
+            <<< "$job" > /dev/null
           az staticwebapp show -g "$RG" -n tomchess-web -o none
       - name: Release the same image to both workloads
         if: steps.app.outputs.ready == 'true'
@@ -126,13 +133,24 @@ jobs:
           az containerapp job update -g "$RG" -n "$WORKER" --image "$image" -o none
           worker_image=$(az containerapp job show -g "$RG" -n "$WORKER" --query 'properties.template.containers[0].image' -o tsv)
           test "$worker_image" = "$image"
-          az containerapp update -g "$RG" -n "$API" --image "$image" \
-            --set-env-vars "PUBLIC_API_URL=$API_BASE" -o none
+          # Express rolls a single revision. Never send traffic weights or a revision suffix.
+          url="$APP_ROOT/containerApps/$API?api-version=2026-07-01"
+          app=$(az rest --url "$url")
+          umask 077
+          patch=$(mktemp)
+          trap 'rm -f "$patch"' EXIT
+          jq -e --arg image "$image" --arg base "$API_BASE" '
+            .properties.template.containers
+            | select(length == 1 and .[0].name == "api" and
+                     any(.[0].env[]; .name == "PUBLIC_API_URL" and .value == $base))
+            | .[0].image = $image
+            | {properties: {template: {containers: .}}}' <<< "$app" > "$patch"
+          az rest --method patch --url "$url" --body "@$patch" -o none
           for attempt in {1..30}; do
-            app=$(az containerapp show -g "$RG" -n "$API" -o json)
+            app=$(az rest --url "$url")
             if jq -e --arg image "$image" '
-              .properties | .latestRevisionName == .latestReadyRevisionName and
-                .template.containers[0].image == $image and .template.scale.cooldownPeriod == 1200 and
+              .properties | .provisioningState == "Succeeded" and .runningStatus == "Running" and
+                .template.containers[0].image == $image and
                 .template.scale.minReplicas == 0 and .template.scale.maxReplicas == 1
             ' <<< "$app" > /dev/null; then
               break
@@ -145,15 +163,24 @@ jobs:
           done
           fqdn=$(jq -er '.properties.configuration.ingress.fqdn' <<< "$app")
           for base in "https://$fqdn" "$API_BASE"; do
-            curl -fsS --retry 6 --retry-all-errors --max-time 120 "$base/healthz" \
-              | jq -e --arg version "$(cat VERSION)" '.status == "ok" and .version == $version' > /dev/null
+            for attempt in {1..20}; do
+              if curl -fsS --max-time 120 "$base/healthz" \
+                | jq -e --arg version "$(cat VERSION)" '.status == "ok" and .version == $version' > /dev/null; then
+                break
+              fi
+              if [[ $attempt == 20 ]]; then
+                echo 'Expected API version not serving.' >&2
+                exit 1
+              fi
+              sleep 5
+            done
             for attempt in {1..4}; do
-              ready=$(curl -fsS --max-time 45 "$base/api/ready?wait=25")
+              ready=$(curl -fsS --max-time 120 "$base/api/ready?wait=25")
               if jq -e '.ready == true and .state == "ready"' <<< "$ready" > /dev/null; then
                 break
               fi
               if [[ $attempt == 4 ]]; then
-                echo "Chess engines not ready at $base." >&2
+                echo 'Chess engines not ready.' >&2
                 exit 1
               fi
               sleep 3

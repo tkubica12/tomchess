@@ -98,7 +98,7 @@ To practise just one decision, choose **Practise move** in **Key moments** or op
 | [Stockfish 19](https://github.com/official-stockfish/Stockfish) | Evaluates positions, compares candidate moves and calculates continuations, including moves you ask about. A limited Stockfish is also the strongest opponent. |
 | [Coach](backend/tomchess/coach) | Code checks board facts, engine lines and forced mates, and decides every grade and lesson. Azure AI Foundry only turns those facts into natural sentences and cites the facts behind each one. A sentence that adds anything is rejected, and the verified wording is used instead. Training comments come from the engine alone. |
 
-The React and TypeScript client runs in the browser. The FastAPI server owns the position, clocks and result, and runs both chess engines. In Azure, Static Web Apps serves the client and Container Apps runs the API. A queue-triggered job uses the same server image to review games in the background. Cosmos DB stores games and progress.
+The React and TypeScript client runs in the browser. The FastAPI server owns the position, clocks and result, and runs both chess engines. Static Web Apps serves the client. Azure Front Door routes API requests to Container Apps Express. A queue-triggered Container Apps Job on Consumption uses the same server image to review games in the background. Games and progress live in Cosmos DB, not in the API replica. Both workloads use managed identity to access Cosmos DB and Queue Storage through an enforced network security perimeter.
 
 ## Run locally
 

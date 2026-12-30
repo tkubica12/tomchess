@@ -19,11 +19,11 @@ Průzkumy z F0 mohou běžet souběžně se začátkem F1. Do produkce se ale MV
 |---|---|
 | Kalibrace obtížnosti | Hotovo (`spikes/engine-calibration/`). Žebříček v2 v `opponents.json`: Maia-3 5M (`SelfElo` 400–2500, vyšší stupně s nižší `Temperature` a `TopP`) a nahoře omezený Stockfish. Na úroveň začátečníků Stockfish nejde (BOT-2). Po zhruba pěti partiích na stupeň ověřit odhady na skutečných hráčích. |
 | Studený start ACA | Doba od prvního požadavku do připravenosti soupeře pro obraz s Maia-3 a Stockfishem. Porovnání PyTorch a ONNX Runtime a velikosti obrazu. Cíl je méně než 30 s (NF-2). |
-| Škálování na nulu | Změřené chování nastavení `cooldownPeriod: 1200` a heartbeatu ve scénářích níže. |
+| Škálování na nulu | Express v izolovaném testu 30. 12. 2026: ze skutečné nuly do `ready` 7,33 a 7,53 s přímo na vstupu. Usnutí zhruba za 6 minut. Zvlášť měřit cestu přes Front Door a heartbeat níže. |
 | Google OAuth klient | Ověřit GIS v režimu `redirect` bez Google client secretu. V Google Console má být mezi **Authorized JavaScript origins** také `https://api.sachy.tomasonline.net`, odkud se načítá tlačítko. Do **Authorized redirect URIs** patří přesně `https://api.sachy.tomasonline.net/auth/google/callback`. Při formulářovém `POST /auth/google/callback` ověřit dostupnost cookie `g_csrf_token` i návrat do instalované PWA. |
 | DNS a certifikáty | Záznamy pro web a API a vydaný spravovaný certifikát pro `api.sachy.tomasonline.net`. |
 | Data a zpracování na pozadí | Porovnat Bicep s [kontraktem Cosmos DB](architecture.md#34-úložiště). Ověřit přístup API i workeru k `items` a frontě `analysis` bez klíčů. Ověřit, že zpráva ve frontě spustí ACA Job ze stejného obrazu jako API. |
-| Síť a privátní přístup | V prostředí podle šablon v `infra/` ověřit, že oba privátní endpointy jsou schválené a že se běžné názvy Cosmos DB a fronty uvnitř sítě přeloží na privátní adresy. `python -m tomchess.selftest cosmos queue` musí projít v API i ve workeru a přístup ke stejným datům z internetu musí selhat. Ověřit, že škálování ACA Job podle fronty funguje i s vypnutým veřejným přístupem. |
+| Síť a přístup k datům | Izolovaně ověřeno: bez povoleného předplatného oba požadavky skončily 403. S pravidlem v Enforced NSP bez vlastní sítě proběhl zápis a čtení syntetické partie, spuštění Jobu z nuly, uložení rozboru i vyprázdnění fronty. V produkci porovnat pouze agregace přes privátní cestu a NSP. |
 | Vydání | Na vydáních z `main` podle `deploy.yml` ověřit čekání na `ci.yml` pro stejné SHA, odmítnutí zastaralého commitu a kontrolu připravenosti enginů před nasazením webu ([postup](architecture.md#infrastruktura-a-vydání)). |
 | Regiony a odezva | Ověřit společné umístění ACA a Cosmos DB v regionu Germany West Central. Změřit odezvu tahu včetně čtení a zápisu do databáze odděleně od délky volání trenéra. |
 | Náklady prostředí | Po prvním celém měsíci porovnat [model pevných nákladů](architecture.md#9-odhad-nákladů) s Cost Management, odděleně od ponechaného předchozího prostředí. Vlastník rozhodne o rozporu s NF-10. |
@@ -36,11 +36,11 @@ Při měření se zaznamenává poslední herní aktivita, poslední požadavek 
 
 | Scénář | Očekávaný výsledek |
 |---|---|
-| Časovaná partie delší než 20 minut | Po úvodním probuzení žádný studený start. Heartbeat chodí i při souběžném rozboru. |
+| Časovaná partie delší než 20 minut | Při viditelné stránce a nedávné aktivitě chodí heartbeat i při souběžném rozboru. Po 5 minutách bez interakce ustane, hodiny běží dál. |
 | Aktivní hra bez času: 30 minut na viditelné desce, každé 4 minuty vybrat figuru bez odeslání tahu | Na vstup chodí jen `POST /api/heartbeat` přibližně každých 60 s. Replika se neuspí, pozice a revize se nezmění a další tah nevyvolá studený start. |
-| Hru bez času ponechat otevřenou bez interakce, poté scénář zopakovat s výslovným odložením | Po 5 minutách bez interakce heartbeat ustane, při odložení ihned. Bez dalšího provozu změřit dobu od posledního požadavku do nuly replik vůči cíli 1 200 s. Po probuzení lze pokračovat z uložené pozice bez prohry na čas. |
+| Hru bez času ponechat otevřenou bez interakce, poté scénář zopakovat s výslovným odložením | Po 5 minutách bez interakce heartbeat ustane, při odložení ihned. Po probuzení lze pokračovat z uložené pozice bez prohry na čas. |
 | Zamčený telefon uprostřed časované partie | Po návratu před vypršením času i po něm odpovídá pozice a čas uloženým tahům a uplynulé době. |
-| Konec partie, odložený trénink, zavřená karta | Heartbeat skončí. Skutečná doba do nuly replik se porovná s cílem 1 200 s a zaznamená se odchylka. |
+| Konec partie, odložený trénink, zavřená karta | Heartbeat skončí. Změřit dobu od posledního požadavku do nuly replik bez dalších sond. |
 | Pád repliky během tahu soupeře | Žádný ztracený ani zdvojený tah, přírůstek se nepřičte dvakrát. |
 | Zavření aplikace hned po partii a samostatný test se zprávou ve frontě při nule replik API | ACA Job načte partii, dokončí rozbor a uloží jej bez probuzení API. Výsledek je při příštím otevření dostupný. |
 | Přerušení workeru a opakované doručení stejné zprávy | Vznikne jeden rozbor konečné revize. Profil ani odměny se po opakování nezapočítají dvakrát. |
@@ -127,7 +127,7 @@ Při měření se zaznamenává poslední herní aktivita, poslední požadavek 
 |---|---|---|---|---|
 | 1 | Jak nízko jde obtížnost Maia-3 a hraje oslabený Stockfish přirozeně? | Hráči začínají na 400–800 bodech v rapidu na chess.com. | Samostatný průzkum kalibrace ve složce `spikes/engine-calibration/` | F0 |
 | 2 | Jak dlouhý je studený start ACA s Maia-3 a Stockfishem? | Ovlivní první dojem i NF-2. | Měření různých obrazů (PyTorch a ONNX Runtime) | F0 |
-| 3 | Dodrží platforma prodlevu 1 200 s a počítá se otevřený WebSocket jako aktivita? | Na tom stojí úspora i hra s přáteli. | Scénáře měření v F0, WebSocket v F5 | F0, F5 |
+| 3 | Jak dlouho po posledním požadavku Express usne a počítá se otevřený WebSocket jako aktivita? | Na tom stojí úspora i hra s přáteli. | Scénáře měření v F0, WebSocket v F5 | F0, F5 |
 | 4 | Lze Maia-3 spustit v prohlížeči telefonu? | Možnost tréninku bez připojení a nižší zátěže serveru | Export do ONNX a test výkonu na telefonu | Po F3 |
 | 5 | Vrátí se hráč z GIS do nainstalované PWA s platnou relací? | Tlačítko i callback běží na původu API, web na jiném původu. | Ověřit formulář, cookie a přesměrování na telefonu | F0 |
 | 6 | Kolik stojí jeden rozbor jazykovým modelem? | Rozhoduje o limitech a rozsahu výkladu. | Měření tokenů na vzorku partií | F0 |

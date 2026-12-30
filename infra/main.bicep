@@ -8,7 +8,7 @@ param githubSubjectPrefix string
 
 var suffix = uniqueString(resourceGroup().id, location)
 
-module compute 'environment.bicep' = {
+module compute 'compute.bicep' = {
   name: 'tomchess-environment'
   params: { location: location }
 }
@@ -54,7 +54,7 @@ resource registryRoles 'Microsoft.Authorization/roleAssignments@2022-04-01' = [f
   }
 }]
 
-resource storage 'Microsoft.Storage/storageAccounts@2023-05-01' = {
+resource storage 'Microsoft.Storage/storageAccounts@2025-08-01' = {
   name: 'tomchess${suffix}'
   location: location
   dependsOn: [compute]
@@ -65,11 +65,13 @@ resource storage 'Microsoft.Storage/storageAccounts@2023-05-01' = {
     supportsHttpsTrafficOnly: true
     allowBlobPublicAccess: false
     allowSharedKeyAccess: false
-    publicNetworkAccess: 'Disabled'
+    publicNetworkAccess: 'SecuredByPerimeter'
     networkAcls: {
       bypass: 'None'
       defaultAction: 'Deny'
       ipRules: []
+      virtualNetworkRules: []
+      resourceAccessRules: []
     }
   }
 }
@@ -85,8 +87,8 @@ resource queue 'Microsoft.Storage/storageAccounts/queueServices/queues@2023-05-0
 }
 
 resource queueContributor 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
-  scope: storage
-  name: guid(storage.id, runtime.id, 'queue')
+  scope: queue
+  name: guid(queue.id, runtime.id, 'queue')
   properties: {
     principalId: runtime.properties.principalId
     principalType: 'ServicePrincipal'
@@ -94,7 +96,7 @@ resource queueContributor 'Microsoft.Authorization/roleAssignments@2022-04-01' =
   }
 }
 
-resource cosmos 'Microsoft.DocumentDB/databaseAccounts@2024-11-15' = {
+resource cosmos 'Microsoft.DocumentDB/databaseAccounts@2025-04-15' = {
   name: 'tomchess-${location}-${uniqueString(resourceGroup().id)}'
   location: location
   // Do not allocate a serverless account until compute capacity is confirmed.
@@ -109,24 +111,19 @@ resource cosmos 'Microsoft.DocumentDB/databaseAccounts@2024-11-15' = {
       { name: 'EnableServerless' }
     ]
     disableLocalAuth: true
-    publicNetworkAccess: 'Disabled'
+    publicNetworkAccess: 'SecuredByPerimeter'
+    networkAclBypass: 'None'
+    networkAclBypassResourceIds: []
     ipRules: []
+    virtualNetworkRules: []
   }
 }
 
-module endpoints 'endpoint.bicep' = [for service in [
-  { group: 'Sql', id: cosmos.id, zone: 'privatelink.documents.azure.com' }
-  { group: 'queue', id: storage.id, zone: 'privatelink.queue.${az.environment().suffixes.storage}' }
-]: {
-  name: 'tomchess-${service.group}'
-  params: {
-    location: location
-    networkId: compute.outputs.networkId
-    group: service.group
-    serviceId: service.id
-    zoneName: service.zone
-  }
-}]
+module perimeter 'perimeter.bicep' = {
+  name: 'tomchess-perimeter'
+  params: { location: location }
+  dependsOn: [cosmos, storage]
+}
 
 resource database 'Microsoft.DocumentDB/databaseAccounts/sqlDatabases@2024-11-15' = {
   name: 'tomchess'
@@ -194,6 +191,7 @@ resource sitePublisher 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
 
 output registryName string = registry.name
 output environmentName string = compute.outputs.environmentName
+output jobEnvironmentName string = compute.outputs.jobEnvironmentName
 output storageName string = storage.name
 output cosmosName string = cosmos.name
 output frontendHost string = frontend.properties.defaultHostname
