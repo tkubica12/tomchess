@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRegisterSW } from "virtual:pwa-register/react";
-import { ApiError, NetworkError, api, isTransient, onUnauthorized, setCsrfToken } from "../api/client";
+import { ApiError, NetworkError, api, isTransient, onUnauthorized, setSession } from "../api/client";
 import type { AppConfig, Me, Settings } from "../api/types";
 import { GameScreen } from "../game/GameScreen";
 import { ReviewScreen } from "../review/ReviewScreen";
@@ -107,7 +107,7 @@ export function App() {
       for (;;) {
         try {
           const me = await api.me();
-          setCsrfToken(me.user.csrfToken);
+          setSession(me.user);
           setSettings(me.settings);
           setBoot({ phase: "ready", me });
           api.config().then(setConfig, () => setConfig(null));

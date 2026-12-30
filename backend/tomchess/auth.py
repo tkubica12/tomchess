@@ -168,7 +168,7 @@ def email_binding_partition(email: str) -> str:
 
 async def require_user(request: Request) -> SessionUser:
     sessions: Sessions = request.app.state.sessions
-    user = sessions.read(request.cookies.get(SESSION_COOKIE))
+    user = request.app.state.local_user or sessions.read(request.cookies.get(SESSION_COOKIE))
     if user is None:
         raise HTTPException(status_code=401, detail="not_authenticated")
     if request.method in UNSAFE_METHODS:

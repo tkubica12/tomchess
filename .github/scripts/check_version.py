@@ -22,11 +22,15 @@ def copies(root: Path) -> dict[str, str | None]:
     lock = json.loads((root / "frontend/package-lock.json").read_text(encoding="utf-8"))
     init = (root / "backend/tomchess/__init__.py").read_text(encoding="utf-8")
     backend = re.search(r'^__version__ = "([^"]*)"\r?$', init, re.M)
+    compose = (root / "compose.yaml").read_text(encoding="utf-8")
+    images = dict(re.findall(r"image: ghcr\.io/tkubica12/tomchess-(api|web):(\S+)", compose))
     return {
         "frontend/package.json": package.get("version"),
         "frontend/package-lock.json": lock.get("version"),
         'frontend/package-lock.json packages[""]': lock.get("packages", {}).get("", {}).get("version"),
         "backend/tomchess/__init__.py": backend.group(1) if backend else None,
+        "compose.yaml (api)": images.get("api"),
+        "compose.yaml (web)": images.get("web"),
     }
 
 

@@ -1,0 +1,14 @@
+**
+!index.html
+!package.json
+!package-lock.json
+!tsconfig.json
+!vite.config.ts
+!pwa-assets.config.ts
+!public/*.png
+!public/favicon.*
+!src/**/*.ts
+!src/**/*.tsx
+!src/**/*.css
+src/**/*.test.*
+!nginx.conf

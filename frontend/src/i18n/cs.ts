@@ -48,6 +48,7 @@ export const cs = {
   "home.newCard": "Nová partie",
   "setup.cardTitle": "Podmínky partie",
   "settings.cardTitle": "Tvoje karta",
+  "settings.localProfile": "Místní profil",
   "settings.tab": "Profil",
   "wake.tab": "Server",
   "home.allGames": "Všechny partie",

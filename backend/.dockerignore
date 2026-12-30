@@ -1,8 +1,9 @@
-.venv/
-**/__pycache__/
-*.py[cod]
-.pytest_cache/
-.models/
-tests/
-.env
-.env.*
+**
+!requirements.txt
+!standalone.py
+!tomchess/**/*.py
+!tomchess/data/lessons.json
+!tomchess/data/lessons.en.json
+!tomchess/data/openings.tsv
+!tomchess/data/puzzles.tsv.gz
+!tomchess/engines/opponents.json

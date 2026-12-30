@@ -15,6 +15,7 @@ export function versionLine(web: string, api: string | undefined): string {
 export function AboutScreen() {
   const { me } = useApp();
   const revision = me.source.revision ? me.source.revision.slice(0, 12) : "";
+  const source = me.user.local && revision ? `${me.source.url}/tree/${me.source.revision}` : me.source.url;
   return (
     <main className="page about">
       <div className="page__head">
@@ -30,7 +31,7 @@ export function AboutScreen() {
             <span className="about__semver">{versionLine(__APP_VERSION__, me.source.version)}</span>
             {revision && <span className="about__rev">{t("about.revision", { rev: revision })}</span>}
           </p>
-          <a className="btn btn--quiet" href={me.source.url} target="_blank" rel="noreferrer noopener">
+          <a className="btn btn--quiet" href={source} target="_blank" rel="noreferrer noopener">
             {me.source.url.replace(/^https?:\/\//, "")}
           </a>
           <h3 className="about__credits-title">{t("about.credits")}</h3>

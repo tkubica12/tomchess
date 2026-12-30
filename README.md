@@ -6,6 +6,16 @@ Play a game against a human-like opponent, find the move that changed it, and tr
 
 The source is public. The hosted app is **invitation-only**: sign in with a Google account on the allowlist.
 
+## Run locally
+
+1. Download [**compose.yaml**](https://github.com/tkubica12/tomchess/releases/latest/download/compose.yaml) into an empty folder.
+2. In that folder, run `docker compose up` (Docker Compose v2+, Linux/amd64).
+3. Open [**localhost:8080**](http://localhost:8080). No login, build or Azure account needed.
+
+The first start downloads the images and verifies Maia-3 weights from the authors. One local profile, games, reviews and weights stay in Docker volumes across `docker compose down` and `up`. **Don’t use `down -v`** unless you want to erase them. Keep the app on localhost.
+
+Stockfish reviews and training work without an LLM. Chess.com imports and endgame tablebases need internet access. Switch between Czech and English in Settings.
+
 ## On your phone
 
 **Play and review.** Tap a piece and its destination, or drag it. After the game, **Show on the board** jumps to each turning point in the summary. The move list scrolls with the page on your phone. Tap any move to jump back to the board.
@@ -98,9 +108,10 @@ To practise just one decision, choose **Practise move** in **Key moments** or op
 | [Stockfish 19](https://github.com/official-stockfish/Stockfish) | Evaluates positions, compares candidate moves and calculates continuations, including moves you ask about. A limited Stockfish is also the strongest opponent. |
 | [Coach](backend/tomchess/coach) | Code checks board facts, engine lines and forced mates, and decides every grade and lesson. Azure AI Foundry only turns those facts into natural sentences and cites the facts behind each one. A sentence that adds anything is rejected, and the verified wording is used instead. Training comments come from the engine alone. |
 
-The React and TypeScript client runs in the browser. The FastAPI server owns the position, clocks and result, and runs both chess engines. Static Web Apps serves the client. Azure Front Door routes API requests to Container Apps Express. A queue-triggered Container Apps Job on Consumption uses the same server image to review games in the background. Games and progress live in Cosmos DB, not in the API replica. Both workloads use managed identity to access Cosmos DB and Queue Storage through an enforced network security perimeter.
+The React client runs in the browser. FastAPI owns the position, clocks and result, and runs both engines. Locally it also reviews games in-process. In Azure, Static Web Apps serves the client and Front Door routes API requests to Container Apps Express. A queue-triggered Container Apps Job on Consumption uses the same private image for reviews. Both workloads use managed identity to access Cosmos DB and Queue Storage through an enforced network security perimeter.
 
-## Run locally
+<details>
+<summary>Development from source (Google sign-in)</summary>
 
 Use **Python 3.13** and **Node.js 24** with npm, as in [CI](.github/workflows/ci.yml). The commands below use PowerShell, starting from the repository root. On macOS or Linux, use `.venv/bin/python` in place of `.\.venv\Scripts\python.exe` and `cp` instead of `Copy-Item`.
 
@@ -118,7 +129,7 @@ On first setup, run `Copy-Item .env.example .env`. Edit the ignored `backend/.en
 
 - Set `SESSION_SECRET` to a fresh random secret of at least 32 characters. Keep it private.
 - For sign-in, set `GOOGLE_CLIENT_ID` to your own Google **Web application** client ID and `ALLOWED_EMAILS` to a comma-separated list of invited Google accounts. Register `http://localhost:8000` as an authorised JavaScript origin and `http://localhost:8000/auth/google/callback` as the redirect URI. Google sign-in runs on the **API** origin. Keep `FRONTEND_ORIGIN=http://localhost:5173` and `PUBLIC_API_URL=http://localhost:8000`.
-- For a quick smoke test, set `ENGINE_MODE=fake`. This uses deterministic substitutes, not meaningful chess analysis. A non-empty placeholder client ID is enough to check server startup, **not** to sign in. There is no guest login.
+- For a quick smoke test, set `ENGINE_MODE=fake`. This uses deterministic substitutes, not meaningful chess analysis. A placeholder client ID only checks startup. `tomchess.main` never enables guest access.
 
 ```powershell
 .\.venv\Scripts\python.exe -m uvicorn tomchess.main:app --port 8000 --env-file .env
@@ -140,9 +151,11 @@ Open [localhost:5173](http://localhost:5173). The client defaults to `http://loc
 
 ### 3. Enable real analysis and coaching
 
-- **Chess engines:** For `ENGINE_MODE=real`, install CPU PyTorch separately, point `STOCKFISH_PATH` at the Stockfish executable and set `MAIA_CHECKPOINT` to the Maia-3 5M weights, or leave it empty for the pinned download. The [Dockerfile](backend/Dockerfile) packages both engines and the weights.
+- **Chess engines:** For `ENGINE_MODE=real`, install CPU PyTorch separately, point `STOCKFISH_PATH` at the Stockfish executable and set `MAIA_CHECKPOINT` to the Maia-3 5M weights, or leave it empty for the pinned download.
 - **Coach:** Set `AZURE_OPENAI_ENDPOINT` and `AZURE_OPENAI_DEPLOYMENT` (default `gpt-6.2-sol`) and provide an authorised Microsoft Entra identity through `DefaultAzureCredential`. Optionally set `AZURE_OPENAI_REVIEW_DEPLOYMENT` to write review explanations with a different deployment, and `AZURE_OPENAI_ASK_DEPLOYMENT` (with `AZURE_OPENAI_ASK_EFFORT`, default `low`) to answer free-form coach questions with a different deployment. Without the endpoint, reviews use the verified wording without AI phrasing.
 - **Storage:** With `COSMOS_ENDPOINT` and `STORAGE_ACCOUNT_URL` unset, the API processes reviews in-process. The example uses `LOCAL_DATA_FILE` for local persistence; clear it to keep data only in memory. You don't need a separate worker for local development.
+
+</details>
 
 ## Testing and documentation
 
@@ -164,14 +177,14 @@ TomChess uses [semantic versioning](https://semver.org/): **MAJOR.MINOR.PATCH**.
 - **MINOR** (0.3.1 → 0.4.0) for new features.
 - **MAJOR** (1.x → 2.0.0) for incompatible changes, from 1.0 onwards. Until 1.0, incompatible changes may also go into a MINOR release.
 
-The [`VERSION`](VERSION) file is the source of truth. `frontend/package.json` (with its lockfile) and `backend/tomchess/__init__.py` carry copies, because the web build and the API image each see only their own folder. [CI](.github/scripts/check_version.py) fails if any copy differs. To bump the version, edit `VERSION` and `backend/tomchess/__init__.py`, and run `npm version X.Y.Z --no-git-tag-version` in `frontend`.
+[`VERSION`](VERSION) is the source of truth. Update `backend/tomchess/__init__.py`, both `compose.yaml` image tags and run `npm version X.Y.Z --no-git-tag-version` in `frontend`. [CI](.github/scripts/check_version.py) checks every copy.
 
-Each release is the commit deployed from `main`. Tag it `vX.Y.Z` and publish a GitHub Release with the release notes. CI checks that the tag matches `VERSION`, and the deployment checks that the API reports it at `/healthz`. **Settings → About** shows the version with the revision beneath it, and both versions if the web app and the API ever differ, for example during a rollout.
+After green CI and deployment from `main`, run [Publish standalone images](.github/workflows/local.yml) on that commit. Verify anonymous pulls and local play, tag the deployed commit `vX.Y.Z` and attach `compose.yaml` to the GitHub Release.
 
 ## Licence and credits
 
 Copyright (C) 2026 Tomáš Kubica. TomChess is free software under the [GNU Affero General Public License v3.0 only](LICENSE) (`AGPL-3.0-only`), provided without warranty. If you run a modified version over a network, offer its users the corresponding source as required by section 13. **Settings → About** links to the source and shows the release version and the deployed revision.
 
-TomChess uses [Maia-3](https://github.com/CSSLab/maia3) by CSSLab (AGPL-3.0) and its [5M weights](https://huggingface.co/UofTCSSLab/Maia3-5M), Stockfish, [python-chess](https://github.com/niklasf/python-chess), [chessground](https://github.com/lichess-org/chessground) and [chessops](https://github.com/niklasf/chessops) (GPL-3.0). The pieces are by cburnett (GPL-2.0+). The Anybody and Atkinson Hyperlegible Next fonts are licensed under the SIL Open Font License 1.1.
+[Maia-3 code](https://github.com/CSSLab/maia3) is AGPL-3.0. The public images do **not** include the [5M weights](https://huggingface.co/UofTCSSLab/Maia3-5M/tree/b6559de2398d7140b985f28fd2c19fb5e47ddabe). The local API image includes [Stockfish 19](https://github.com/official-stockfish/Stockfish/tree/edb0d9db6731067ec50ce619ff372b463bc4dd5d) with source and GPL-3.0 licence in `/opt/stockfish`, and [python-chess](https://github.com/niklasf/python-chess). The web image includes [chessground](https://github.com/lichess-org/chessground) and [chessops](https://github.com/niklasf/chessops) sources under `/opt/source` (GPL-3.0+), cburnett pieces (GPL-2.0+) and Anybody and Atkinson Hyperlegible Next fonts (SIL OFL 1.1). See `/third-party.txt` on the local web server for licences.
 
 The [Lichess puzzle database](https://database.lichess.org/#puzzles) and [opening names](https://github.com/lichess-org/chess-openings) are CC0. Endgame practice uses the [Lichess tablebase service](https://tablebase.lichess.ovh/).

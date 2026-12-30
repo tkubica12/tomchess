@@ -61,11 +61,11 @@ export class ApiError extends Error {
 /** The request never reached a server answer (offline, DNS, CORS, aborted replica). */
 export class NetworkError extends Error {}
 
-let csrfToken = "";
+let session: Me["user"] | undefined;
 const unauthorizedListeners = new Set<() => void>();
 
-export function setCsrfToken(token: string): void {
-  csrfToken = token;
+export function setSession(user: Me["user"]): void {
+  session = user;
 }
 
 export function onUnauthorized(listener: () => void): () => void {
@@ -84,11 +84,11 @@ interface RequestOptions {
   raw?: boolean;
 }
 
-async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+async function request<T>(path: string, options: RequestOptions = {}, refreshLocal = true): Promise<T> {
   const method = options.method ?? "GET";
   const headers: Record<string, string> = {};
   if (options.body !== undefined) headers["Content-Type"] = "application/json";
-  if (method !== "GET") headers["X-CSRF-Token"] = csrfToken;
+  if (method !== "GET") headers["X-CSRF-Token"] = session?.csrfToken ?? "";
   let response: Response;
   try {
     response = await fetch(`${API_BASE}${path}`, {
@@ -115,6 +115,14 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
       // Gateways answer 502/503 with HTML while a replica starts.
     }
     const code = typeof body.error === "string" ? body.error : typeof body.detail === "string" ? body.detail : `http_${response.status}`;
+    // A tab can outlive the local container. Only retry a write rejected before it ran, never a hosted session.
+    if (refreshLocal && session?.local && method !== "GET" && response.status === 403 && code === "bad_csrf") {
+      const { user } = await api.me();
+      if (user.local && user.csrfToken !== headers["X-CSRF-Token"]) {
+        setSession(user);
+        return request<T>(path, options, false);
+      }
+    }
     throw new ApiError(response.status, code, body);
   }
   if (options.raw) return (await response.text()) as T;

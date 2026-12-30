@@ -8,7 +8,7 @@ import secrets
 import time
 from contextlib import asynccontextmanager
 
-from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
 from pydantic import BaseModel, Field
@@ -120,9 +120,15 @@ def create_app(
     tablebase=None,
     now=None,
     sleep=None,
+    *,
+    local_user: SessionUser | None = None,
 ) -> FastAPI:
     settings = settings or Settings.from_env()
-    settings.validate_for_api()
+    if local_user is None:
+        settings.validate_for_api()
+    elif (settings.frontend_origin != "http://localhost:8080" or not settings.local_data_file
+          or settings.cosmos_endpoint or settings.storage_account_url or repo is not None or queue is not None):
+        raise RuntimeError("Standalone play requires localhost and local file storage only")
     platform = Platform(settings)
     if repo is None:
         repo = platform.repository()
@@ -157,6 +163,14 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
+        if local_user is not None:
+            uid = local_user.user_id
+            if await repo.get(uid, PROFILE_ID) is None:
+                await repo.create(default_profile(uid, games.now()))
+            # Rebuild the in-process queue if a container stopped during a review.
+            for game in await repo.query(uid, "game", {"status": "finished"}):
+                if (game.get("analysis") or {}).get("status") in {"queued", "running"}:
+                    await enqueue_analysis(uid, game)
         engines.start()
         drain = asyncio.create_task(local_worker.drain_forever(queue)) if local_worker else None
         yield
@@ -179,6 +193,7 @@ def create_app(
     app = FastAPI(title="TomChess API", version=__version__, lifespan=lifespan, docs_url=None, redoc_url=None,
                   openapi_url=None)
     app.state.settings = settings
+    app.state.local_user = local_user
     app.state.sessions = Sessions(settings)
     app.state.google_keys = google_keys or GoogleKeys()
     app.state.repo = repo
@@ -227,10 +242,12 @@ def create_app(
 
     # ----------------------------------------------------------------- auth
 
+    auth = APIRouter()
+
     def _cookie_kwargs(**extra) -> dict:
         return {"httponly": True, "secure": settings.secure_cookies, "path": "/", **extra}
 
-    @app.get("/auth/login")
+    @auth.get("/auth/login")
     async def login(request: Request, next: str | None = None):
         nonce = secrets.token_urlsafe(24)
         login_uri = public_api_base(request, settings) + "/auth/google/callback"
@@ -246,7 +263,7 @@ def create_app(
         response.delete_cookie(LOGIN_COOKIE, path="/auth")
         return response
 
-    @app.post("/auth/google/callback")
+    @auth.post("/auth/google/callback")
     async def google_callback(request: Request):
         form = parse_form(await request.body())
         body_csrf = form.get("g_csrf_token", "")
@@ -311,11 +328,14 @@ def create_app(
         response.delete_cookie(LOGIN_COOKIE, path="/auth")
         return response
 
-    @app.post("/auth/logout")
+    @auth.post("/auth/logout")
     async def logout(user: SessionUser = Depends(require_user)):
         response = JSONResponse({"ok": True})
         response.delete_cookie(SESSION_COOKIE, path="/", secure=settings.secure_cookies, httponly=True, samesite="lax")
         return response
+
+    if local_user is None:
+        app.include_router(auth)
 
     # ------------------------------------------------------------- profile
 
@@ -329,7 +349,8 @@ def create_app(
     async def me(user: SessionUser = Depends(require_user)):
         profile, _ = await load_profile(user)
         return {
-            "user": {"name": profile.get("displayName", ""), "csrfToken": app.state.sessions.csrf_token(user)},
+            "user": {"name": profile.get("displayName", ""), "csrfToken": app.state.sessions.csrf_token(user),
+                     "local": local_user is not None},
             "settings": profile.get("settings", {}),
             "source": {"url": settings.public_source_url, "version": __version__, "revision": settings.source_revision},
         }

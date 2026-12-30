@@ -101,7 +101,7 @@ export interface SetupChoice {
 }
 
 export interface Me {
-  user: { name: string; csrfToken: string };
+  user: { name: string; csrfToken: string; local?: boolean };
   settings: Settings;
   source: { url: string; version?: string; revision: string };
 }

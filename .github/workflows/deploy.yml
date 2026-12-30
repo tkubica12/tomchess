@@ -99,7 +99,10 @@ jobs:
           test -s dist/index.html
       - name: Build API and worker
         if: steps.app.outputs.ready == 'true'
-        run: docker build --platform linux/amd64 --build-arg "SOURCE_REVISION=$GITHUB_SHA" -t "$ACR.azurecr.io/tomchess:$GITHUB_SHA" backend
+        run: |
+          image="$ACR.azurecr.io/tomchess:$GITHUB_SHA"
+          docker build --platform linux/amd64 --target production --build-arg "SOURCE_REVISION=$GITHUB_SHA" -t "$image" backend
+          docker run --rm --network none "$image" python -m tomchess.selftest engines
       - name: Reject a superseded release
         env:
           GH_TOKEN: ${{ github.token }}

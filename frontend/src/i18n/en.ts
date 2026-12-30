@@ -47,6 +47,7 @@ export const en: Record<MessageKey, string> = {
   "home.newCard": "New game",
   "setup.cardTitle": "Game settings",
   "settings.cardTitle": "Your card",
+  "settings.localProfile": "Local profile",
   "settings.tab": "Profile",
   "wake.tab": "Server",
   "home.allGames": "All games",

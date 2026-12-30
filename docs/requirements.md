@@ -35,6 +35,8 @@ TomChess je osobní šachová aplikace pro hru a výuku na webu a na Androidu. I
 
 ### 3.1 Přístup a účet
 
+Požadavky AUTH a HTTPS v NF-5 platí pro hostovanou službu. Samostatný Docker Compose na `http://localhost:8080` má jediný místní profil bez přihlášení. Musí odmítnout cizí Host a Origin, chránit zápisy proti CSRF a uchovat data po obnově kontejnerů bez přístupu ke cloudovým partiím.
+
 | ID | Požadavek | Priorita |
 |---|---|---|
 | AUTH-1 | Přihlášení výhradně přes Google na webu i v nainstalované PWA. | MVP |

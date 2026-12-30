@@ -26,10 +26,12 @@ import torch.nn as nn
 import torch.nn.functional as F
 from torch.nn import RMSNorm
 
+from .checkpoint import MAIA_5M
+
 BASE = dict(history=8, dim_emb=128, num_blocks=8, mlp_ratio=2.0, dropout=0.0, use_rms_norm=True,
             omit_qkv_biases=True, activation="gelu")
 SPECS = {
-    "maia3-5m": dict(repo="UofTCSSLab/Maia3-5M", file="maia3-5m.pt", revision="b6559de2398d7140b985f28fd2c19fb5e47ddabe",
+    "maia3-5m": dict(**MAIA_5M,
                      cfg=dict(BASE, dim_vit=256, head_hid_dim=256, num_heads=8, gab_gen_size=64,
                               gab_per_square_dim=0, gab_intermediate_dim=64)),
     "maia3-23m": dict(repo="UofTCSSLab/Maia3-23M", file="maia3-23m.pt", revision="51a0145a8178046f7de23119160b136672deeb2b",

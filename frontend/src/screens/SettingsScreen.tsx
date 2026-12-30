@@ -33,7 +33,7 @@ export function SettingsScreen() {
       <form className="card card--plain settings__card" onSubmit={save}>
         <span className="card__tab card__tab--profile">{t("settings.tab")}</span>
         <div className="card__head">
-          <h2 className="card__title">{t("settings.cardTitle")}</h2>
+          <h2 className="card__title">{t(app.me.user.local ? "settings.localProfile" : "settings.cardTitle")}</h2>
         </div>
         <div className="card__body settings__body">
           <fieldset className="field">
@@ -114,9 +114,11 @@ export function SettingsScreen() {
         <a className="btn btn--quiet" {...linkProps(paths.about())}>
           {t("nav.about")}
         </a>
-        <button type="button" className="btn btn--quiet" onClick={() => void app.logout()}>
-          {t("login.logout")}
-        </button>
+        {!app.me.user.local && (
+          <button type="button" className="btn btn--quiet" onClick={() => void app.logout()}>
+            {t("login.logout")}
+          </button>
+        )}
       </div>
     </main>
   );
