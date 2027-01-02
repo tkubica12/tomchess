@@ -1,7 +1,7 @@
 name: tomchess
 services:
   api:
-    image: ghcr.io/tkubica12/tomchess-api:0.7.0
+    image: ghcr.io/tkubica12/tomchess-api:0.8.0
     platform: linux/amd64
     volumes:
       - data:/data
@@ -11,7 +11,7 @@ services:
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
   web:
-    image: ghcr.io/tkubica12/tomchess-web:0.7.0
+    image: ghcr.io/tkubica12/tomchess-web:0.8.0
     platform: linux/amd64
     depends_on:
       api:

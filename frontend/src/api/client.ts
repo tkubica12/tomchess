@@ -3,6 +3,9 @@ import type {
   AnalysisStatus,
   AppConfig,
   BranchReply,
+  ChapterCursor,
+  ChapterResult,
+  ChoiceResult,
   CoachAnswer,
   CoachReview,
   EvaluateResult,
@@ -244,6 +247,12 @@ export const api = {
   // Lessons: openings, mates and endgames (stage 3c).
   lessons: () => request<LessonsResponse>("/api/lessons"),
   lesson: (id: string) => request<LessonDetail>(`/api/lessons/${encodeURIComponent(id)}`),
+  lessonChoice: (id: string, step: string, uci: string) =>
+    request<ChoiceResult>(`/api/lessons/${encodeURIComponent(id)}/steps/${encodeURIComponent(step)}/choose`, { method: "POST", body: { uci } }),
+  lessonChapter: (id: string, cursor: ChapterCursor, action: "move" | "hint" | "open", uci?: string, legacy?: string) =>
+    request<ChapterResult>(`/api/lessons/${encodeURIComponent(id)}/chapter`, {
+      method: "POST", body: { line: cursor.line, index: cursor.index, mode: cursor.mode, action, uci, legacy },
+    }),
   lessonFind: (id: string, step: string, uci: string) =>
     request<FindResult>(`/api/lessons/${encodeURIComponent(id)}/steps/${encodeURIComponent(step)}/move`, { method: "POST", body: { uci } }),
   lessonPuzzle: (id: string, step: string) =>

@@ -11,7 +11,7 @@ type Load = { kind: "loading" } | { kind: "error"; message: string } | { kind: "
 
 const COURSE_TAB: Record<string, string> = { openings: "play", mates: "games", endgames: "profile" };
 
-/** Lessons overview: three courses, each a short shelf of lessons with progress. */
+/** Lessons overview: one shelf per course. */
 export function LessonsScreen() {
   const [load, setLoad] = useState<Load>({ kind: "loading" });
 
@@ -99,7 +99,9 @@ function CourseShelf({ course, nextId }: { course: LessonCourse; nextId: string 
 function LessonTile({ lesson, next }: { lesson: LessonSummary; next: boolean }) {
   const state = lessonState(lesson);
   const share = lessonShare(lesson);
-  const count = t(lesson.kind === "repertoire" ? "lessons.count.lines" : "lessons.count.steps", { done: lesson.done, total: lesson.total });
+  const count = lesson.decisions && !lesson.complete
+    ? t("lesson.chapter.count", { seen: lesson.studied ?? 0, known: lesson.mastered ?? 0, n: lesson.decisions })
+    : t(lesson.kind === "repertoire" ? "lessons.count.lines" : "lessons.count.steps", { done: lesson.done, total: lesson.total });
   return (
     <a className={`ls-tile is-${state}${next ? " is-next" : ""}`} {...linkProps(paths.lesson(lesson.id))}>
       <span className="ls-tile__top">

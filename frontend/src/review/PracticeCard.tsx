@@ -98,7 +98,7 @@ export function PracticeCard({ fen, kind, phase, result, error, onTry, onReveal,
                 <ClassGlyph cls={result.cls} />
               </span>
               <p className="rv-verdict__text">
-                {result.accepted ? t("review.tryGood") : t("review.tryNotYet", { cls: t(classLabelKey(result.cls)) })}
+                {result.accepted ? t("review.tryGood") : t("review.tryGrade", { cls: t(classLabelKey(result.cls)) })}
                 {result.hinted && <span className="hint-chip">{t("hint.used")}</span>}
               </p>
               <span className="rv-verdict__move">

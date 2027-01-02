@@ -7,7 +7,7 @@ will accept (for a step that asks for mate, exactly the checkmating moves, as in
 Lichess tablebase that every goal starts from the promised exact result and that a mate fits the move limit by the
 distance to mate. A result without DTM never verifies a mate limit. A start the 8-piece tables only bound
 (maybe-win) is reported as "bound", not as verified: the app then counts the attempt only on an exact verdict later.
-Prints one line per item and exits non-zero on any failure. Needs network access.
+Prints one line per item and exits non-zero on any failure. Use --offline in CI to skip tablebase requests.
 """
 
 from __future__ import annotations
@@ -26,9 +26,10 @@ import chess.engine
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from tomchess.analysis.classify import INACCURACY, ep  # noqa: E402
+from tomchess.analysis.classify import INACCURACY, MISTAKE, ep  # noqa: E402
 from tomchess.lessons.catalog import catalog  # noqa: E402
 from tomchess.lessons.tablebase import CATEGORY, DEFAULT_URL, UNCERTAIN, USER_AGENT  # noqa: E402
+from tomchess.training.puzzles import PuzzleBank  # noqa: E402
 
 
 def score_dict(score: chess.engine.PovScore) -> dict:
@@ -69,12 +70,29 @@ def tablebase(board: chess.Board) -> dict:
     raise RuntimeError("tablebase unavailable")
 
 
+def check_choice(engine, name: str, step: dict, depth: int) -> int:
+    """Check tactical soundness, not a ranking of two possible strategic goals."""
+    board = chess.Board(step["fen"])
+    loss, best, own = move_loss(engine, board, step["target"][0]["uci"], depth)
+    other = engine.analyse(board, chess.engine.Limit(depth=depth),
+                           root_moves=[chess.Move.from_uci(step["alternative"][0]["uci"])])
+    ok = loss < MISTAKE
+    if name == "mate-in-3/defence":
+        ok = own["mate"] == 2 and other["score"].white().mate() == 1
+    print(f"{'ok  ' if ok else 'FAIL'} {name}: {step['target'][0]['san']} {own}, best {best}, "
+          f"other {other['score'].white()}")
+    return int(not ok)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--depth", type=int, default=20)
+    parser.add_argument("--offline", action="store_true")
     args = parser.parse_args()
     engine = chess.engine.SimpleEngine.popen_uci(os.environ.get("STOCKFISH_PATH", "stockfish"))
-    engine.configure({"Threads": max(1, (os.cpu_count() or 2) // 2), "Hash": 256})
+    engine.configure({"Threads": 1, "Hash": 128})
+    bank = PuzzleBank()
+    checked = set()
     failures = bounded = 0
     try:
         for lesson in catalog().lessons.values():
@@ -91,11 +109,30 @@ def main() -> int:
                     worst = max(worst, (loss, node.san))
                 print(f"ok   {lesson.id}: {sum(n.mover == lesson.side for n in lesson.nodes.values())} own moves, "
                       f"largest loss {worst[0]:.3f} ({worst[1]})")
+                for line in lesson.lines:
+                    for plan in line.plans:
+                        failures += check_choice(engine, f"{lesson.id}/{line.id}/{plan['id']}", plan, args.depth)
                 continue
             for step in lesson.steps:
                 name = f"{lesson.id}/{step['id']}"
                 if step["type"] == "puzzles":
+                    for pid in step.get("examples", []):
+                        if pid in checked:
+                            continue
+                        puzzle = bank.get(pid)
+                        board = chess.Board(puzzle.fen)
+                        board.push_uci(puzzle.moves[0])
+                        verdict = engine.analyse(board, chess.engine.Limit(depth=args.depth))
+                        if verdict["score"].relative.mate() != 3:
+                            failures += 1
+                            print(f"FAIL {name}/{pid}: {verdict['score']}")
+                        checked.add(pid)
                     print(f"ok   {name}: puzzles {step['themes']} x{step['count']}")
+                    continue
+                if step["type"] == "choice":
+                    failures += check_choice(engine, name, step, args.depth)
+                    continue
+                if args.offline and step["type"] == "goal":
                     continue
                 board = chess.Board(step["fen"])
                 if step["type"] == "find" and step.get("mate"):
@@ -133,8 +170,8 @@ def main() -> int:
                 time.sleep(0.5)
     finally:
         engine.quit()
-    note = f" ({bounded} only bounded by the 8-piece tables)" if bounded else ""
-    print(f"{'all lesson content verified' if not failures else f'{failures} failures'}{note}")
+    note = " (tablebases skipped)" if args.offline else f" ({bounded} bounded by the 8-piece tables)"
+    print(f"{len(checked)} mate examples; {'checks passed' if not failures else f'{failures} failures'}{note}")
     return 1 if failures else 0
 
 

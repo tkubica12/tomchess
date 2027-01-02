@@ -19,6 +19,7 @@ import { usePuzzleRun } from "../training/usePuzzleRun";
 import { announceXp } from "../training/xp";
 import { INITIAL_FEN, goalText, hasSavedRun, nextStepIndex, numberedMoves, resumeStep, runKey, withStep, withSummary } from "./model";
 import { LessonFrame, LessonIntro, LessonProse, revealBoard } from "./parts";
+import { PlanBoard } from "./PlanBoard";
 
 const SETUP_MS = 600;
 const REPLY_MS = 450;
@@ -42,6 +43,7 @@ interface StepProps {
 export function StepsLesson({ lesson, onUpdate }: Props) {
   const steps = lesson.steps ?? [];
   const [active, setActive] = useState(() => resumeStep(steps, (id) => hasSavedRun(lesson.id, id)));
+  const [attempt, setAttempt] = useState(0);
   const step = steps[Math.min(active, steps.length - 1)];
   const next = nextStepIndex(steps, active);
 
@@ -72,12 +74,24 @@ export function StepsLesson({ lesson, onUpdate }: Props) {
           <span>{t("lesson.completeText")}</span>
         </p>
       )}
-      <LessonIntro lesson={lesson} fold={`${active}:${steps.filter((s) => s.done).length}`} />
+      <LessonIntro lesson={lesson} fold={`${active}:${steps.filter((s) => s.done).length}:${attempt}`} />
       <Stepper steps={steps} active={active} onPick={pick} />
     </>
   );
 
   const props: StepProps = { lesson, step, head, onProgress, onNext: next === null ? null : () => pick(next) };
+  if (step.type === "choice" && step.fen && step.side && step.options && step.tip) {
+    return <PlanBoard key={step.id} lesson={lesson} head={head}
+      plan={{ fen: step.fen, side: step.side, prompt: step.prompt, options: step.options, tip: step.tip }}
+      choose={async (uci) => {
+        const result = await api.lessonChoice(lesson.id, step.id, uci);
+        setAttempt((n) => n + 1);
+        announceXp(result.xp);
+        onProgress(result.step, result.lesson);
+        return result;
+      }}
+      next={<NextAction onNext={props.onNext} />} />;
+  }
   if (step.type === "find") return <FindStep key={step.id} {...props} />;
   if (step.type === "puzzles") return <PuzzlesStep key={step.id} {...props} />;
   return <GoalStep key={step.id} {...props} />;

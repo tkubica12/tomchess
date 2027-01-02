@@ -85,6 +85,11 @@ jobs:
         run: docker build --target production -t tomchess:ci backend
       - name: Offline engines (Maia-3 move and Stockfish evaluation)
         run: docker run --rm --network none tomchess:ci python -m tomchess.selftest engines
+      - name: Check opening choices and mate lessons with Stockfish
+        run: |
+          docker run --rm --network none \
+            -v "$PWD/backend/scripts/verify_lessons.py:/app/scripts/verify_lessons.py:ro" \
+            tomchess:ci python scripts/verify_lessons.py --offline --depth 15
       - name: Worker exits on an empty queue
         run: docker run --rm tomchess:ci python -m tomchess.worker
       - name: API serves health and readiness

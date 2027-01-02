@@ -713,7 +713,7 @@ export interface PositionLesson extends DrillExplanation {
 // --------------------------------------------------- lessons (stage 3c)
 
 export type LessonKind = "repertoire" | "steps";
-export type LessonCourseId = "openings" | "mates" | "endgames";
+export type LessonCourseId = "openings" | "mates" | "endgames" | "decisions";
 
 export interface LessonSummary {
   id: string;
@@ -727,7 +727,10 @@ export interface LessonSummary {
   total: number;
   /** Steps done, or lines played cleanly at least once. */
   done: number;
-  /** Lesson finished (repertoire: every line played once without a mistake). */
+  /** Unique repertoire decisions, counting a shared prefix only once. */
+  studied?: number;
+  mastered?: number;
+  decisions?: number;
   complete: boolean;
 }
 
@@ -742,7 +745,7 @@ export interface LessonsResponse {
   courses: LessonCourse[];
 }
 
-export type LessonStepType = "find" | "puzzles" | "goal";
+export type LessonStepType = "find" | "puzzles" | "goal" | "choice";
 export type LessonGoal = "mate" | "promote" | "hold";
 
 export interface LessonStep {
@@ -765,6 +768,7 @@ export interface LessonStep {
   holdMoves?: number;
   /** goal: technique hint shown before starting. */
   tip?: string;
+  options?: PlanMove[];
   themes?: string[];
   /** puzzles: how many to solve, and how many are solved. */
   count?: number;
@@ -799,9 +803,65 @@ export interface RepertoireLine {
   title: string;
   nodes: string[];
   clean: number;
+  chapters: { start: number; end: number; goal: string }[];
+  decisions: string[];
+  plans: Plan[];
 }
 
-export interface Repertoire {
+export interface PlanMove {
+  san: string;
+  uci: string;
+  balance: number;
+}
+
+export interface Plan {
+  fen: string;
+  side: Color;
+  prompt: string;
+  tip: string;
+  options: PlanMove[];
+  setup?: PlanMove[];
+  review?: Comparison | null;
+}
+
+export interface Comparison {
+  accepted: boolean;
+  target: PlanMove[];
+  alternative: PlanMove[];
+  explain: string;
+  contrast: string;
+}
+
+export interface ChoiceResult extends Comparison {
+  step: LessonStep;
+  lesson: LessonSummary;
+  xp: XpGain | null;
+}
+
+export interface ChapterCursor {
+  line: string;
+  index: number;
+  mode: "learn" | "practice";
+  answered: boolean;
+}
+
+export interface ChapterProgress {
+  seen: string[];
+  known: string[];
+  aided: string[];
+  resume: ChapterCursor | null;
+  clean: Record<string, number>;
+}
+
+export interface ChapterResult {
+  progress: ChapterProgress;
+  lesson: LessonSummary;
+  accepted: boolean;
+  comparison: Comparison | null;
+  xp: XpGain | null;
+}
+
+export interface Repertoire extends ChapterProgress {
   side: Color;
   roots: string[];
   nodes: RepertoireNode[];

@@ -21,8 +21,8 @@ from ..analysis import openings
 
 DATA = Path(__file__).resolve().parent.parent / "data" / "lessons.json"
 TEXTS = {"en": DATA.with_name("lessons.en.json")}
-STEP_TEXT = ("title", "prompt", "explain", "tip")
-STEP_TYPES = ("find", "puzzles", "goal")
+STEP_TEXT = ("title", "prompt", "explain", "tip", "contrast")
+STEP_TYPES = ("find", "puzzles", "goal", "choice")
 GOALS = ("mate", "promote", "hold")
 
 
@@ -44,6 +44,9 @@ class Line:
     id: str
     title: str
     nodes: list[str]
+    chapters: list[dict] = field(default_factory=list)
+    plans: list[dict] = field(default_factory=list)
+    decisions: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -124,7 +127,32 @@ def _repertoire(raw: dict, lesson: Lesson) -> None:
             path.append(node.id)
         if not any(lesson.nodes[n].mover == lesson.side for n in path):
             raise ValueError(f"{lesson.id}/{line_raw['id']}: line without a move of the player")
-        lesson.lines.append(Line(line_raw["id"], line_raw["title"], path))
+        line = Line(line_raw["id"], line_raw["title"], path)
+        line.decisions = [n for n in path if lesson.nodes[n].mover == lesson.side]
+        start = 0
+        for end, goal in line_raw.get("chapters", []):
+            if not goal or not start < end <= min(start + 5, len(line.decisions)):
+                raise ValueError(f"{lesson.id}/{line.id}: bad chapter")
+            line.chapters.append({"start": start, "end": end, "goal": goal})
+            start = end
+        if line.chapters and start != len(line.decisions):
+            raise ValueError(f"{lesson.id}/{line.id}: incomplete chapters")
+        for plan in line_raw.get("plans", []):
+            position = board.copy()
+            for san in plan["setup"].split():
+                position.push_san(san)
+            if color_name(position.turn) != lesson.side:
+                raise ValueError(f"{lesson.id}/{line.id}: plan for the wrong side")
+            key = f"{line.id}:{plan['id']}"
+            if key in line.decisions:
+                raise ValueError(f"{lesson.id}/{line.id}: duplicate plan")
+            item = _step({**plan, "type": "choice", "fen": position.fen()}, lesson)
+            item["setup"] = _variation(board, plan["setup"])
+            line.plans.append(item)
+            line.chapters.append({"start": start, "end": start + 1, "goal": plan["title"]})
+            line.decisions.append(key)
+            start += 1
+        lesson.lines.append(line)
     if len({ln.id for ln in lesson.lines}) != len(lesson.lines):
         raise ValueError(f"{lesson.id}: duplicate line id")
     leaves = [ln.nodes[-1] for ln in lesson.lines]
@@ -136,6 +164,21 @@ def _repertoire(raw: dict, lesson: Lesson) -> None:
         player_children = [c for c in children if lesson.nodes[c].mover == lesson.side]
         if len(player_children) > 1:
             raise ValueError(f"{lesson.id}: two repertoire moves after {node.san if node else 'start'}")
+
+
+def _variation(start: chess.Board, sans: str) -> list[dict]:
+    board = start.copy()
+    value = {chess.PAWN: 1, chess.KNIGHT: 3, chess.BISHOP: 3, chess.ROOK: 5, chess.QUEEN: 9}
+    balance = 0
+    moves = []
+    for token in sans.split():
+        move = board.parse_san(token)
+        taken = chess.PAWN if board.is_en_passant(move) else board.piece_type_at(move.to_square)
+        delta = value.get(taken, 0) + (value[move.promotion] - 1 if move.promotion else 0)
+        balance += delta if board.turn == start.turn else -delta
+        moves.append({"san": board.san(move), "uci": move.uci(), "balance": balance})
+        board.push(move)
+    return moves
 
 
 def _step(raw: dict, lesson: Lesson) -> dict:
@@ -162,6 +205,12 @@ def _step(raw: dict, lesson: Lesson) -> dict:
     step["side"] = color_name(board.turn)
     if not step.get("explain"):
         raise ValueError(f"{lesson.id}/{raw['id']}: missing explanation")
+    if step["type"] == "choice":
+        for key in ("target", "alternative"):
+            step[key] = _variation(board, step[key])
+        if (not step["target"] or not step["alternative"] or not step.get("contrast") or not step.get("tip")
+                or step["target"][0]["uci"] == step["alternative"][0]["uci"]):
+            raise ValueError(f"{lesson.id}/{raw['id']}: incomplete comparison")
     if step["type"] == "goal":
         if step.get("goal") not in GOALS:
             raise ValueError(f"{lesson.id}/{raw['id']}: unknown goal")
@@ -225,6 +274,12 @@ def translated(raw: dict, text: dict) -> dict:
                     raise ValueError(f"{lesson['id']}/{line['id']}: purpose of {item} does not line up")
                 moves.append(item if isinstance(item, str) else [item[0], purpose])
             line["moves"] = moves
+            if "chapters" in line:
+                line["chapters"] = [[end, goal] for (end, _), goal in zip(line["chapters"], lt["chapters"], strict=True)]
+            for plan in line.get("plans", []):
+                pt = _text(lt["plans"], plan["id"], line["id"])
+                for key in STEP_TEXT:
+                    plan[key] = _text(pt, key, plan["id"])
         for step in lesson.get("steps", []):
             st = _text(t["steps"], step["id"], lesson["id"])
             for key in STEP_TEXT:

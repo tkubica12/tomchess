@@ -36,7 +36,7 @@ export function LessonScreen({ id }: { id: string }) {
 
   if (load.kind === "ready") {
     const { lesson } = load;
-    if (lesson.kind === "repertoire" && lesson.repertoire) return <RepertoireLesson lesson={lesson} onUpdate={update} />;
+    if (lesson.kind === "repertoire" && lesson.repertoire) return <RepertoireLesson key={id} lesson={lesson} rep={lesson.repertoire} onUpdate={update} />;
     if (lesson.kind === "steps" && lesson.steps) return <StepsLesson lesson={lesson} onUpdate={update} />;
   }
 

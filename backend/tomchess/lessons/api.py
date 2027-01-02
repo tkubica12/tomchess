@@ -10,6 +10,7 @@ from __future__ import annotations
 import os
 import random
 import uuid
+from typing import Literal
 
 import chess
 from fastapi import Depends, FastAPI, Query
@@ -44,6 +45,15 @@ class RunMoveIn(BaseModel):
     ply: int = Field(ge=0, le=400)
 
 
+class ChapterIn(BaseModel):
+    line: str
+    index: int = Field(ge=0)
+    mode: Literal["learn", "practice"]
+    action: Literal["open", "hint", "move"]
+    uci: str | None = Field(default=None, min_length=4, max_length=5)
+    legacy: str | None = None
+
+
 class LessonPuzzleMoveIn(BaseModel):
     moves: list[str] = Field(default_factory=list, max_length=40)
     uci: str = Field(min_length=4, max_length=5)
@@ -57,15 +67,40 @@ def _peek(doc: dict, lesson_id: str) -> dict:
     return doc.get("lessons", {}).get(lesson_id) or {"steps": {}, "lines": {}, "done": False, "runs": []}
 
 
+def studied(lesson: Lesson, st: dict) -> tuple[set[str], set[str]]:
+    # A pre-chapter clean line proves all its original moves, not a newly authored plan.
+    known = set(st.get("known", []))
+    for line in lesson.lines:
+        if st["lines"].get(line.id):
+            known.update(n for n in line.nodes if lesson.nodes[n].mover == lesson.side)
+    return known.union(st.get("seen", [])), known
+
+
 def summary(lesson: Lesson, doc: dict) -> dict:
     st = _peek(doc, lesson.id)
+    progress = {}
     if lesson.kind == "repertoire":
         done = sum(1 for ln in lesson.lines if st["lines"].get(ln.id, 0) >= 1)
+        seen, known = studied(lesson, st)
+        keys = {d for ln in lesson.lines for d in ln.decisions}
+        progress = {"studied": len(seen & keys), "mastered": len(known & keys), "decisions": len(keys)}
     else:
         done = sum(1 for s in lesson.steps if st["steps"].get(s["id"], {}).get("done"))
     return {"id": lesson.id, "course": lesson.course, "kind": lesson.kind, "title": lesson.title,
             "summary": lesson.summary, "side": lesson.side, "total": lesson.total, "done": done,
-            "complete": bool(st.get("done"))}
+            "complete": bool(st.get("done")), **progress}
+
+
+def choices(step: dict) -> dict:
+    return {"fen": step["fen"], "side": step["side"], "prompt": step["prompt"], "tip": step["tip"],
+            "options": sorted([step[k][0] for k in ("target", "alternative")], key=lambda m: m["san"])}
+
+
+def comparison(step: dict, uci: str) -> dict:
+    if uci not in [step[k][0]["uci"] for k in ("target", "alternative")]:
+        raise GameError(422, "illegal_move")
+    return {"accepted": uci == step["target"][0]["uci"],
+            **{key: step[key] for key in ("target", "alternative", "explain", "contrast")}}
 
 
 def step_public(lesson: Lesson, step: dict, doc: dict) -> dict:
@@ -76,6 +111,8 @@ def step_public(lesson: Lesson, step: dict, doc: dict) -> dict:
         out.update(fen=step["fen"], side=step["side"])
     if step["type"] == "find":
         out["mate"] = bool(step.get("mate"))
+    if step["type"] == "choice":
+        out.update(choices(step))
     if step["type"] == "goal":
         out.update(goal=step["goal"], maxMoves=step.get("maxMoves"), holdMoves=step.get("holdMoves"),
                    tip=step.get("tip"))
@@ -91,17 +128,31 @@ def detail(lesson: Lesson, doc: dict, lang: str = "cs") -> dict:
     if lesson.kind == "steps":
         out["steps"] = [step_public(lesson, s, doc) for s in lesson.steps]
     else:
-        clean = _peek(doc, lesson.id)["lines"]
+        st = _peek(doc, lesson.id)
         out["repertoire"] = {
             "side": lesson.side,
             "roots": lesson.roots,
+            **chapter_progress(lesson, doc),
             "nodes": [{"id": n.id, "parent": n.parent, "san": n.san, "uci": n.uci, "fen": n.fen,
                        "purpose": n.purpose, "mover": n.mover, "opening": localized(n.opening, lang), "children": n.children}
                       for n in lesson.nodes.values()],
-            "lines": [{"id": ln.id, "title": ln.title, "nodes": ln.nodes, "clean": clean.get(ln.id, 0)}
+            "lines": [{"id": ln.id, "title": ln.title, "nodes": ln.nodes, "clean": st["lines"].get(ln.id, 0),
+                       "decisions": ln.decisions, "chapters": ln.chapters,
+                       "plans": [dict(choices(p), setup=p["setup"], review=(
+                           comparison(p, p["target"][0]["uci"]) if (st.get("resume", {}).get("answered")
+                           and st["resume"]["line"] == ln.id
+                           and st["resume"]["index"] == len(ln.decisions) - len(ln.plans) + i) else None))
+                                 for i, p in enumerate(ln.plans)]}
                       for ln in lesson.lines],
         }
     return out
+
+
+def chapter_progress(lesson: Lesson, doc: dict) -> dict:
+    st = _peek(doc, lesson.id)
+    seen, known = studied(lesson, st)
+    return {"seen": sorted(seen), "known": sorted(known), "resume": st.get("resume"),
+            "aided": st.get("aided", []), "clean": st["lines"]}
 
 
 def register_lessons(app: FastAPI, repo, engines, store: ProgressStore, now, training, tablebase,
@@ -182,6 +233,15 @@ def register_lessons(app: FastAPI, repo, engines, store: ProgressStore, now, tra
 
     # ------------------------------------------------------------ find steps
 
+    @app.post("/api/lessons/{lesson_id}/steps/{step_id}/choose")
+    async def choose(lesson_id: str, step_id: str, body: UciIn, user: SessionUser = Depends(require_user)):
+        lesson = await get_lesson(user.user_id, lesson_id)
+        step = get_step(lesson, step_id, "choice")
+        result = comparison(step, body.uci)
+        doc, xp = (await complete_step(user.user_id, lesson, step_id)) if result["accepted"] \
+            else (await store.load(user.user_id), None)
+        return {**result, "step": step_public(lesson, step, doc), "lesson": summary(lesson, doc), "xp": xp}
+
     async def find_lines(lesson: Lesson, step: dict) -> tuple[dict, list[dict]]:
         key = (lesson.id, step["id"])
         if key not in find_cache:
@@ -223,6 +283,17 @@ def register_lessons(app: FastAPI, repo, engines, store: ProgressStore, now, tra
         step = get_step(lesson, step_id, "puzzles")
         doc = await store.load(user.user_id)
         solved = _peek(doc, lesson.id)["steps"].get(step_id, {}).get("solved", [])
+        if step.get("examples"):
+            candidates = [bank.get(pid) for pid in step["examples"]]
+            state = _peek(doc, lesson.id)
+            level = state.get("level", 0)
+            target = min(1500, max(600, doc["puzzle"]["rating"])) + level
+            played = {pid for item in state["steps"].values() for pid in item.get("solved", [])}
+            pool = [p for p in candidates if p.id not in played and p.id not in doc["seen"]]
+            if not pool:
+                pool = [p for p in candidates if p.id not in played] or candidates
+            pick = min(pool, key=lambda p: abs(p.rating - target))
+            return {"puzzle": view(pick, "lesson"), "solved": len(solved), "count": int(step["count"])}
         exclude = set(doc["seen"]) | set(solved)
         picked = bank.pick(doc["puzzle"]["rating"], themes=tuple(step["themes"]), exclude=exclude,
                            seed=f"lesson:{lesson.id}:{step_id}:{user.user_id}:{len(solved)}:{now()}") \
@@ -238,7 +309,8 @@ def register_lessons(app: FastAPI, repo, engines, store: ProgressStore, now, tra
         lesson = await get_lesson(user.user_id, lesson_id)
         step = get_step(lesson, step_id, "puzzles")
         p = bank.get(puzzle_id)
-        if p is None or not p.themes.intersection(step["themes"]):
+        if (p is None or not p.themes.intersection(step["themes"])
+                or (step.get("examples") and p.id not in step["examples"])):
             raise GameError(404, "not_found")
         result = check_move(p, body.moves, body.uci)
         result["outcome"] = None
@@ -246,11 +318,16 @@ def register_lessons(app: FastAPI, repo, engines, store: ProgressStore, now, tra
             return result
         count = int(step["count"])
 
-        def extra(doc: dict):
+        def extra(doc: dict, *, first: bool, hinted: bool):
             gains: list = []
             st = _state(doc, lesson.id)["steps"].setdefault(step_id, {})
             solved = st.setdefault("solved", [])
             changed = False
+            if step.get("adaptive") and first:
+                state = _state(doc, lesson.id)
+                shift = 140 if result["correct"] and not hinted else -100
+                state["level"] = max(-300, min(400, state.get("level", 0) + shift))
+                changed = True
             if result["correct"] and p.id not in solved:
                 solved.append(p.id)
                 changed = True
@@ -272,6 +349,69 @@ def register_lessons(app: FastAPI, repo, engines, store: ProgressStore, now, tra
         if not found or found[0].get("type") != "lessonrun":
             raise GameError(404, "not_found")
         return found
+
+    @app.post("/api/lessons/{lesson_id}/chapter")
+    async def chapter(lesson_id: str, body: ChapterIn, user: SessionUser = Depends(require_user)):
+        lesson = await get_lesson(user.user_id, lesson_id)
+        line = lesson.line(body.line)
+        if not line or body.index >= len(line.decisions):
+            raise GameError(404, "not_found")
+        key = line.decisions[body.index]
+        node = lesson.nodes.get(key)
+        plan = None if node else line.plans[body.index - len(line.decisions)]
+        answer = None
+        accepted = False
+        if body.action == "move":
+            if not body.uci:
+                raise GameError(422, "illegal_move")
+            if node:
+                board = chess.Board(lesson.nodes[node.parent].fen) if node.parent else chess.Board()
+                if not UCI_TOKEN.fullmatch(body.uci) or chess.Move.from_uci(body.uci) not in board.legal_moves:
+                    raise GameError(422, "illegal_move")
+                accepted = node.uci == body.uci
+            else:
+                answer = comparison(plan, body.uci)
+                accepted = answer["accepted"]
+        legacy = None
+        if body.legacy:
+            legacy, _ = await load_run(user.user_id, body.legacy)
+            if (legacy["kind"] != "practice" or legacy["lessonId"] != lesson.id or legacy["lineId"] != line.id
+                    or legacy["status"] != "running" or legacy["playerMoves"] != body.index or body.action != "open"):
+                raise GameError(409, "stale_run")
+
+        def fn(doc: dict):
+            st = _state(doc, lesson.id)
+            seen, known = studied(lesson, st)
+            aided = set(st.get("aided", []))
+            gains = []
+            cursor = {"line": line.id, "index": body.index, "mode": body.mode, "answered": accepted}
+            if accepted and st.get("resume") == cursor:
+                return False, None
+            if legacy:
+                if st.get("resume"):
+                    return False, None
+                seen.update(line.decisions[:body.index])
+                if not legacy["hints"] and not legacy["mistakes"]:
+                    known.update(line.decisions[:body.index])
+                else:
+                    aided.add(key)
+            if accepted:
+                seen.add(key)
+                if body.mode == "practice" and key not in aided:
+                    known.add(key)
+                aided.discard(key)
+                if not st["lines"].get(line.id) and known.issuperset(line.decisions):
+                    st["lines"][line.id] = 1
+                    lesson_done(doc, lesson, gains)
+            elif body.action != "open":
+                aided.add(key)
+            st["seen"], st["known"], st["aided"] = sorted(seen), sorted(known), sorted(aided)
+            st["resume"] = cursor
+            return True, merge_gains(gains)
+
+        doc, xp = await store.update(user.user_id, fn)
+        return {"progress": chapter_progress(lesson, doc), "lesson": summary(lesson, doc),
+                "accepted": accepted, "comparison": answer, "xp": xp}
 
     @app.post("/api/lessons/{lesson_id}/steps/{step_id}/run")
     async def start_goal(lesson_id: str, step_id: str, user: SessionUser = Depends(require_user)):
@@ -308,7 +448,7 @@ def register_lessons(app: FastAPI, repo, engines, store: ProgressStore, now, tra
             st["runs"] = (st["runs"] + [run["id"]])[-RUNS_REMEMBERED:]
             if run["kind"] == "goal" and run["status"] == "won":
                 step_done(doc, lesson, run["stepId"], gains)
-            if run["kind"] == "practice" and run["status"] == "won" and run["mistakes"] == 0:
+            if run["kind"] == "practice" and run["status"] == "won" and not (run["mistakes"] or run["hints"]):
                 st["lines"][run["lineId"]] = st["lines"].get(run["lineId"], 0) + 1
                 lesson_done(doc, lesson, gains)
             return True, merge_gains(gains)

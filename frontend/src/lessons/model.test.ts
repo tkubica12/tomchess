@@ -28,6 +28,7 @@ function node(id: string, parent: string | null, san: string, uci: string, mover
 
 // 1.e4 e5 (1…c5) 2.Nf3 Nc6 — White repertoire with two covered replies.
 const REP: Repertoire = {
+  seen: [], known: [], aided: [], resume: null, clean: { open: 1 },
   side: "white",
   roots: ["e4"],
   nodes: [
@@ -39,14 +40,21 @@ const REP: Repertoire = {
     node("nf3b", "c5", "Nf3", "g1f3", "white", []),
   ],
   lines: [
-    { id: "open", title: "Otevřená hra", nodes: ["e4", "e5", "nf3", "nc6"], clean: 1 },
-    { id: "sic", title: "Sicilská", nodes: ["e4", "c5", "nf3b"], clean: 0 },
+    { id: "open", title: "Otevřená hra", nodes: ["e4", "e5", "nf3", "nc6"], clean: 1, chapters: [], decisions: ["e4", "nf3"], plans: [] },
+    { id: "sic", title: "Sicilská", nodes: ["e4", "c5", "nf3b"], clean: 0, chapters: [], decisions: ["e4", "nf3b"], plans: [] },
   ],
 };
 const IDX = indexNodes(REP);
 
 const summary = (id: string, done: number, total: number, complete = false): LessonSummary => ({
   id, course: "mates", kind: "steps", title: id, summary: "", side: null, done, total, complete,
+});
+
+it("resumes a partially studied opening before any clean line and distinguishes unaided moves", () => {
+  const started = { ...summary("opening", 0, 8), studied: 3, mastered: 1, decisions: 10 };
+  expect(lessonState(started)).toBe("started");
+  expect(lessonShare(started)).toBe(0.2);
+  expect(nextLesson([{ id: "openings", title: "", summary: "", lessons: [summary("new", 0, 5), started] }])).toBe(started);
 });
 
 describe("repertoire tree", () => {

@@ -479,7 +479,7 @@ def register_training(app: FastAPI, repo, engines, store: ProgressStore, now,
 
     async def finish_puzzle(user_id: str, p, solved: bool, mode: str, extra=None, attempt: str | None = None,
                             prefix: list[str] | None = None) -> dict:
-        """Rating, XP and plan for a finished puzzle; ``extra(doc)`` adds ``(changed, gains, info)`` in the same write.
+        """Rating, XP and plan; ``extra(doc, first=..., hinted=...)`` adds ``(changed, gains, info)`` in the same write.
         ``attempt`` is the player's wrong move and ``prefix`` the correct moves before it (or before a revealed
         solution): the position of the day explains it where it happened."""
         today = store.today()
@@ -521,7 +521,7 @@ def register_training(app: FastAPI, repo, engines, store: ProgressStore, now,
                 gains += plan_gains
             info = None
             if extra is not None:
-                extra_changed, extra_gains, info = extra(doc)
+                extra_changed, extra_gains, info = extra(doc, first=first, hinted=hinted)
                 plan_changed = plan_changed or extra_changed
                 gains += extra_gains
             outcome = {"solved": solved, "hinted": hinted, "firstAttempt": first, "ratingChange": change,

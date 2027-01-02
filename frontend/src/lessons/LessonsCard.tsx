@@ -61,7 +61,7 @@ export function LessonsCard() {
                 <span className="ls-entry__name">{course.title}</span>
                 <span className="ls-dots ls-entry__dots" aria-hidden="true">
                   {course.lessons.map((lesson) => (
-                    <span key={lesson.id} className={`ls-dot${lesson.complete ? " is-done" : lesson.done > 0 ? " is-half" : ""}`} />
+                    <span key={lesson.id} className={`ls-dot${lesson.complete ? " is-done" : lessonState(lesson) === "started" ? " is-half" : ""}`} />
                   ))}
                 </span>
                 <span className="ls-entry__of">{t("lessons.course.progress", { done, total })}</span>

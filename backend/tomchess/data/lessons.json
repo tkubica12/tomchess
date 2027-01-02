@@ -10,12 +10,17 @@
     {
       "id": "mates",
       "title": "Maty a obrana",
-      "summary": "Mat jedním a dvěma tahy, slabá pole f2 a f7, mat na poslední řadě a základní maty dámou a věží."
+      "summary": "Mat jedním až třemi tahy, slabá pole f2 a f7, mat na poslední řadě a základní maty dámou a věží."
     },
     {
       "id": "endgames",
       "title": "Koncovky",
       "summary": "Opozice, pěšcový průlom a základní věžové koncovky. Každý tvůj tah ověří tabulky koncovek."
+    },
+    {
+      "id": "decisions",
+      "title": "Jak se rozhodnout",
+      "summary": "Vždy dvě podobné pozice. Změň jednu věc a podívej se, proč se změní i plán."
     }
   ],
   "lessons": [
@@ -38,81 +43,193 @@
           ["Nc6", "Černý kryje pěšce e5 vývinem jezdce."],
           ["Bc4", "Střelec míří na f7 – nejslabší pole černého, které kryje jen král."],
           ["Bc5", "Černý staví střelce zrcadlově a míří na tvé pole f2."],
-          ["c3", "Připravíš d4: až ho zahraješ, budeš mít ve středu dva pěšce."],
-          ["Nf6", "Černý vyvíjí jezdce a napadá pěšce e4."],
-          ["d3", "Pevně kryješ e4 a otevřeš cestu střelci c1."],
+          ["c3", "Na d4 teď míří i pěšec c3. Po d4 a výměně ho můžeš přesunout do středu. Nevýhoda: jezdec b1 přišel o pole c3."],
+          ["Nf6", "Jezdec napadl e4. Kvůli pěšci na c3 nemůžeš e4 krýt obvyklým Jc3."],
+          ["d3", "Pěšec d3 hlídá e4 a uvolní střelce c1. Okamžité d4 je ostřejší možnost, tady si ho necháš až po rošádě."],
           ["d6", "Černý kryje e5 a uvolňuje střelce c8."],
           ["O-O", "Rošáda: král je v bezpečí a věž se dostane do hry."],
-          ["O-O", "Černý také schová krále."]
-        ]},
+          ["O-O", "Černý uklidil krále ze středu. Kdyby se teď otevřel sloupec e, může tam postavit věž."]
+        ],
+         "chapters": [[3, "Vyveď střelce proti slabému bodu u krále."], [6, "Připrav d4, ale nejdřív zajisti e4 a krále."]],
+         "plans": [
+           {
+             "id": "plan",
+             "target": "d4 exd4 cxd4",
+             "alternative": "h3 d5",
+             "title": "Kdy otevřít střed",
+             "prompt": "Jak využiješ pěšce c3, než černý sám prosadí d5?",
+             "tip": "Po výměně hledej pěšce, který může dobrat do středu.",
+             "explain": "Věž na e1 jistí e4. Po dobrání z c3 máš vedle sebe pěšce d4 a e4 a jezdec c6 je terčem d5.",
+             "contrast": "h3 hlídá g4, ale černý má čas udeřit do e4. Před každým přípravným tahem zkontroluj i soupeřův průlom.",
+             "setup": "Re1 a6 Bb3 Ba7 Nbd2 Re8 Nf1 h6 Ng3 Be6 Bc2 Qd7"
+           }
+         ]},
         {"id": "two-knights", "title": "Obrana dvou jezdců", "moves": [
           "e4", "e5", "Nf3", "Nc6", "Bc4",
           ["Nf6", "Černý místo střelce vyvíjí druhého jezdce a napadá e4."],
           ["d3", "Klidně kryješ e4. Ostrý útok Jg5 nech na později – tady stačí zdravý vývoj."],
           ["Be7", "Černý se chystá na rošádu."],
           ["O-O", "Rošáda. Potom můžeš pokračovat Ve1, c3 a d4."],
-          ["O-O", "Černý také rošuje."]
-        ]},
+          ["O-O", "Oba králové jsou v bezpečí. Černý už může chystat d5, proto nezapomeň na e4."]
+        ],
+         "chapters": [[5, "Po časném útoku na e4 spoj obranu s vývinem."]],
+         "plans": [
+           {
+             "id": "plan",
+             "target": "Bb5 c6 Ba4",
+             "alternative": "Bb3 Nxb3 axb3",
+             "title": "Ustup s plánem",
+             "prompt": "Chceš si nechat oba střelce. Kam ustoupíš před jezdcem a5?",
+             "tip": "Zkontroluj obě pole, která jezdec na kraji napadá.",
+             "explain": "Po ústupu na b5 může přijít c6. Z a4 se pak střelec může vrátit přes c2 k útoku na krále.",
+             "contrast": "Na b3 jezdec dosáhne. Za dvojpěšce získáš polootevřený sloupec a, ale jednoho střelce se vzdáš.",
+             "setup": "Re1 d6 c3 Na5"
+           }
+         ]},
         {"id": "philidor", "title": "Philidorova obrana", "moves": [
           "e4", "e5", "Nf3",
-          ["d6", "Philidorova obrana: černý kryje e5 pěšcem, jeho střelec f8 ale zůstane zavřený."],
+          ["d6", "Pěšec brání e5, ale zabírá střelci f8 pole d6. Máš čas přidat druhého pěšce do středu."],
           ["d4", "Hned útočíš ve středu, dokud černý nemá vyvinuté figury."],
-          ["exd4", "Černý bere pěšce."],
+          ["exd4", "Černý uvolní e5. Otevírá sloupec d proti pěšci d6, až odtud odejde tvůj jezdec po dobrání."],
           ["Nxd4", "Bereš zpět jezdcem, který teď stojí pěkně ve středu."],
           ["Nf6", "Černý vyvíjí jezdce a napadá e4."],
           ["Nc3", "Kryješ e4 a vyvíjíš další figuru. Dál přijde Sc4 nebo Se2 a rošáda."]
-        ]},
+        ],
+         "chapters": [[5, "Využij stísněné postavení černého k obsazení d4."]],
+         "plans": [
+           {
+             "id": "plan",
+             "target": "Be3 Nc6",
+             "alternative": "a4 Nc6",
+             "title": "Uvolni věžím cestu",
+             "prompt": "Jak vyvineš posledního střelce a současně podepřeš jezdce d4?",
+             "tip": "Započítej útok jezdce, který může přijít z c6.",
+             "explain": "Střelec z e3 může na d4 dobrat místo dámy. Až pohneš dámou, věže už si budou krýt záda.",
+             "contrast": "a4 ztěžuje b5, ale jezdec c6 už napadá d4 a střelec c1 nehraje. Rozliš plán na křídle a pomoc středu.",
+             "setup": "Be7 Bc4 O-O O-O a6"
+           }
+         ]},
         {"id": "petrov", "title": "Petrovova obrana", "moves": [
           "e4", "e5", "Nf3",
           ["Nf6", "Petrovova obrana: černý místo obrany e5 napadá tvého pěšce e4."],
-          ["Nxe5", "Bereš pěšce e5."],
-          ["d6", "Černý nejdřív vyžene jezdce. Hned 3...Jxe4? by po 4.De2 ztrácelo."],
-          ["Nf3", "Jezdec ustoupí zpět na dobré pole."],
-          ["Nxe4", "Teprve teď černý bere pěšce zpět."],
+          ["Nxe5", "Vezmi nechráněné e5. Počítej s útokem na jezdce pěšcem d, ne s trvalým ziskem pěšce."],
+          ["d6", "Černý napadne jezdce, než vezme na e4. Po okamžitém dobrání by De2 využilo postavení krále na e8."],
+          ["Nf3", "Na f3 jezdec znovu hlídá d4, kam chceš postavit pěšce."],
+          ["Nxe4", "Po vyhnání tvého jezdce černý srovná materiál. Jeho jezdec na e4 teď míří na f2."],
           ["d4", "Obsadíš střed a připravíš Sd3 s rychlým vývojem."]
-        ]},
+        ],
+         "chapters": [[5, "Vezmi e5 a ustup před pěšcem, než zabereš d4."]],
+         "plans": [
+           {
+             "id": "plan",
+             "target": "c4 c6 Nc3",
+             "alternative": "Nc3 Nxc3 bxc3",
+             "title": "Zpochybni opěrný bod",
+             "prompt": "Jezdce e4 drží pěšec d5. Jak zaútočíš přímo na jeho oporu?",
+             "tip": "Pěšec je levnější než figura. Který napadne základnu?",
+             "explain": "Po c4 musí černý počítat s výměnou na d5. Po c6 se do tlaku na d5 přidá i jezdec c3.",
+             "contrast": "Přímý útok na jezdce připouští výměnu na c3. Sloupec b se uvolní pro věž, ale pěšci c2 a c3 stojí za sebou.",
+             "setup": "d5 Bd3 Bd6 O-O O-O"
+           }
+         ]},
         {"id": "sicilian", "title": "Sicilská obrana", "moves": [
           "e4",
           ["c5", "Sicilská obrana: černý bojuje o pole d4 z boku."],
           ["Nf3", "Vyvíjíš jezdce a připravuješ d4."],
           ["d6", "Černý hlídá pole e5 a uvolňuje střelce c8."],
           ["d4", "Otevřeš střed, kde máš rychlejší vývin."],
-          ["cxd4", "Černý mění pěšce c za tvého pěšce d."],
+          ["cxd4", "Pěšec c se vymění za pěšce d. Černý má do budoucna sloupec c proti c2, ty sloupec d proti d6."],
           ["Nxd4", "Bereš zpět jezdcem, který ovládá střed."],
-          ["Nf6", "Černý napadá e4."],
+          ["Nf6", "Jezdec napadne e4 dřív, než stihneš vyvést střelce. Spoj obranu s vývinem."],
           ["Nc3", "Kryješ e4 vývinem jezdce."]
-        ]},
+        ],
+         "chapters": [[5, "Vyměň krajního soupeřova pěšce za rychlou hru figur ve středu."]],
+         "plans": [
+           {
+             "id": "plan",
+             "target": "Qd3 Nc6 Rfd1",
+             "alternative": "a4 Nc6",
+             "title": "Kam míří soupeřova věž?",
+             "prompt": "Černý má polootevřený sloupec c. Jak připravíš tlak po svém sloupci d?",
+             "tip": "Najdi pěšce, před kterým už nestojí tvůj pěšec.",
+             "explain": "Na d6 stojí cíl. Věž za dámou může později využít její odchod ze sloupce. Sleduj přitom možný výpad jezdce na b4.",
+             "contrast": "a4 drží na uzdě b5. Je to užitečný plán na křídle, ale na d6 tlak nepřidá.",
+             "setup": "a6 Be2 e5 Nb3 Be7 O-O O-O"
+           }
+         ]},
         {"id": "french", "title": "Francouzská obrana", "moves": [
           "e4",
           ["e6", "Francouzská obrana: černý připravuje d5."],
           ["d4", "Když ti černý nechá střed, vezmi si ho oběma pěšci."],
-          ["d5", "Černý napadá pěšce e4."],
+          ["d5", "Černý napadne e4 a staví řetěz e6–d5. Jeho střelec c8 má kvůli němu méně prostoru."],
           ["Nc3", "Kryješ e4 a vyvíjíš jezdce."],
           ["Nf6", "Černý znovu napadá e4."],
           ["e5", "Postoupíš s tempem: jezdec musí ustoupit a ty získáš prostor."]
-        ]},
+        ],
+         "chapters": [[4, "Získej prostor postupem s útokem na jezdce."]],
+         "plans": [
+           {
+             "id": "plan",
+             "target": "Nxd4 Bc5",
+             "alternative": "Bxd4 Nxd4 Nxd4",
+             "title": "Udrž řetěz",
+             "prompt": "Čím dobereš na d4, když chceš nechat střelce e3 krýt d4 a f4?",
+             "tip": "Spočítej, kolik figur míří na d4 z obou stran.",
+             "explain": "Jezdec na d4 je krytý střelcem e3. Po Sc5 přibyl další útočník. Sleduj také průlom f6 proti e5.",
+             "contrast": "Po dobrání střelcem může černý vyměnit jezdce za střelce. Na d4 zůstane jezdec, ale pěšci f4 bude chybět opora z e3.",
+             "setup": "Nfd7 f4 c5 Nf3 Nc6 Be3 cxd4"
+           }
+         ]},
         {"id": "scandinavian", "title": "Skandinávská obrana", "moves": [
           "e4",
           ["d5", "Skandinávská obrana: černý hned napadá e4."],
-          ["exd5", "Vezmeš pěšce."],
+          ["exd5", "Výměnou přiměješ černého buď vyvést dámu brzy, nebo nechat pěšce na d5."],
           ["Qxd5", "Černá dáma bere zpět, ale do středu vyšla brzy."],
           ["Nc3", "Vyvineš jezdce s tempem – napadáš dámu."],
           ["Qa5", "Dáma ustoupí na pole, kde ji jen tak nenapadneš."],
           ["d4", "Obsadíš střed a otevřeš cestu střelci c1."],
-          ["Nf6", "Černý vyvíjí jezdce."],
+          ["Nf6", "Jezdec hlídá d5 a brzdí postup tvého pěšce d4."],
           ["Nf3", "Další vývin. Brzy přijde Sc4 nebo Sd2 a rošáda."]
-        ]},
+        ],
+         "chapters": [[5, "Využij brzký výlet dámy k vývinu jezdců."]],
+         "plans": [
+           {
+             "id": "plan",
+             "target": "O-O-O O-O",
+             "alternative": "O-O O-O",
+             "title": "Znovu s tempem",
+             "prompt": "Dáma a5 stojí na stejné diagonále jako král e1. Jak ukončíš vazbu a zapojíš věž na d1?",
+             "tip": "Zkontroluj volnou cestu krále na obě strany.",
+             "explain": "Po dlouhé rošádě máš věž za d4. Při opačných rošádách hlídej postup černých pěšců k tvému králi.",
+             "contrast": "Krátká rošáda také uklidí krále, věž ale zůstane na f1. Vyber stranu podle další práce věže i bezpečí krále.",
+             "setup": "c6 Bc4 Bf5 Bd2 e6 Qe2 Bb4"
+           }
+         ]},
         {"id": "caro-kann", "title": "Caro-Kann", "moves": [
           "e4",
           ["c6", "Caro-Kann: černý připravuje d5 tak, aby mohl brát zpět pěšcem c6."],
           ["d4", "Vezmeš si střed oběma pěšci."],
-          ["d5", "Černý napadá e4."],
+          ["d5", "Černý tlačí na e4 pěšcem, kterého může při výměně nahradit pěšec c6."],
           ["Nc3", "Kryješ e4 jezdcem."],
-          ["dxe4", "Černý mění pěšce ve středu."],
+          ["dxe4", "Černý se vzdá d5 a uvolní diagonálu pro střelce c8, který bude mít cíl na e4."],
           ["Nxe4", "Bereš zpět; jezdec stojí ve středu."],
           ["Bf5", "Černý vyvede střelce a napadne jezdce."],
           ["Ng3", "Jezdec ustoupí s tempem – teď sám napadá střelce."]
-        ]}
+        ],
+         "chapters": [[5, "Vyměň pěšce a získej tempo na střelci."]],
+         "plans": [
+           {
+             "id": "plan",
+             "target": "Bd3 Bxd3 Qxd3",
+             "alternative": "h5 Bh7",
+             "title": "Zmenši tlak na c2",
+             "prompt": "Jak nabídneš výměnu střelci g6, který míří přes e4 na c2?",
+             "tip": "Najdi pole na jeho diagonále, kam se dostane i tvůj střelec.",
+             "explain": "Po výměně vyjde dáma s dobráním. Střelec zmizel a dáma z d3 sama míří na h7.",
+             "contrast": "h5 získá prostor, ale po ústupu na h7 střelec stále sleduje stejnou diagonálu. Vyhnání není výměna.",
+             "setup": "Bg6 h4 h6 Nf3 Nd7"
+           }
+         ]}
       ]
     },
     {
@@ -134,31 +251,84 @@
           ["Nc6", "Kryješ e5 vývinem jezdce."],
           ["Bc4", "Bílý míří střelcem na tvé slabé pole f7."],
           ["Bc5", "Postavíš střelce aktivně proti poli f2."],
-          ["c3", "Bílý chystá d4."],
-          ["Nf6", "Vyvíjíš jezdce a napadáš e4."],
-          ["d3", "Bílý kryje e4."],
+          ["c3", "Po d4 bude moci bílý dobrat z c3 a postavit pěšce vedle sebe. Jezdec b1 ale nemůže na c3."],
+          ["Nf6", "Napadni e4, dokud ho jezdec b1 nemůže krýt z c3. Bílý si musí vybrat mezi klidným d3 a ostrým d4."],
+          ["d3", "Bílý kryje e4 a odkládá d4. Využij čas k zajištění vlastního středu."],
           ["d6", "Pevně kryješ e5 a otevřeš střelce c8."],
-          ["O-O", "Bílý rošuje."],
+          ["O-O", "Bílý schoval krále a může zapojit věž přes e1, aby podepřel e4."],
           ["O-O", "Rošáda – i tvůj král je v bezpečí."]
-        ]},
+        ],
+         "chapters": [[3, "Vyveď střelce proti slabému bodu u krále."], [6, "Odlož bílé d4 útokem na e4 a schovej krále."]],
+         "plans": [
+           {
+             "id": "plan",
+             "target": "Ba7 Nbd2",
+             "alternative": "Re8 d4",
+             "title": "Ústup před d4",
+             "prompt": "Kam uklidíš střelce c5, aby ho pěšec na d4 nenapadl a dál mířil na f2?",
+             "tip": "Podívej se zpátky po stejné diagonále.",
+             "explain": "Na a7 má střelec místo díky a6. Po d4 se diagonála zavře, ale nemusíš ztrácet tah ústupem.",
+             "contrast": "Věž kryje e5, ale po d4 musíš řešit útok i na střelce. Před průlomem si zkontroluj všechny jeho terče.",
+             "setup": "Re1 a6 Bb3"
+           }
+         ]},
         {"id": "ruy-lopez", "title": "Španělská hra", "moves": [
           "e4", "e5", "Nf3", "Nc6",
           ["Bb5", "Španělská hra: bílý napadá jezdce, který kryje e5."],
-          ["a6", "Zeptáš se střelce, co chce dělat."],
+          ["a6", "Napadni střelce pěšcem a připrav b5 pro případ, že ustoupí na a4."],
           ["Ba4", "Střelec ustoupí a dál tlačí na jezdce."],
           ["Nf6", "Vyvíjíš jezdce s útokem na e4."],
           ["O-O", "Bílý rošuje a dává králi bezpečí."],
           ["Be7", "Připravíš si rošádu."]
-        ]},
+        ],
+         "chapters": [[5, "Odsuň střelce, aniž ztratíš ze zřetele e5."]],
+         "plans": [
+           {
+             "id": "plan",
+             "target": "b5 Bb3 d6",
+             "alternative": "O-O Bxc6 dxc6 Nxe5",
+             "title": "Krytí e5",
+             "prompt": "Věž podpírá e4. Jak zabráníš výměně na c6 následované braním na e5?",
+             "tip": "Zažeň útočníka od jezdce, který kryje pěšce.",
+             "explain": "Po b5 musí střelec změnit diagonálu. Ta nová vede na f7, takže po zajištění e5 mysli na rošádu.",
+             "contrast": "Rošáda dovolí odstranit obránce a vzít e5. Černý může hledat protihru, ale pěšce tak přímo nechrání.",
+             "setup": "Re1"
+           }
+         ]},
         {"id": "scotch", "title": "Skotská hra", "moves": [
           "e4", "e5", "Nf3", "Nc6",
           ["d4", "Skotská hra: bílý hned otevírá střed."],
-          ["exd4", "Vezmeš pěšce."],
-          ["Nxd4", "Bílý bere zpět jezdcem."],
+          ["exd4", "Výměnou odstraníš pěšce, který napadl e5, a uvolníš sloupec e pro pozdější protihru."],
+          ["Nxd4", "Jezdec na d4 teď může vyměnit tvého jezdce c6 a změnit ti pěšce."],
           ["Nf6", "Vyvíjíš jezdce a napadáš e4."],
-          ["Nxc6", "Bílý mění jezdce."],
-          ["bxc6", "Bereš ke středu a otevřeš si sloupec b."]
-        ]},
+          ["Nxc6", "Výměna na c6 láká pěšce b7 pryč ze sloupce b. Zvaž, co tím získáš proti b2."],
+          ["bxc6", "Na c6 a c7 máš dvojpěšce, ale c6 hlídá d5. Sloupec b je polootevřený pro věž proti b2. Pozor na e5 s útokem na jezdce f6."]
+        ],
+         "chapters": [[5, "Otevři hru a všímej si, kdo po výměně kryje d5."]],
+         "plans": [
+           {
+             "id": "plan",
+             "target": "d5 exd5 cxd5",
+             "alternative": "Bc5 O-O",
+             "title": "Rozděl dvojpěšce",
+             "prompt": "Na c6 a c7 máš dvojpěšce. Jak nabídneš výměnu, po které se mohou rozdělit?",
+             "tip": "Pěšec c6 kryje d5. Který soupeřův pěšec by tam mohl vzít?",
+             "explain": "Když bílý vezme, z c6 dobereš na d5. Pěšci c7 a d5 už nestojí za sebou. Bílý může také napětí ponechat. Sloupec b je polootevřený: na b2 zůstal bílý pěšec.",
+             "contrast": "Střelec míří na f2, ale dvojpěšci zůstávají. Nejsou jen slabinou: c6 zatím drží d5 a po odchodu pěšce b7 může věž na b8.",
+             "setup": "Bd3"
+           },
+           {
+             "id": "advance",
+             "target": "Qe7 Qe2 Nd5",
+             "alternative": "d5 exf6 Qxf6",
+             "title": "Co když přijde e5?",
+             "prompt": "Teď visí jezdec f6. Jak napadneš pěšce e5 a zároveň ho přivážeš ke králi?",
+             "tip": "Podívej se po sloupci e. Může pěšec odejít se šachem na vlastního krále?",
+             "explain": "Z e7 dáma váže pěšce ke králi. Po De2 už za pěšcem stojí dáma, a tak přesuň jezdce na d5, které drží c6.",
+             "contrast": "Automatické d5 dovolí pěšci vzít jezdce. Po dobrání máš za figuru jen pěšce. Nejdřív řeš přímou hrozbu.",
+             "setup": "e5"
+           }
+         ]},
         {"id": "early-queen", "title": "Brzký útok dámou", "moves": [
           "e4", "e5",
           ["Qh5", "Bílá dáma vyjela brzy. Napadá e5 a s pomocí střelce chystá mat na f7."],
@@ -167,37 +337,107 @@
           ["g6", "Zastavíš hrozbu a vyženeš dámu. Jf6?? by prohrálo po Dxf7 mat."],
           ["Qf3", "Dáma se vrací a znovu míří na f7."],
           ["Nf6", "Zavřeš dámě cestu na f7 a vyvíjíš jezdce."]
-        ]},
+        ],
+         "chapters": [[4, "Zastav mat na f7 a vyviň jezdce s obranou."]],
+         "plans": [
+           {
+             "id": "plan",
+             "target": "d6 Nbc3",
+             "alternative": "b6 Nbc3",
+             "title": "Ukonči útok",
+             "prompt": "Král je v bezpečí. Kterým pěšcem otevřeš cestu střelci c8 a podepřeš e5?",
+             "tip": "Hledej dvě práce pro jediný tah.",
+             "explain": "Na d6 pěšec jistí e5. Střelec má cestu přes d7 a může později napadnout dámu přes g4.",
+             "contrast": "b6 uvolní b7 pro střelce, ale na dlouhé diagonále mu stojí vlastní jezdec c6. Pěšci e5 to nepomůže.",
+             "setup": "Ne2 Bg7 d3 O-O O-O"
+           }
+         ]},
         {"id": "bishops-opening", "title": "Střelcova hra", "moves": [
           "e4", "e5",
           ["Bc4", "Střelcova hra: bílý hned míří na f7."],
           ["Nf6", "Napadneš e4 a jezdec zároveň kryje pole h7 a d5."],
-          ["d3", "Bílý kryje e4."],
-          ["Bc5", "Postavíš střelce na aktivní diagonálu."]
-        ]},
+          ["d3", "Bílý kryje e4 a otevírá střelci cestu z c1 na g5."],
+          ["Bc5", "Na c5 střelec míří na f2 a uvolňuje f8 pro rošádu."]
+        ],
+         "chapters": [[3, "Odpověz na tlak proti f7 vlastním tlakem na e4."]],
+         "plans": [
+           {
+             "id": "plan",
+             "target": "h6 Bh4",
+             "alternative": "a6 Nd5",
+             "title": "Vyzvi střelce",
+             "prompt": "K vazbě může bílý přidat Jd5. Jak napadneš přímo střelce, který váže jezdce?",
+             "tip": "Který pěšec napadá g5 po jediném kroku?",
+             "explain": "h6 nutí střelce k rozhodnutí. Po Sh4 vazba trvá, takže před dalším tahem počítej s Jd5.",
+             "contrast": "a6 bere jezdci pole b5, nikoli d5. Po Jd5 přibyl útočník na f6.",
+             "setup": "Nf3 d6 O-O O-O Nc3 Nc6 Bg5"
+           }
+         ]},
         {"id": "vienna", "title": "Vídeňská hra", "moves": [
           "e4", "e5",
           ["Nc3", "Vídeňská hra: bílý vyvíjí jezdce a kryje e4."],
           ["Nf6", "Vyvíjíš jezdce a chystáš d5."],
-          ["Nf3", "Bílý vyvíjí i druhého jezdce."],
-          ["Nc6", "Hra čtyř jezdců: obě strany vyvinou jezdce na nejlepší pole."]
-        ]},
+          ["Nf3", "Jezdec f3 útočí na e5 a hlídá pole d4."],
+          ["Nc6", "Kryješ e5. Oba jezdci jsou venku, ale po Sb5 si dej pozor na výměnu obránce."]
+        ],
+         "chapters": [[3, "Vyviň oba jezdce proti bílému středu."]],
+         "plans": [
+           {
+             "id": "plan",
+             "target": "d6 Bg5",
+             "alternative": "Bxc3 bxc3",
+             "title": "Zrcadlo čtyř jezdců",
+             "prompt": "Jak zpevníš e5 a otevřeš cestu vlastnímu střelci na g4?",
+             "tip": "Sleduj diagonálu střelce c8.",
+             "explain": "Pěšec d6 kryje e5 i při výměně na c6 a uvolní d7. Po Sg5 si dej pozor na vazbu jezdce f6.",
+             "contrast": "Na c3 vytvoříš dvojpěšce, ale bílému otevřeš sloupec b pro věž a e5 nezpevníš.",
+             "setup": "Bb5 Bb4 O-O O-O d3"
+           }
+         ]},
         {"id": "center-game", "title": "Středová hra", "moves": [
           "e4", "e5",
           ["d4", "Bílý hned otevírá střed."],
-          ["exd4", "Vezmeš pěšce."],
+          ["exd4", "Vyměníš napadeného pěšce e5 a lákáš bílou dámu do středu."],
           ["Qxd4", "Bílá dáma bere zpět, ale ve středu bude terčem."],
           ["Nc6", "Vyvineš jezdce s tempem – napadáš dámu."],
-          ["Qe3", "Dáma ustupuje."],
+          ["Qe3", "Z e3 dáma kryje e4, ale na sloupci e může jednou stát proti věži."],
           ["Nf6", "Další vývin s útokem na e4."]
-        ]},
+        ],
+         "chapters": [[4, "Vyvíjej figury útokem na dámu a e4."]],
+         "plans": [
+           {
+             "id": "plan",
+             "target": "Re8 Qg3",
+             "alternative": "a6 f3",
+             "title": "Věž proti dámě",
+             "prompt": "Bílý rošoval na druhé křídlo. Jak přidáš tlak na e4 a postavíš věž proti dámě?",
+             "tip": "Tvůj pěšec e už ve hře není. Která věž toho využije?",
+             "explain": "Věž i jezdec míří na e4. Pěšec teď stojí mezi věží a dámou, takže odchod dámy z e3 dává smysl.",
+             "contrast": "a6 hlídá b5, ale dává bílému čas jistit e4 pěšcem f3. U opačných rošád záleží na tempu.",
+             "setup": "Nc3 Bb4 Bd2 O-O O-O-O"
+           }
+         ]},
         {"id": "kings-gambit", "title": "Královský gambit", "moves": [
           "e4", "e5",
           ["f4", "Královský gambit: bílý nabízí pěšce za rychlý útok."],
-          ["exf4", "Vezmeš pěšce."],
+          ["exf4", "Přijmeš nabídku. Sloupec f je teď pro bílého polootevřený, hlídej f7."],
           ["Nf3", "Bílý vyvíjí jezdce a brání šachu Dh4+."],
           ["d5", "Úder ve středu: otevřeš si figury a převezmeš iniciativu."]
-        ]}
+        ],
+         "chapters": [[3, "Vrať úder ve středu, nebraň pěšce za každou cenu."]],
+         "plans": [
+           {
+             "id": "plan",
+             "target": "Bd6 O-O",
+             "alternative": "Bg4 O-O",
+             "title": "Vyviň správného střelce",
+             "prompt": "Jak vyvineš střelce a přiblížíš se krátké rošádě?",
+             "tip": "Která figura stojí mezi králem a věží?",
+             "explain": "Z d6 střelec kryje f4 a uvolnil f8. Krále můžeš schovat dřív, než se otevře další sloupec.",
+             "contrast": "Vazba z g4 je lákavá, ale vyšel druhý střelec. Ten na f8 stále brání krátké rošádě.",
+             "setup": "exd5 Nf6 Bb5+ c6 dxc6 Nxc6 d4"
+           }
+         ]}
       ]
     },
     {
@@ -223,46 +463,130 @@
           ["Be7", "Zrušíš vazbu: střelec se postaví mezi jezdce a dámu."],
           ["e3", "Bílý otevírá druhého střelce."],
           ["O-O", "Rošáda – král je v bezpečí."]
-        ]},
+        ],
+         "chapters": [[5, "Udrž d5 a zruš vazbu před rošádou."]],
+         "plans": [
+           {
+             "id": "plan",
+             "target": "c5 cxd5 exd5",
+             "alternative": "c6 Bd3",
+             "title": "Osvoboď střed",
+             "prompt": "Jak napadneš pěšce d4 dřív, než bílý dokončí vývin?",
+             "tip": "Podívej se, který pěšec může přejít rovnou o dvě pole.",
+             "explain": "c5 napadá d4. Po dobrání z e6 získá střelec c8 volnou diagonálu, jakmile odejde jezdec d7.",
+             "contrast": "c6 také dává smysl: podpírá d5. Bílý však může v klidu postavit střelce proti h7.",
+             "setup": "Nf3 Nbd7 Rc1"
+           }
+         ]},
         {"id": "queens-gambit-nf3", "title": "Dámský gambit s Jf3", "moves": [
           "d4", "d5", "c4", "e6",
-          ["Nf3", "Bílý vyvíjí jezdce."],
+          ["Nf3", "Jezdec f3 kryje d4 místo okamžitého útoku na d5 jezdcem c3."],
           ["Nf6", "I ty vyvineš jezdce a kryješ d5."],
           ["Nc3", "Bílý přidá další tlak na d5."],
           ["Be7", "Připravíš si rošádu."]
-        ]},
+        ],
+         "chapters": [[4, "Udrž napětí na d5 a připrav rošádu."]],
+         "plans": [
+           {
+             "id": "plan",
+             "target": "dxc4 Bxc4 c5",
+             "alternative": "c6 O-O",
+             "title": "Načasuj braní",
+             "prompt": "Jak přiměješ právě vyvinutého střelce táhnout podruhé, chce-li pěšce zpět?",
+             "tip": "Kterého bílého pěšce můžeš vzít se ziskem času?",
+             "explain": "Po dobrání na c4 získáš čas napadnout d4 tahem c5. Nejde o zisk pěšce, ale o tah navíc pro protihru.",
+             "contrast": "c6 zpevní d5, ale střelec na d3 nemá důvod měnit místo. Bílý stihne rošádu.",
+             "setup": "Bg5 O-O e3 Nbd7 Bd3"
+           }
+         ]},
         {"id": "london", "title": "Londýnský systém", "moves": [
           "d4", "d5",
           ["Bf4", "Londýnský systém: bílý vyvede střelce dřív, než zahraje e3."],
-          ["Nf6", "Vyvíjíš jezdce."],
+          ["Nf6", "Z f6 jezdec podpírá d5 a bere bílému možnost snadného e4."],
           ["e3", "Bílý otevírá druhého střelce."],
           ["e6", "Pevně kryješ d5 a otevřeš střelce f8."],
-          ["Nf3", "Bílý vyvíjí jezdce."],
+          ["Nf3", "Jezdec jistí d4 a může později skočit na e5."],
           ["Bd6", "Postavíš střelce proti střelci f4 a nabídneš výměnu."]
-        ]},
+        ],
+         "chapters": [[4, "Nabídni výměnu aktivního střelce f4."]],
+         "plans": [
+           {
+             "id": "plan",
+             "target": "c5 c3",
+             "alternative": "b6 c3",
+             "title": "Napadni základnu",
+             "prompt": "Který průlom vyvine tlak na d4 ještě předtím, než ho bílý podepře tahem c3?",
+             "tip": "Pěšce d4 zatím jistí e3. Napadni ho z druhé strany.",
+             "explain": "Po c5 musí bílý počítat s výměnou na d4. Po c3 se můžeš rozhodnout, zda ponechat napětí.",
+             "contrast": "b6 chystá Sb7, ale na dlouhé diagonále zatím překáží vlastní pěšec d5. Není to přímý útok na d4.",
+             "setup": "Bxd6 Qxd6 Bd3 O-O O-O Nbd7 Nbd2"
+           }
+         ]},
         {"id": "knight-first", "title": "1.d4 d5 2.Jf3", "moves": [
           "d4", "d5",
           ["Nf3", "Bílý vyvíjí jezdce a nechává si možnosti."],
-          ["Nf6", "Vyvíjíš jezdce."],
+          ["Nf6", "Kryješ d5, aniž zatím zavřeš cestu střelci c8 pěšcem e6."],
           ["c4", "Dámský gambit o tah později."],
           ["e6", "Pevně kryješ d5."]
-        ]},
+        ],
+         "chapters": [[3, "Poznej přechod do dámského gambitu podle postavení, ne pořadí."]],
+         "plans": [
+           {
+             "id": "plan",
+             "target": "exd5 Bd3",
+             "alternative": "Nxd5 Bxe7 Qxe7",
+             "title": "Čím vzít zpět?",
+             "prompt": "Jak zachováš pěšce ve středu a současně uvolníš e6 pro střelce c8?",
+             "tip": "Srovnej pěšce na e6 s jezdcem na f6.",
+             "explain": "Pěšec d5 kontroluje e4. Střelci c8 zbývá na cestě přes e6 jediná překážka: jezdec d7.",
+             "contrast": "Jezdec na d5 uvolnil diagonálu k e7. Po výměně střelců zůstává e6 obsazené vlastním pěšcem.",
+             "setup": "Nc3 Be7 Bg5 O-O e3 Nbd7 cxd5"
+           }
+         ]},
         {"id": "english", "title": "Anglická hra", "moves": [
           ["c4", "Anglická hra: bílý bojuje o střed z boku."],
           ["e5", "Obsadíš střed pěšcem e."],
           ["Nc3", "Bílý hlídá pole d5."],
-          ["Nf6", "Vyvíjíš jezdce."],
+          ["Nf6", "Jezdec míří na d5 a po výměně tam bude moci dobrat."],
           ["g3", "Bílý chystá střelce na g2."],
           ["d5", "Uvolníš si střed; po výměně na d5 bereš jezdcem."]
-        ]},
+        ],
+         "chapters": [[3, "Odpověz na boční útok obsazením středu."]],
+         "plans": [
+           {
+             "id": "plan",
+             "target": "exd4 Nxd4 Nxd4 Qxd4",
+             "alternative": "O-O d5",
+             "title": "Zabraň postupu d5",
+             "prompt": "Jak zabráníš postupu bílého pěšce s útokem na jezdce c6?",
+             "tip": "Na které pole míří pěšec e5?",
+             "explain": "Po sérii braní na d4 zbyde bílá dáma v centru a pěšec d tě už nevyžene z c6. Obě strany daly pěšce a jezdce.",
+             "contrast": "Rošáda zajistí krále, ale dovolí d5 s útokem na jezdce c6. Zvaž, kam pak ustoupí.",
+             "setup": "cxd5 Nxd5 Bg2 Nb6 Nf3 Nc6 O-O Be7 d4"
+           }
+         ]},
         {"id": "reti", "title": "Rétiho hra", "moves": [
           ["Nf3", "Bílý vyvíjí jezdce a čeká, co uděláš."],
-          ["d5", "Obsadíš střed."],
+          ["d5", "Vezmi si střed pěšcem, který bude hlídat e4 i c4."],
           ["g3", "Bílý chystá střelce na g2."],
-          ["Nf6", "Vyvíjíš jezdce."],
-          ["Bg2", "Střelec na dlouhé diagonále tlačí na střed."],
+          ["Nf6", "Kryj d5 a hlídej e4. Bílému tak ztížíš obsazení středu dvěma pěšci."],
+          ["Bg2", "Z g2 střelec zatím naráží na vlastního jezdce f3. Jakmile jezdec odejde, střelec uvidí d5."],
           ["e6", "Pevně kryješ d5 a otevřeš střelce f8."]
-        ]}
+        ],
+         "chapters": [[3, "Zajisti d5 proti tlaku po dlouhé diagonále."]],
+         "plans": [
+           {
+             "id": "plan",
+             "target": "c5 cxd5 exd5",
+             "alternative": "c6 Nc3",
+             "title": "Podepři, nebo napadni?",
+             "prompt": "Jak pěšcem přidáš přímý tlak na d4 místo dalšího krytí d5?",
+             "tip": "Rozdíl jediného pole změní úkol pěšce c.",
+             "explain": "Na c5 pěšec napadá d4. Po výměně na d5 získáš prostor, ale při další výměně může zbýt osamocený pěšec d.",
+             "contrast": "Na c6 pěšec podpírá d5. Je to pevný plán, ale soupeř může přidat dalšího útočníka z c3.",
+             "setup": "O-O Be7 d4 O-O c4"
+           }
+         ]}
       ]
     },
     {
@@ -460,6 +784,462 @@
          "prompt": "Brániš černými. Udrž remízu osm tahů.",
          "tip": "Drž věž na šesté řadě. Když pěšec postoupí na d6, jdi věží dolů a dávej šachy zezadu.",
          "explain": "Bílý král se před šachy neschoval a remíza je jistá."}
+      ]
+    },
+    {
+      "id": "trade",
+      "course": "decisions",
+      "kind": "steps",
+      "title": "Vyměnit, nebo počkat?",
+      "summary": "Střelec za jezdce stojí tři za tři. Co zůstane po dobrání?",
+      "intro": [
+        "Nejdřív si představ pozici po výměně. Které sloupce se otevřou a jaké pěšce můžeš napadnout? Vybíráš tah pro daný cíl, ne jediný dobrý tah."
+      ],
+      "steps": [
+        {
+          "id": "split",
+          "target": "Bxc6 bxc6",
+          "alternative": "Ba4 Ne5",
+          "title": "Co zůstane?",
+          "prompt": "Chceš narušit pěšce na dámském křídle. Vyplatí se za to dát střelce?",
+          "tip": "Najdi všechny pěšce, kteří mohou dobrat na c6.",
+          "explain": "Střelec i jezdec zmizeli, body se srovnaly. Pěšci c6 a c7 se navzájem nekryjí. Černý za to může dostat věž na b8 proti b2.",
+          "contrast": "Ústup zachová střelce, ale jezdec může odejít a pěšci zůstanou vedle sebe. Výměnu posuzuj podle pozice po dobrání.",
+          "type": "choice",
+          "fen": "5rk1/1pp2ppp/p1n5/1B6/4P3/8/PPP2PPP/5RK1 w - - 0 1"
+        },
+        {
+          "id": "intact",
+          "target": "Ba4 b5 Bb3",
+          "alternative": "Bxc6 dxc6",
+          "title": "Jiný soused",
+          "prompt": "Pěšec c7 je místo toho na d7. Chceš zachovat střelce, pokud výměna nevytvoří dvojpěšce.",
+          "tip": "Podívej se na sloupec c po obou možných dobráních.",
+          "explain": "Po ústupu na b3 máš dlouhou diagonálu k f7. Černý musel k vyhnání střelce vysunout pěšce b.",
+          "contrast": "Po dobrání z d7 je na sloupci c jen jeden pěšec. Totéž platí po dobrání z b7. Stejná výměna má jiný výsledek.",
+          "type": "choice",
+          "fen": "5rk1/1p1p1ppp/p1n5/1B6/4P3/8/PPP2PPP/5RK1 w - - 0 1"
+        }
+      ]
+    },
+    {
+      "id": "count",
+      "course": "decisions",
+      "kind": "steps",
+      "title": "Kdo dobere poslední?",
+      "summary": "Dva proti jednomu nemusí stačit. Počítej i cenu figur a zvaž, kdy skončit.",
+      "intro": [
+        "Pěšec má asi 1 bod, jezdec a střelec 3, věž 5 a dáma 9. Začni od nuly a přičítej, co vezmeš, odečítej, co vezme soupeř. Body nezměří bezpečí krále ani aktivitu."
+      ],
+      "steps": [
+        {
+          "id": "pawn",
+          "target": "Re1 Re8",
+          "alternative": "Nxe5 dxe5 Bxe5",
+          "title": "Pěšec brání",
+          "prompt": "Jezdec f3 a střelec c3 míří na e5. Vyjde série braní materiálově v tvůj prospěch?",
+          "tip": "Počítej až do posledního dobrání. Co stojí jediný obránce?",
+          "explain": "Ponecháš napětí. Věž na e1 se přidá za oba útočníky. Nemusíš začínat výměnu jen proto, že máš převahu v počtu.",
+          "contrast": "Za dva pěšce odevzdáš jezdce. Bilance je +1, −2, −1. Střelec sice zůstane uprostřed, ale to samo ztrátu nevyrovná.",
+          "type": "choice",
+          "fen": "r5k1/5ppp/3p4/4p3/8/2B2N2/5PPP/5RK1 w - - 0 1"
+        },
+        {
+          "id": "knight",
+          "target": "Nxe5 Nxe5 Bxe5",
+          "alternative": "Re1 Re8 Nxe5 Nxe5 Bxe5 Rxe5 Rxe5",
+          "title": "Jezdec brání",
+          "prompt": "Jezdec f3 a střelec c3 míří na e5. Vyjde série braní materiálově v tvůj prospěch?",
+          "tip": "Počítej až do posledního dobrání. Co stojí jediný obránce?",
+          "explain": "Pěšec, jezdec za jezdce: +1, −2, +1. Střelce na e5 už nikdo nevezme. Zkontroluj to před prvním braním.",
+          "contrast": "Po Ve1 a Ve8 se zapojí obě věže. Po Sxe5 máš bod navíc. Černý může přestat: kdyby za střelce dal věž, po tvém dobrání bys měl dokonce tři body navíc. Okamžité braní je kratší cesta, ne jediná možnost.",
+          "type": "choice",
+          "fen": "r5k1/5ppp/2n5/4p3/8/2B2N2/5PPP/5RK1 w - - 0 1"
+        }
+      ]
+    },
+    {
+      "id": "xray",
+      "course": "decisions",
+      "kind": "steps",
+      "title": "Kdo se zapojí později?",
+      "summary": "Spočítej sedm půltahů na jediném poli a najdi místo, kde můžeš přestat.",
+      "intro": [
+        "Začni levným útočníkem. Po každém dobrání znovu projdi celý sloupec. Odchod jedné figury někdy otevře cestu druhé."
+      ],
+      "steps": [
+        {
+          "id": "battery",
+          "target": "cxd5 exd5 Nxd5 Nxd5 Qxd5 Qxd5 Rxd5",
+          "alternative": "Nxd5 exd5",
+          "title": "Věž za dámou",
+          "prompt": "Na d5 vidíš pěšce. Který plán udrží materiál i po všech zobrazených dobráních?",
+          "tip": "Zkus si odmyslet obě dámy. Co pak míří na d5?",
+          "explain": "Začni pěšcem. Jakmile dáma opustí d2, objeví se věž d1. Kdyby černý dobral až do konce, zůstane ti bod navíc. Nemusí ale v braní pokračovat.",
+          "contrast": "Začneš-li jezdcem, může ho vzít pěšec. V té chvíli jsi dva body v minusu. Než pokračuješ, přepočítej si obránce.",
+          "type": "choice",
+          "fen": "3q2k1/5ppp/4pn2/3p4/2P2N2/8/3Q1PPP/3R2K1 w - - 0 1"
+        },
+        {
+          "id": "stop",
+          "target": "Rd1",
+          "alternative": "cxd5 exd5 Nxd5 Nxd5 Qxd5 Qxd5",
+          "title": "Věž stranou",
+          "prompt": "Na d5 vidíš pěšce. Který plán udrží materiál i po všech zobrazených dobráních?",
+          "tip": "Zkus si odmyslet obě dámy. Co pak míří na d5?",
+          "explain": "Věž na a1 se nepočítá. Přesuň ji za dámu. Můžeš také začít výměnou pěšců a po dobrání z e6 přestat.",
+          "contrast": "Po výměně pěšců je bilance nula. Když ale bez věže v zádech vyměníš i jezdce a na d5 pošleš dámu, černá dáma ji vezme a už nemáš čím dobrat.",
+          "type": "choice",
+          "fen": "3q2k1/5ppp/4pn2/3p4/2P2N2/8/3Q1PPP/R5K1 w - - 0 1"
+        }
+      ]
+    },
+    {
+      "id": "pin",
+      "course": "decisions",
+      "kind": "steps",
+      "title": "Smí obránce táhnout?",
+      "summary": "Odliš skutečnou obranu od útoku nakresleného na desce.",
+      "intro": [
+        "Když by odchod figury vystavil vlastního krále šachu, nesmí tak táhnout. Pozor: po jediném kroku krále může vazba zmizet."
+      ],
+      "steps": [
+        {
+          "id": "pinned",
+          "target": "Nxe5",
+          "alternative": "Re1",
+          "title": "Král na e8",
+          "prompt": "Můžeš vzít e5 jezdcem bez ztráty figury, nebo ho raději podepřeš?",
+          "tip": "Sleduj diagonálu b5–c6–d7–e8.",
+          "explain": "Jezdec c6 vypadá jako obránce, ale nesmí odkrýt šach od střelce b5. Pěšce získáš.",
+          "contrast": "Dalšího útočníka nepotřebuješ. Černý dostane čas odejít králem z vazby.",
+          "type": "choice",
+          "fen": "4k3/5ppp/2n5/1B2p3/8/5N2/5PPP/5RK1 w - - 0 1"
+        },
+        {
+          "id": "free",
+          "target": "Re1",
+          "alternative": "Nxe5 Nxe5",
+          "title": "Král na f8",
+          "prompt": "Můžeš vzít e5 jezdcem bez ztráty figury, nebo ho raději podepřeš?",
+          "tip": "Sleduj diagonálu b5–c6–d7–e8.",
+          "explain": "Král už na diagonále není. Věž na e1 přidá skutečného útočníka na e5.",
+          "contrast": "Černý smí dobrat. Za pěšce bys dal jezdce. Po každé změně pozice znovu ověř vazbu.",
+          "type": "choice",
+          "fen": "5k2/5ppp/2n5/1B2p3/8/5N2/5PPP/5RK1 w - - 0 1"
+        }
+      ]
+    },
+    {
+      "id": "intermezzo",
+      "course": "decisions",
+      "kind": "steps",
+      "title": "Mezitah před dobráním",
+      "summary": "Než vezmeš věž, zkontroluj šachy. Jeden může vynutit tah navíc.",
+      "intro": [
+        "Mezitah vložíš před očekávané dobrání. Musíš ale ověřit, že soupeř opravdu nemůže zachránit napadenou figuru."
+      ],
+      "steps": [
+        {
+          "id": "check",
+          "target": "Qxd5+ Kh8 Qxa2",
+          "alternative": "Qxa2",
+          "title": "S šachem",
+          "prompt": "Černá věž právě vzala tvou věž na a2. Dá se před dobráním bezpečně sebrat i pěšec?",
+          "tip": "Po braní na d5 se podívej na diagonálu až ke g8.",
+          "explain": "Šach přinutí krále uhnout. Dáma z d5 pořád dosáhne na a2. Od začátku ukázky získáš šest bodů, po započtení právě ztracené věže jeden.",
+          "contrast": "Okamžité dobrání vrací věž, ale pěšec d5 zůstane. Před automatickou odpovědí si projdi šachy.",
+          "type": "choice",
+          "fen": "6k1/6pp/8/3p4/8/8/r2Q2PP/6K1 w - - 0 1"
+        },
+        {
+          "id": "escape",
+          "target": "Qxa2",
+          "alternative": "Qxd5 Ra1+",
+          "title": "Bez šachu",
+          "prompt": "Černá věž právě vzala tvou věž na a2. Dá se před dobráním bezpečně sebrat i pěšec?",
+          "tip": "Po braní na d5 se podívej na diagonálu až ke g8.",
+          "explain": "Na h8 je král mimo diagonálu. Vezmi věž, než dostane šanci utéct se šachem.",
+          "contrast": "Braní na d5 není šach. Věž uteče na a1 se šachem a pěšec ztracenou věž nenahradí.",
+          "type": "choice",
+          "fen": "7k/6pp/8/3p4/8/8/r2Q2PP/6K1 w - - 0 1"
+        }
+      ]
+    },
+    {
+      "id": "outpost",
+      "course": "decisions",
+      "kind": "steps",
+      "title": "Jezdec, nebo střelec?",
+      "summary": "Hledej bezpečné pole pro jezdce a dlouhou volnou diagonálu pro střelce.",
+      "intro": [
+        "Opěrný bod je místo kryté vlastním pěšcem, odkud jezdce nevyžene soupeřův pěšec. Pro střelce počítej volná pole, ne jen délku diagonály na prázdné desce."
+      ],
+      "steps": [
+        {
+          "id": "closed",
+          "target": "Nd5",
+          "alternative": "Bb2",
+          "title": "Pevné pole",
+          "prompt": "Koho zapojíš do hry, když chceš trvalý vliv ve středu?",
+          "tip": "Porovnej d5 s diagonálou b2–g7. Kde stojí černý pěšec e?",
+          "explain": "Pěšec e4 kryje d5. Soupeřův pěšec e5 nemůže couvnout na e6 a pěšec c chybí. Jezdec odtud napadá c7 i e7.",
+          "contrast": "Střelec z b2 naráží na e5, který drží pěšec d6. Dlouhá diagonála je zatím zavřená.",
+          "type": "choice",
+          "fen": "r5k1/5ppp/3p4/4p3/1N2P3/8/P4PPP/2B2RK1 w - - 0 1"
+        },
+        {
+          "id": "open",
+          "target": "Bb2",
+          "alternative": "Nd5 e6",
+          "title": "Otevřená diagonála",
+          "prompt": "Koho zapojíš do hry, když chceš trvalý vliv ve středu?",
+          "tip": "Porovnej d5 s diagonálou b2–g7. Kde stojí černý pěšec e?",
+          "explain": "Střelec z b2 vidí až na g7. Jezdec na d5 by naopak musel počítat s e6. Nejdřív zkontroluj, zda soupeř může opěrný bod zrušit.",
+          "contrast": "Krytí pěšcem e4 nestačí. Po e6 napadne levný pěšec dražšího jezdce a donutí tě řešit ústup nebo výměnu.",
+          "type": "choice",
+          "fen": "r5k1/4pppp/3p4/8/1N2P3/8/P4PPP/2B2RK1 w - - 0 1"
+        },
+        {
+          "id": "keep-knight",
+          "type": "choice",
+          "fen": "3b1rk1/1p1p1p1p/p1n5/1B2p1p1/3NP3/8/PPP2PPP/5RK1 w - - 0 1",
+          "title": "Výměna a opěrný bod",
+          "prompt": "Obě tvé lehké figury jsou napadené. Čím vezmeš jezdce c6, když chceš po dobrání obsadit pevné pole f5?",
+          "tip": "Prohlédni si pěšce e5, g5 a vlastní oporu na e4.",
+          "target": "Bxc6 dxc6 Nf5",
+          "alternative": "Nxc6 dxc6 Bc4",
+          "explain": "Střelce vyměníš za jezdce. Po ukázkovém dobrání z d7 ti zbyl jezdec pro f5. Pěšec e4 ho kryje a oba černí pěšci už prošli kolem. Zpátky na e6 ani g6 nemohou.",
+          "contrast": "Po výměně jezdců se střelec z c4 dívá na f7, kde ale stojí na stráži věž f8. Materiál je stejný, výhodu pole f5 však jezdcem nevyužiješ."
+        },
+        {
+          "id": "keep-bishop",
+          "type": "choice",
+          "fen": "3b1rk1/1p1p1ppp/p1n5/1B2p3/3NP3/8/PPP2PPP/5RK1 w - - 0 1",
+          "title": "Výměna a diagonála",
+          "prompt": "Pěšec g je na g7. Pokud se jezdec na f5 neudrží, nech si po výměně na c6 figuru pro tlak na f7.",
+          "tip": "Co může černý udělat po skoku na f5? Která figura vidí z c4 až na f7?",
+          "target": "Nxc6 dxc6 Bc4",
+          "alternative": "Bxc6 dxc6 Nf5 g6 Ne3",
+          "explain": "Vyměníš jezdce a uhneš střelcem na c4. Po volné diagonále přes d5 a e6 tlačíš na f7. Není to zisk pěšce: kryje ho věž. Před výměnou hledej práci pro figuru, která zůstane.",
+          "contrast": "Po stejném skoku na f5 tě teď může vyhnat g6. Jezdec má jiná pole, třeba e3, ale na f5 nemá trvalé zázemí."
+        }
+      ]
+    },
+    {
+      "id": "chain",
+      "course": "decisions",
+      "kind": "steps",
+      "title": "Postav pěšcový řetěz",
+      "summary": "Chraň základnu, ale nezavírej si vlastního střelce. Najdi okamžik pro průlom.",
+      "intro": [
+        "Řetěz tvoří pěšci, kteří se kryjí šikmo. Poslední vzadu je základna. Zjisti, po jaké barvě chodí oba střelci a kde může soupeř řetěz napadnout."
+      ],
+      "steps": [
+        {
+          "id": "light",
+          "target": "c3",
+          "alternative": "c4 dxc4 bxc4",
+          "title": "Střelec na g2",
+          "prompt": "Chceš zpevnit d4, pokud tím nezavřeš vlastního střelce. Jinak rozbij soupeřův střed.",
+          "tip": "Jakou barvu má c3? Kdo po ní chodí?",
+          "explain": "Tmavá pole c3, d4 a e5 tvoří řetěz. Základna se přesune z d4 na c3. Světlopolný střelec g2 má volnou cestu k d5 a černý střelec g7 naráží na e5.",
+          "contrast": "Po c4 může černý vzít a rozbít plánovaný řetěz. Průlom je jiný cíl než zpevnění základny.",
+          "type": "choice",
+          "fen": "6k1/5pbp/6p1/3pP3/3P4/1P4P1/2P2PBP/6K1 w - - 0 1"
+        },
+        {
+          "id": "dark",
+          "target": "c4 dxc4 bxc4",
+          "alternative": "c3",
+          "title": "Střelec na b2",
+          "prompt": "Chceš zpevnit d4, pokud tím nezavřeš vlastního střelce. Jinak rozbij soupeřův střed.",
+          "tip": "Jakou barvu má c3? Kdo po ní chodí?",
+          "explain": "Střelec b2 už d4 kryje přes c3. Průlom c4 odláká pěšce z d5, pokud černý vezme. Z b3 pak dobereš a máš pěšce vedle sebe.",
+          "contrast": "c3 sice kryje d4, ale postaví se přímo před tvého černopolného střelce b2. Stejná barva pěšců může překážet i tobě.",
+          "type": "choice",
+          "fen": "6k1/5pbp/6p1/3pP3/3P4/1P4P1/1BP2P1P/6K1 w - - 0 1"
+        }
+      ]
+    },
+    {
+      "id": "doubled",
+      "course": "decisions",
+      "kind": "steps",
+      "title": "Dvojpěšci v akci",
+      "summary": "Porovnej možnost rozdělit pěšce s časem na využití polootevřeného sloupce.",
+      "intro": [
+        "Dva pěšci za sebou se nekryjí, ale ovládají různá pole. Neopravuj je automaticky. Nejdřív hledej hrozby a cíle pro věž."
+      ],
+      "steps": [
+        {
+          "id": "threat",
+          "target": "cxd4",
+          "alternative": "Rb1 dxe3",
+          "title": "Útok na jezdce",
+          "prompt": "Na c2 a c3 máš dvojpěšce. Co uděláš pro bezpečí jezdce nebo pro aktivitu věže?",
+          "tip": "Kam může táhnout černý pěšec ze sloupce d?",
+          "explain": "Pěšec d4 napadal jezdce e3. Jediným braním zachráníš jezdce, získáš pěšce a rozdělíš dvojpěšce.",
+          "contrast": "Na b1 má věž cíl, jenže pěšec na b7 má menší cenu než jezdec. Přímá hrozba má přednost.",
+          "type": "choice",
+          "fen": "5rk1/1p3ppp/4p3/8/3p4/2P1N3/2P2PPP/R5K1 w - - 0 1"
+        },
+        {
+          "id": "file",
+          "target": "Rb1 d4 cxd4",
+          "alternative": "c4 d4",
+          "title": "Cíl na b7",
+          "prompt": "Na c2 a c3 máš dvojpěšce. Co uděláš pro bezpečí jezdce nebo pro aktivitu věže?",
+          "tip": "Kam může táhnout černý pěšec ze sloupce d?",
+          "explain": "Na d5 pěšec jezdce neohrožuje. Věž hned napadne b7. Kdyby černý posunul pěšce na d4, pěšec c3 ho sebere.",
+          "contrast": "Postup c4 napadne d5, ale vzdá se kontroly d4. Po d4 je napaden jezdec a pěšci jsou pořád na stejném sloupci.",
+          "type": "choice",
+          "fen": "5rk1/1p3ppp/4p3/3p4/8/2P1N3/2P2PPP/R5K1 w - - 0 1"
+        }
+      ]
+    },
+    {
+      "id": "mate-in-3",
+      "course": "mates",
+      "kind": "steps",
+      "title": "Mat třetím tahem",
+      "summary": "Zavři únikovou cestu, zahraj nejlepší obranu za soupeře a pak dej celý mat.",
+      "intro": [
+        "Začni od konce: věž na a8 dá mat králi na a7, protože ji kryje střelec g2 a pěšec b6 blokuje ústup. Vrať se o tah zpátky a najdi, jak tam krále dostat."
+      ],
+      "steps": [
+        {
+          "id": "net",
+          "target": "Ra8#",
+          "alternative": "Rf7 Qxf7",
+          "title": "Síť",
+          "prompt": "Podívej se po diagonále od g2. Který šach zavře i pole a6?",
+          "tip": "Věž má přežít hned vedle krále.",
+          "explain": "Střelec hlídá a8 i b7. Věž bere králi sloupec a a osmou řadu. Na b6 stojí jeho vlastní pěšec.",
+          "contrast": "Na f7 může věž vzít dáma z a2. Král navíc stojí za pěšcem c7, takže to ani není šach.",
+          "type": "choice",
+          "fen": "5R2/k1p5/1p6/7p/p2r2pN/6P1/q5BP/7K w - - 0 1"
+        },
+        {
+          "id": "defence",
+          "target": "Rd8 Rxd8+ Ka7 Ra8#",
+          "alternative": "Ka7 Ra8#",
+          "title": "Obrana",
+          "prompt": "Hraješ černými po šachu věží. Která obrana oddálí mat nejdéle?",
+          "tip": "Můžeš také postavit něco mezi krále a věž.",
+          "explain": "Představení věže vynutí jedno braní navíc. Po něm zbývá jen ústup na a7. Zkontroluj ústup, zakrytí i braní útočníka.",
+          "contrast": "Po přímém ústupu je to známá síť: věž hned matuje na a8. Neplánuj jen proti nejpohodlnější odpovědi.",
+          "type": "choice",
+          "fen": "1k3R2/2p5/1p6/7p/p2r2pN/6P1/q5BP/7K b - - 0 1"
+        },
+        {
+          "id": "full",
+          "type": "puzzles",
+          "themes": [
+            "mateIn3"
+          ],
+          "examples": [
+            "H3fx4"
+          ],
+          "count": 1,
+          "adaptive": false,
+          "title": "Celý mat",
+          "prompt": "Teď hraj za bílé od začátku. Počítej i s nejdelší obranou."
+        },
+        {
+          "id": "practice",
+          "type": "puzzles",
+          "themes": [
+            "mateIn3"
+          ],
+          "examples": [
+            "IVsYA",
+            "96pj0",
+            "BwJBU",
+            "1b586",
+            "5o8ST",
+            "6cF2A",
+            "1n0Ay",
+            "0L4Ea",
+            "14YMS",
+            "0iHG9",
+            "0Klzm",
+            "0cXSo",
+            "01pl8",
+            "03LXp",
+            "01tZ5",
+            "033rG",
+            "0WSc9",
+            "0Clgm",
+            "0HJVt",
+            "1fUHL",
+            "07JTo",
+            "01dKr",
+            "0fn0y",
+            "0z3lT",
+            "02GAF",
+            "2Cuum",
+            "0HrUP",
+            "04wbj",
+            "05RSR",
+            "0vzFG",
+            "1Azp2",
+            "0IQR4",
+            "5HlDn",
+            "25J7w"
+          ],
+          "count": 1,
+          "adaptive": true,
+          "title": "Samostatně",
+          "prompt": "Najdi nový mat třetím tahem. Než zahraješ šach, spočítej všechny odpovědi."
+        },
+        {
+          "id": "challenge",
+          "type": "puzzles",
+          "themes": [
+            "mateIn3"
+          ],
+          "examples": [
+            "IVsYA",
+            "96pj0",
+            "BwJBU",
+            "1b586",
+            "5o8ST",
+            "6cF2A",
+            "1n0Ay",
+            "0L4Ea",
+            "14YMS",
+            "0iHG9",
+            "0Klzm",
+            "0cXSo",
+            "01pl8",
+            "03LXp",
+            "01tZ5",
+            "033rG",
+            "0WSc9",
+            "0Clgm",
+            "0HJVt",
+            "1fUHL",
+            "07JTo",
+            "01dKr",
+            "0fn0y",
+            "0z3lT",
+            "02GAF",
+            "2Cuum",
+            "0HrUP",
+            "04wbj",
+            "05RSR",
+            "0vzFG",
+            "1Azp2",
+            "0IQR4",
+            "5HlDn",
+            "25J7w"
+          ],
+          "count": 1,
+          "adaptive": true,
+          "title": "Další výzva",
+          "prompt": "Ještě jeden mat. Po samostatném řešení hledáme těžší pozici, po chybě nebo nápovědě snazší."
+        }
       ]
     }
   ]

@@ -17,14 +17,15 @@ export const INITIAL_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq -
 
 export type LessonState = "new" | "started" | "complete";
 
-export function lessonState(lesson: Pick<LessonSummary, "done" | "total" | "complete">): LessonState {
+export function lessonState(lesson: Pick<LessonSummary, "done" | "total" | "complete" | "studied">): LessonState {
   if (lesson.complete) return "complete";
-  return lesson.done > 0 ? "started" : "new";
+  return lesson.done > 0 || lesson.studied ? "started" : "new";
 }
 
 /** Share of a lesson done, 0–1 (a complete lesson is always full). */
-export function lessonShare(lesson: Pick<LessonSummary, "done" | "total" | "complete">): number {
+export function lessonShare(lesson: Pick<LessonSummary, "done" | "total" | "complete" | "studied" | "mastered" | "decisions">): number {
   if (lesson.complete) return 1;
+  if (lesson.decisions) return ((lesson.studied ?? 0) + (lesson.mastered ?? 0)) / (2 * lesson.decisions);
   if (lesson.total <= 0) return 0;
   return Math.min(1, Math.max(0, lesson.done / lesson.total));
 }
@@ -32,7 +33,7 @@ export function lessonShare(lesson: Pick<LessonSummary, "done" | "total" | "comp
 /** The lesson to continue: the first one started but not finished, else the first not finished. */
 export function nextLesson(courses: LessonCourse[]): LessonSummary | null {
   const all = courses.flatMap((course) => course.lessons);
-  return all.find((l) => !l.complete && l.done > 0) ?? all.find((l) => !l.complete) ?? null;
+  return all.find((l) => lessonState(l) === "started") ?? all.find((l) => !l.complete) ?? null;
 }
 
 export function courseProgress(course: LessonCourse): { done: number; total: number } {
@@ -41,7 +42,7 @@ export function courseProgress(course: LessonCourse): { done: number; total: num
 
 /** Merge a fresh summary from a move result into the loaded lesson. */
 export function withSummary(detail: LessonDetail, summary: LessonSummary): LessonDetail {
-  return { ...detail, done: summary.done, total: summary.total, complete: summary.complete };
+  return { ...detail, ...summary };
 }
 
 export function withStep(detail: LessonDetail, step: LessonStep): LessonDetail {

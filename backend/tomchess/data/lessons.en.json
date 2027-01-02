@@ -6,11 +6,15 @@
     },
     "mates": {
       "title": "Mates and defence",
-      "summary": "Mate in one and in two, the weak squares f2 and f7, back-rank mate and the basic mates with a queen and a rook."
+      "summary": "Mate in one, two and three, the weak squares f2 and f7, back-rank mate and the basic mates with a queen and a rook."
     },
     "endgames": {
       "title": "Endgames",
       "summary": "Opposition, the pawn breakthrough and basic rook endgames. Every move you make is checked by the endgame tablebases."
+    },
+    "decisions": {
+      "title": "How to decide",
+      "summary": "Compare two similar positions. See how a single change can alter your plan."
     }
   },
   "lessons": {
@@ -31,13 +35,26 @@
             "Black defends the pawn on e5 by developing a knight.",
             "The bishop aims at f7 – Black's weakest square, defended only by the king.",
             "Black places the bishop as a mirror image and aims at your square f2.",
-            "You prepare d4: once you play it, you will have two pawns in the centre.",
-            "Black develops a knight and attacks the pawn on e4.",
-            "You solidly defend e4 and open the way for the bishop on c1.",
+            "The c3 pawn now supports d4. After d4 and an exchange, it can recapture into the centre. The cost: your b1 knight loses the c3 square.",
+            "The knight attacks e4. With a pawn on c3 you can’t defend e4 with the usual Nc3.",
+            "The d3 pawn guards e4 and frees the c1 bishop. An immediate d4 is a sharper option. Here you wait until after castling.",
             "Black defends e5 and frees the bishop on c8.",
             "Castling: your king is safe and the rook comes into play.",
-            "Black tucks the king away too."
-          ]
+            "Black takes the king out of the centre. If the e-file opens, a rook can come across."
+          ],
+          "chapters": [
+            "Develop the bishop towards the weak point next to the king.",
+            "Prepare d4, but secure e4 and your king first."
+          ],
+          "plans": {
+            "plan": {
+              "title": "When to open the centre",
+              "prompt": "How can you use the c3 pawn before Black breaks with d5?",
+              "tip": "After a trade, look for a pawn that can recapture towards the centre.",
+              "explain": "The rook on e1 backs e4. Recapturing from c3 puts your pawns side by side on d4 and e4, ready to hit the c6 knight with d5.",
+              "contrast": "h3 covers g4, but Black has time to hit e4. Check your opponent’s break before spending another move on preparation."
+            }
+          }
         },
         "two-knights": {
           "title": "Two Knights Defence",
@@ -51,8 +68,20 @@
             "You calmly defend e4. Leave the sharp attack Ng5 for later – healthy development is enough here.",
             "Black is getting ready to castle.",
             "Castling. After that you can continue with Re1, c3 and d4.",
-            "Black castles too."
-          ]
+            "Both kings are tucked away. Black can prepare d5 now, so keep an eye on e4."
+          ],
+          "chapters": [
+            "Meet the early attack on e4 while developing."
+          ],
+          "plans": {
+            "plan": {
+              "title": "Retreat with a plan",
+              "prompt": "You want to keep both bishops. How do you evade the a5 knight?",
+              "tip": "Check which two squares on this side the knight covers.",
+              "explain": "On b5 you may face c6. From a4 the bishop can later drop back to c2 to join a kingside attack.",
+              "contrast": "The knight reaches b3. You get a half-open a-file for the doubled pawns, but give up a bishop."
+            }
+          }
         },
         "philidor": {
           "title": "Philidor Defence",
@@ -60,13 +89,25 @@
             null,
             null,
             null,
-            "Philidor Defence: Black defends e5 with a pawn, but the bishop on f8 stays shut in.",
+            "The pawn defends e5 but takes d6 away from the f8 bishop. You have time to put another pawn in the centre.",
             "You strike in the centre at once, before Black has developed their pieces.",
-            "Black takes the pawn.",
+            "Black gives up e5. Once your knight recaptures and moves away, the d-file will lead to the pawn on d6.",
             "You recapture with the knight, which now stands nicely in the centre.",
             "Black develops a knight and attacks e4.",
             "You defend e4 and develop another piece. Next comes Bc4 or Be2 and castling."
-          ]
+          ],
+          "chapters": [
+            "Use Black’s lack of space to occupy d4."
+          ],
+          "plans": {
+            "plan": {
+              "title": "Connect the rooks",
+              "prompt": "How can you develop your last bishop and support the d4 knight?",
+              "tip": "Allow for an attack from a knight coming to c6.",
+              "explain": "From e3 the bishop can recapture on d4 instead of your queen. When the queen moves, your rooks will protect each other.",
+              "contrast": "a4 discourages b5, but the c6 knight now attacks d4 while your c1 bishop sits idle. Distinguish a flank plan from supporting the centre."
+            }
+          }
         },
         "petrov": {
           "title": "Petrov Defence",
@@ -75,12 +116,24 @@
             null,
             null,
             "Petrov Defence: instead of defending e5, Black attacks your pawn on e4.",
-            "You take the pawn on e5.",
-            "Black first drives the knight away. Taking at once with 3...Nxe4? would lose material after 4.Qe2.",
-            "The knight retreats to a good square.",
-            "Only now does Black win the pawn back.",
+            "Take the undefended e5 pawn. Expect the d-pawn to chase your knight, not a lasting material gain.",
+            "Black chases the knight before taking e4. After an immediate recapture Qe2 would exploit the king on e8.",
+            "Back on f3 the knight protects d4, where you want a pawn.",
+            "With your knight driven back, Black restores material equality. The knight on e4 now eyes f2.",
             "You take the centre and prepare Bd3 with quick development."
-          ]
+          ],
+          "chapters": [
+            "Take e5 and retreat from the pawn before occupying d4."
+          ],
+          "plans": {
+            "plan": {
+              "title": "Challenge an outpost",
+              "prompt": "The d5 pawn supports the e4 knight. How can you attack that support directly?",
+              "tip": "A pawn is cheaper than a piece. Which pawn can attack the base?",
+              "explain": "c4 makes Black consider an exchange on d5. After c6 the c3 knight adds to the pressure on d5.",
+              "contrast": "Attacking the knight directly allows a trade on c3. Your rook gains a half-open b-file but the c2 and c3 pawns are doubled."
+            }
+          }
         },
         "sicilian": {
           "title": "Sicilian Defence",
@@ -90,11 +143,23 @@
             "You develop your knight and prepare d4.",
             "Black guards the e5 square and frees the bishop on c8.",
             "You open the centre, where your development is quicker.",
-            "Black swaps the c-pawn for your d-pawn.",
+            "The c-pawn trades for the d-pawn. Black has the c-file towards c2, while your d-file leads to d6.",
             "You recapture with the knight, which controls the centre.",
-            "Black attacks e4.",
+            "The knight hits e4 before you can bring out a bishop. Combine defence with development.",
             "You defend e4 by developing a knight."
-          ]
+          ],
+          "chapters": [
+            "Trade your d-pawn for quick piece play in the centre."
+          ],
+          "plans": {
+            "plan": {
+              "title": "Where is the enemy rook heading?",
+              "prompt": "Black has the half-open c-file. How can you prepare pressure down your own d-file?",
+              "tip": "Find the enemy pawn with no friendly pawn in front of it.",
+              "explain": "The target is d6. The rook behind the queen can take over when she moves. Watch for the knight jumping to b4.",
+              "contrast": "a4 keeps b5 in check. It’s useful on the flank, but puts no extra pressure on d6."
+            }
+          }
         },
         "french": {
           "title": "French Defence",
@@ -102,25 +167,49 @@
             null,
             "French Defence: Black prepares d5.",
             "When Black leaves you the centre, take it with both pawns.",
-            "Black attacks the pawn on e4.",
+            "Black hits e4 and builds an e6–d5 chain. That leaves the c8 bishop less room.",
             "You defend e4 and develop a knight.",
             "Black attacks e4 again.",
             "You advance with tempo: the knight has to retreat and you gain space."
-          ]
+          ],
+          "chapters": [
+            "Gain space by advancing with an attack on the knight."
+          ],
+          "plans": {
+            "plan": {
+              "title": "Keep the chain intact",
+              "prompt": "How do you recapture on d4 while keeping the e3 bishop guarding d4 and f4?",
+              "tip": "Count the pieces aiming at d4 on both sides.",
+              "explain": "The e3 bishop guards your knight on d4. Bc5 adds another attacker. Also watch for a break with f6 against e5.",
+              "contrast": "If the bishop recaptures, Black can trade a knight for it. You still end up with a knight on d4 but the f4 pawn loses the support from e3."
+            }
+          }
         },
         "scandinavian": {
           "title": "Scandinavian Defence",
           "moves": [
             null,
             "Scandinavian Defence: Black attacks e4 straight away.",
-            "You take the pawn.",
+            "Trading makes Black choose between bringing the queen out early and leaving your pawn on d5.",
             "The black queen recaptures, but she has come out into the centre early.",
             "You develop your knight with tempo – it attacks the queen.",
             "The queen retreats to a square where you can't easily attack her.",
             "You take the centre and open the way for the bishop on c1.",
-            "Black develops a knight.",
+            "The knight controls d5 and makes it harder for your d4 pawn to advance.",
             "More development. Soon Bc4 or Bd2 and castling will follow."
-          ]
+          ],
+          "chapters": [
+            "Use the queen’s early sortie to develop both knights."
+          ],
+          "plans": {
+            "plan": {
+              "title": "Gain another tempo",
+              "prompt": "The a5 queen shares a diagonal with your king on e1. How can you step out and bring a rook to d1?",
+              "tip": "Check the king’s path on both sides.",
+              "explain": "Castling long puts your rook behind d4. With kings on opposite wings, watch for Black’s advancing queenside pawns.",
+              "contrast": "Castling short also gets your king out, but leaves the rook on f1. Consider the rook’s next job as well as king safety."
+            }
+          }
         },
         "caro-kann": {
           "title": "Caro-Kann Defence",
@@ -128,13 +217,25 @@
             null,
             "Caro-Kann: Black prepares d5 so they can recapture with the pawn on c6.",
             "You take the centre with both pawns.",
-            "Black attacks e4.",
+            "Black attacks e4 with a pawn that the c6 pawn could replace after a trade.",
             "You defend e4 with a knight.",
-            "Black swaps pawns in the centre.",
+            "Black gives up d5 and clears a diagonal for the c8 bishop, which will have a target on e4.",
             "You recapture; the knight stands in the centre.",
             "Black brings the bishop out and attacks the knight.",
             "The knight retreats with tempo – now it attacks the bishop itself."
-          ]
+          ],
+          "chapters": [
+            "Exchange pawns and gain time by attacking the bishop."
+          ],
+          "plans": {
+            "plan": {
+              "title": "Take the pressure off c2",
+              "prompt": "How do you offer a trade to the g6 bishop looking through e4 towards c2?",
+              "tip": "Find a square on its diagonal that your bishop can reach.",
+              "explain": "You recapture and develop your queen. The bishop is gone and your queen now looks at h7 from d3.",
+              "contrast": "h5 gains space, but from h7 the bishop still watches the same diagonal. Driving it back isn’t the same as exchanging it."
+            }
+          }
         }
       }
     },
@@ -155,13 +256,26 @@
             "You defend e5 by developing a knight.",
             "White aims the bishop at your weak square f7.",
             "You place your bishop actively against the f2 square.",
-            "White is preparing d4.",
-            "You develop your knight and attack e4.",
-            "White defends e4.",
+            "After d4 White can recapture from c3 and put two pawns side by side. But the b1 knight can’t use c3.",
+            "Attack e4 while the b1 knight can’t defend it from c3. White must weigh a quiet d3 against the sharper d4.",
+            "White secures e4 and delays d4. Use the time to secure your own centre.",
             "You solidly defend e5 and open the bishop on c8.",
-            "White castles.",
+            "White tucks the king away and can bring the rook to e1 to back e4.",
             "Castling – your king is safe too."
-          ]
+          ],
+          "chapters": [
+            "Develop the bishop towards the weak point next to the king.",
+            "Delay White’s d4 by hitting e4 and castle."
+          ],
+          "plans": {
+            "plan": {
+              "title": "Before d4 strikes",
+              "prompt": "Where can the c5 bishop avoid a future d4 and still look towards f2?",
+              "tip": "Look back along the same diagonal.",
+              "explain": "a6 made room for the bishop on a7. A later d4 closes the diagonal but won’t force a retreat.",
+              "contrast": "The rook supports e5, but after d4 you also need to deal with the attack on your bishop. Check every target of a pawn break."
+            }
+          }
         },
         "ruy-lopez": {
           "title": "Ruy Lopez (Spanish Game)",
@@ -171,12 +285,24 @@
             null,
             null,
             "Ruy Lopez: White attacks the knight that defends e5.",
-            "You ask the bishop what it wants to do.",
+            "Attack the bishop with a pawn and prepare b5 if it retreats to a4.",
             "The bishop retreats and keeps pressing on the knight.",
             "You develop your knight with an attack on e4.",
             "White castles and keeps the king safe.",
             "You get ready to castle."
-          ]
+          ],
+          "chapters": [
+            "Push the bishop back while keeping an eye on e5."
+          ],
+          "plans": {
+            "plan": {
+              "title": "Defending e5",
+              "prompt": "The rook backs e4. How do you prevent an exchange on c6 followed by a capture on e5?",
+              "tip": "Drive the attacker away from the knight guarding your pawn.",
+              "explain": "b5 forces the bishop onto a different diagonal. It points towards f7, so think about castling once e5 is secure.",
+              "contrast": "Castling permits removal of the defender and the capture of e5. Black can look for counterplay, but castling doesn’t directly protect the pawn."
+            }
+          }
         },
         "scotch": {
           "title": "Scotch Game",
@@ -186,12 +312,31 @@
             null,
             null,
             "Scotch Game: White opens the centre straight away.",
-            "You take the pawn.",
-            "White recaptures with the knight.",
+            "Trade off the pawn attacking e5 and clear the e-file for later counterplay.",
+            "From d4 the knight can exchange your c6 knight and change your pawn structure.",
             "You develop your knight and attack e4.",
-            "White swaps knights.",
-            "You capture towards the centre and open the b-file for yourself."
-          ]
+            "The exchange on c6 draws the b7 pawn off the b-file. Consider what you gain against b2.",
+            "You have doubled pawns on c6 and c7, but c6 controls d5. The b-file is half-open for a rook against b2. Watch out for e5 attacking the f6 knight."
+          ],
+          "chapters": [
+            "Open the game and check who controls d5 after the exchange."
+          ],
+          "plans": {
+            "plan": {
+              "title": "Split the doubled pawns",
+              "prompt": "You have doubled pawns on c6 and c7. What trade could split them?",
+              "tip": "The c6 pawn guards d5. Which enemy pawn could capture there?",
+              "explain": "If White takes, recapture from c6 on d5. The c7 and d5 pawns are no longer doubled. White can also keep the tension. The b-file is half-open: White still has a pawn on b2.",
+              "contrast": "The bishop eyes f2 but the doubled pawns remain. They have their uses: c6 guards d5, and the departure of the b7 pawn lets the rook come to b8."
+            },
+            "advance": {
+              "title": "What if White plays e5?",
+              "prompt": "Your f6 knight is attacked now. How do you attack the e5 pawn and pin it to the king?",
+              "tip": "Look down the e-file. Could the pawn move if it would expose its king?",
+              "explain": "On e7 the queen pins the pawn to the king. After Qe2 there is a queen behind the pawn instead. Move the knight to d5, protected by c6.",
+              "contrast": "Playing d5 automatically lets the pawn take your knight. After recapturing you have just a pawn for the piece. Deal with the threat first."
+            }
+          }
         },
         "early-queen": {
           "title": "Early queen attack",
@@ -204,7 +349,19 @@
             "You stop the threat and chase the queen away. Nf6?? would lose to Qxf7 mate.",
             "The queen goes back and aims at f7 again.",
             "You block the queen's path to f7 and develop a knight."
-          ]
+          ],
+          "chapters": [
+            "Stop mate on f7 as you develop the knight."
+          ],
+          "plans": {
+            "plan": {
+              "title": "End the attack",
+              "prompt": "Your king is safe. Which pawn frees the c8 bishop and supports e5?",
+              "tip": "Find two jobs for one move.",
+              "explain": "On d6 the pawn backs e5. The bishop has a route through d7 and may later attack the queen from g4.",
+              "contrast": "b6 frees b7 for the bishop, but your c6 knight blocks the long diagonal. It does nothing for e5."
+            }
+          }
         },
         "bishops-opening": {
           "title": "Bishop's Opening",
@@ -213,9 +370,21 @@
             null,
             "Bishop's Opening: White aims at f7 straight away.",
             "You attack e4, and the knight also guards the h7 and d5 squares.",
-            "White defends e4.",
-            "You place your bishop on an active diagonal."
-          ]
+            "White guards e4 and opens the path from c1 to g5 for the bishop.",
+            "The bishop on c5 targets f2 and frees f8 for castling."
+          ],
+          "chapters": [
+            "Counter pressure on f7 with pressure on e4."
+          ],
+          "plans": {
+            "plan": {
+              "title": "Challenge the bishop",
+              "prompt": "White may add Nd5 to the pin. Which move challenges the pinning bishop directly?",
+              "tip": "Which pawn can attack g5 with one step?",
+              "explain": "h6 asks the bishop a question. After Bh4 the pin remains, so still allow for Nd5.",
+              "contrast": "a6 takes b5 away from the knight, not d5. After Nd5 there’s another attacker on f6."
+            }
+          }
         },
         "vienna": {
           "title": "Vienna Game",
@@ -224,9 +393,21 @@
             null,
             "Vienna Game: White develops a knight and defends e4.",
             "You develop your knight and prepare d5.",
-            "White develops the second knight too.",
-            "Four Knights Game: both sides develop their knights to the best squares."
-          ]
+            "The f3 knight attacks e5 and covers d4.",
+            "You protect e5. Both knights are out, but watch for Bb5 trading off the defender."
+          ],
+          "chapters": [
+            "Develop both knights against White’s centre."
+          ],
+          "plans": {
+            "plan": {
+              "title": "Four knights in the mirror",
+              "prompt": "How can you reinforce e5 and clear your bishop’s path to g4?",
+              "tip": "Trace the diagonal from c8.",
+              "explain": "d6 protects e5 even after an exchange on c6 and clears d7. After Bg5 watch the pin on your f6 knight.",
+              "contrast": "Exchanging on c3 doubles White’s pawns but opens the b-file for a rook without reinforcing e5."
+            }
+          }
         },
         "center-game": {
           "title": "Centre Game",
@@ -234,12 +415,24 @@
             null,
             null,
             "White opens the centre straight away.",
-            "You take the pawn.",
+            "Trade off the attacked e5 pawn and tempt the white queen into the centre.",
             "The white queen recaptures, but in the centre she will be a target.",
             "You develop your knight with tempo – it attacks the queen.",
-            "The queen retreats.",
+            "From e3 the queen guards e4 but may later face a rook on the e-file.",
             "More development, with an attack on e4."
-          ]
+          ],
+          "chapters": [
+            "Develop with threats to the queen and e4."
+          ],
+          "plans": {
+            "plan": {
+              "title": "Rook against queen",
+              "prompt": "White castled on the other wing. How can you add pressure on e4 and line up a rook against the queen?",
+              "tip": "Your e-pawn is gone. Which rook can use that file?",
+              "explain": "Rook and knight both target e4. The pawn now sits between rook and queen, so it makes sense for the queen to leave e3.",
+              "contrast": "a6 covers b5 but gives White time to reinforce e4 with f3. Tempo matters with opposite-side castling."
+            }
+          }
         },
         "kings-gambit": {
           "title": "King's Gambit",
@@ -247,10 +440,22 @@
             null,
             null,
             "King's Gambit: White offers a pawn for a quick attack.",
-            "You take the pawn.",
+            "Accept the offer. White now has a half-open f-file, so watch f7.",
             "White develops a knight and stops the check Qh4+.",
             "A strike in the centre: you free your pieces and take over the initiative."
-          ]
+          ],
+          "chapters": [
+            "Hit back in the centre instead of clinging to the pawn."
+          ],
+          "plans": {
+            "plan": {
+              "title": "Develop the right bishop",
+              "prompt": "How do you develop a bishop and get closer to castling short?",
+              "tip": "Which piece stands between the king and rook?",
+              "explain": "From d6 the bishop guards f4 and has vacated f8. You can tuck the king away before another file opens.",
+              "contrast": "The pin on g4 is tempting, but that was the other bishop. The one on f8 still prevents short castling."
+            }
+          }
         }
       }
     },
@@ -275,7 +480,19 @@
             "You break the pin: the bishop steps between the knight and the queen.",
             "White opens the second bishop.",
             "Castling – your king is safe."
-          ]
+          ],
+          "chapters": [
+            "Hold d5 and break the pin before castling."
+          ],
+          "plans": {
+            "plan": {
+              "title": "Free the centre",
+              "prompt": "How do you challenge d4 before White finishes developing?",
+              "tip": "Look for a pawn that can advance two squares at once.",
+              "explain": "c5 hits d4. After the e6 pawn recaptures, the c8 bishop will have a diagonal once the d7 knight moves.",
+              "contrast": "c6 is sensible too: it supports d5. But White gets time to aim a bishop at h7."
+            }
+          }
         },
         "queens-gambit-nf3": {
           "title": "Queen's Gambit with Nf3",
@@ -284,11 +501,23 @@
             null,
             null,
             null,
-            "White develops a knight.",
+            "The f3 knight defends d4 instead of the immediate pressure on d5 that Nc3 would bring.",
             "You develop your knight too and defend d5.",
             "White adds more pressure on d5.",
             "You get ready to castle."
-          ]
+          ],
+          "chapters": [
+            "Keep the tension on d5 and prepare to castle."
+          ],
+          "plans": {
+            "plan": {
+              "title": "Time the capture",
+              "prompt": "How can you make the newly developed bishop move again to recover a pawn?",
+              "tip": "Which white pawn could you take to gain time?",
+              "explain": "After the bishop recaptures on c4 you have time for c5 against d4. The point is time for counterplay, not keeping the pawn.",
+              "contrast": "c6 reinforces d5, but the d3 bishop needn’t move. White has time to castle."
+            }
+          }
         },
         "london": {
           "title": "London System",
@@ -296,12 +525,24 @@
             null,
             null,
             "London System: White brings the bishop out before playing e3.",
-            "You develop your knight.",
+            "From f6 the knight backs d5 and makes e4 harder for White.",
             "White opens the second bishop.",
             "You solidly defend d5 and open the bishop on f8.",
-            "White develops a knight.",
+            "The knight guards d4 and could later jump to e5.",
             "You place your bishop against the bishop on f4 and offer a trade."
-          ]
+          ],
+          "chapters": [
+            "Offer to exchange the active bishop on f4."
+          ],
+          "plans": {
+            "plan": {
+              "title": "Attack the base",
+              "prompt": "Which break puts pressure on d4 before White supports it with c3?",
+              "tip": "The e3 pawn backs d4. Attack from the other side.",
+              "explain": "After c5 White has to reckon with a trade on d4. After c3 you can decide whether to keep the tension.",
+              "contrast": "b6 prepares Bb7 but your d5 pawn still blocks the long diagonal. It doesn’t attack d4 directly."
+            }
+          }
         },
         "knight-first": {
           "title": "1.d4 d5 2.Nf3",
@@ -309,10 +550,22 @@
             null,
             null,
             "White develops a knight and keeps options open.",
-            "You develop your knight.",
+            "Cover d5 without closing in your c8 bishop with e6 just yet.",
             "The Queen's Gambit, one move later.",
             "You solidly defend d5."
-          ]
+          ],
+          "chapters": [
+            "Recognise the Queen’s Gambit by the position, not the move order."
+          ],
+          "plans": {
+            "plan": {
+              "title": "Which recapture?",
+              "prompt": "Which recapture keeps a pawn in the centre and clears e6 for the c8 bishop?",
+              "tip": "Compare the pawn on e6 with the knight on f6.",
+              "explain": "The d5 pawn controls e4. One piece still blocks the c8 bishop’s path through e6: the d7 knight.",
+              "contrast": "Moving the knight to d5 clears the diagonal to e7. After the bishops trade, your own pawn still occupies e6."
+            }
+          }
         },
         "english": {
           "title": "English Opening",
@@ -320,21 +573,45 @@
             "English Opening: White fights for the centre from the side.",
             "You take the centre with the e-pawn.",
             "White guards the d5 square.",
-            "You develop your knight.",
+            "The knight eyes d5 and can recapture there after an exchange.",
             "White is preparing the bishop for g2.",
             "You free your centre; after the exchange on d5 you recapture with the knight."
-          ]
+          ],
+          "chapters": [
+            "Answer a flank attack by taking the centre."
+          ],
+          "plans": {
+            "plan": {
+              "title": "Prevent d5",
+              "prompt": "How can you stop the white pawn advancing with an attack on the c6 knight?",
+              "tip": "Which square does your e5 pawn attack?",
+              "explain": "After the exchanges White’s queen sits in the centre and the d-pawn can no longer chase your knight from c6. Each side gave up a pawn and knight.",
+              "contrast": "Castling secures the king but allows d5, attacking the c6 knight. Consider where it can go."
+            }
+          }
         },
         "reti": {
           "title": "Reti Opening",
           "moves": [
             "White develops a knight and waits to see what you do.",
-            "You take the centre.",
+            "Take the centre with a pawn that covers e4 and c4.",
             "White is preparing the bishop for g2.",
-            "You develop your knight.",
-            "The bishop on the long diagonal presses on the centre.",
+            "Defend d5 and cover e4. That makes it harder for White to build a two-pawn centre.",
+            "From g2 the bishop is blocked by its own knight on f3. Once the knight moves, the bishop will see d5.",
             "You solidly defend d5 and open the bishop on f8."
-          ]
+          ],
+          "chapters": [
+            "Secure d5 against pressure on the long diagonal."
+          ],
+          "plans": {
+            "plan": {
+              "title": "Support or challenge?",
+              "prompt": "Which pawn move adds direct pressure on d4 instead of more support for d5?",
+              "tip": "One square changes the c-pawn’s job.",
+              "explain": "On c5 the pawn attacks d4. Trading on d5 gives you space but another exchange could leave you with an isolated d-pawn.",
+              "contrast": "On c6 the pawn supports d5. It’s solid, but White can add another attacker from c3."
+            }
+          }
         }
       }
     },
@@ -542,6 +819,239 @@
           "prompt": "You are defending with Black. Hold the draw for eight moves.",
           "tip": "Keep your rook on the sixth rank. When the pawn advances to d6, drop your rook down and give checks from behind.",
           "explain": "The white king couldn't hide from the checks and the draw is certain."
+        }
+      }
+    },
+    "trade": {
+      "title": "Trade or wait?",
+      "summary": "Bishop for knight is three for three. What remains after the recapture?",
+      "intro": [
+        "Picture the position after the trade first. Which files open and which pawns become targets? Pick a move for the stated goal, not the only good move."
+      ],
+      "steps": {
+        "split": {
+          "title": "What stays behind?",
+          "prompt": "You want to damage the queenside pawns. Can trading the bishop do that?",
+          "tip": "Find every pawn that can recapture on c6.",
+          "explain": "The bishop and knight are gone and material is even. The c6 and c7 pawns can’t defend each other. In return Black can bring the rook to b8 against b2.",
+          "contrast": "Retreating keeps your bishop but lets the knight escape with the pawns still side by side. Judge a trade by the position after the recapture."
+        },
+        "intact": {
+          "title": "A different neighbour",
+          "prompt": "The c7 pawn is on d7 instead. Keep the bishop unless the trade creates doubled pawns.",
+          "tip": "Look at the c-file after either possible recapture.",
+          "explain": "From b3 you have a long diagonal towards f7. Black has pushed the b-pawn to chase the bishop.",
+          "contrast": "Only one pawn sits on the c-file after the recapture from d7. The same goes for b7. Same trade, different result."
+        }
+      }
+    },
+    "count": {
+      "title": "Who takes last?",
+      "summary": "Two against one may not be enough. Count the cost of each piece and decide when to stop.",
+      "intro": [
+        "Count a pawn as 1, a knight or bishop as 3, a rook as 5 and a queen as 9. Start at zero. Add what you take and subtract what they take. Points don’t measure king safety or activity."
+      ],
+      "steps": {
+        "pawn": {
+          "title": "Pawn defending",
+          "prompt": "Your f3 knight and c3 bishop both attack e5. Will the capture sequence leave you ahead?",
+          "tip": "Count to the last recapture. How much is the lone defender worth?",
+          "explain": "Keep the tension. The rook on e1 joins your two attackers. Having more attackers doesn’t oblige you to start a trade.",
+          "contrast": "You give up a knight for two pawns. The balance is +1, −2, −1. A central bishop alone doesn’t make up for the loss."
+        },
+        "knight": {
+          "title": "Knight defending",
+          "prompt": "Your f3 knight and c3 bishop both attack e5. Will the capture sequence leave you ahead?",
+          "tip": "Count to the last recapture. How much is the lone defender worth?",
+          "explain": "Pawn, then knight for knight: +1, −2, +1. Nobody can take the bishop on e5. Check that before the first capture.",
+          "contrast": "After Re1 and Re8 both rooks join in. You’re a point up after Bxe5. Black can stop there: trading a rook for your bishop would leave you three points up after your recapture. Taking straight away is the shorter route, not the only one."
+        }
+      }
+    },
+    "xray": {
+      "title": "Who joins in later?",
+      "summary": "Count seven captures on a single square and find when to stop.",
+      "intro": [
+        "Start with an inexpensive attacker. After each recapture scan the whole file again. One piece moving away may uncover another."
+      ],
+      "steps": {
+        "battery": {
+          "title": "Rook behind the queen",
+          "prompt": "There’s a pawn on d5. Which plan keeps your material safe through all the recaptures shown?",
+          "tip": "Imagine both queens gone. What still attacks d5?",
+          "explain": "Start with the pawn. When the queen leaves d2, the d1 rook joins in. If Black recaptures all the way, you end a pawn up. Black need not keep taking.",
+          "contrast": "Start with a knight and a pawn can take it. You’re two points down at that moment. Recount the defenders before continuing."
+        },
+        "stop": {
+          "title": "Rook off the file",
+          "prompt": "There’s a pawn on d5. Which plan keeps your material safe through all the recaptures shown?",
+          "tip": "Imagine both queens gone. What still attacks d5?",
+          "explain": "The a1 rook doesn’t count. Move it behind your queen. You could also trade pawns first and stop after the recapture from e6.",
+          "contrast": "The pawn exchange is even. But if you trade knights too and send your queen to d5 without a rook behind it, Black takes it and there’s no recapture."
+        }
+      }
+    },
+    "pin": {
+      "title": "Can the defender move?",
+      "summary": "Distinguish a real defence from a line on the board.",
+      "intro": [
+        "A piece can’t move if doing so exposes its king to check. One king move can lift that pin."
+      ],
+      "steps": {
+        "pinned": {
+          "title": "King on e8",
+          "prompt": "Can the knight take e5 safely, or should you back it up first?",
+          "tip": "Trace the b5–c6–d7–e8 diagonal.",
+          "explain": "The c6 knight looks like a defender but can’t expose its king to the b5 bishop. You win the pawn.",
+          "contrast": "You don’t need another attacker. Black gets time to step out of the pin."
+        },
+        "free": {
+          "title": "King on f8",
+          "prompt": "Can the knight take e5 safely, or should you back it up first?",
+          "tip": "Trace the b5–c6–d7–e8 diagonal.",
+          "explain": "The king has left the diagonal. A rook on e1 adds a real attacker to e5.",
+          "contrast": "Black can recapture. You’d trade a knight for a pawn. Check the pin again every time the position changes."
+        }
+      }
+    },
+    "intermezzo": {
+      "title": "An in-between move",
+      "summary": "Look for checks before taking a rook. One might buy an extra move.",
+      "intro": [
+        "An in-between move interrupts an expected recapture. Check that your opponent really can’t save the piece under attack."
+      ],
+      "steps": {
+        "check": {
+          "title": "With check",
+          "prompt": "Black’s rook just took your rook on a2. Can you safely pick up a pawn before recapturing?",
+          "tip": "After a capture on d5 trace the diagonal to g8.",
+          "explain": "Check forces the king to move. From d5 the queen still reaches a2. You gain six points from the diagram, one after accounting for the rook you just lost.",
+          "contrast": "Recapturing straight away gets the rook back but leaves the pawn on d5. Look for checks before replying automatically."
+        },
+        "escape": {
+          "title": "Without check",
+          "prompt": "Black’s rook just took your rook on a2. Can you safely pick up a pawn before recapturing?",
+          "tip": "After a capture on d5 trace the diagonal to g8.",
+          "explain": "On h8 the king is off the diagonal. Take the rook before it can escape with check.",
+          "contrast": "Taking on d5 isn’t check. The rook escapes to a1 with check. A pawn doesn’t compensate for your lost rook."
+        }
+      }
+    },
+    "outpost": {
+      "title": "Knight or bishop?",
+      "summary": "Look for a secure square for a knight and an open diagonal for a bishop.",
+      "intro": [
+        "An outpost is a square your pawn supports where enemy pawns can’t chase your knight away. For a bishop, count open squares, not the length of a diagonal on an empty board."
+      ],
+      "steps": {
+        "closed": {
+          "title": "A secure square",
+          "prompt": "Which piece can exert lasting influence in the centre?",
+          "tip": "Compare d5 with the b2–g7 diagonal. Where is Black’s e-pawn?",
+          "explain": "e4 protects d5. Black’s e5 pawn can’t go backwards to e6 and there’s no c-pawn. Your knight attacks both c7 and e7.",
+          "contrast": "From b2 the bishop runs into e5, defended by d6. The long diagonal is closed."
+        },
+        "open": {
+          "title": "An open diagonal",
+          "prompt": "Which piece can exert lasting influence in the centre?",
+          "tip": "Compare d5 with the b2–g7 diagonal. Where is Black’s e-pawn?",
+          "explain": "From b2 the bishop sees all the way to g7. A knight on d5 would have to reckon with e6. Check whether the opponent can undermine an outpost first.",
+          "contrast": "Support from e4 isn’t enough. After e6 a cheap pawn attacks your more valuable knight and you have to consider a retreat or trade."
+        },
+        "keep-knight": {
+          "title": "Trade for an outpost",
+          "prompt": "Both your minor pieces are attacked. Which one should take on c6 if you want to occupy a secure square on f5 after the recapture?",
+          "tip": "Look at the pawns on e5 and g5 and your own support from e4.",
+          "explain": "Trade your bishop for the knight. After the illustrated recapture from d7 you still have a knight to put on f5. Your e4 pawn guards it and both black pawns have gone past it. They can’t go back to e6 or g6.",
+          "contrast": "After the knights trade, the bishop on c4 eyes f7, guarded by the f8 rook. The material balance is unchanged but you no longer have a knight for f5."
+        },
+        "keep-bishop": {
+          "title": "Trade for a diagonal",
+          "prompt": "The g-pawn is on g7. If your knight can’t stay on f5, keep the piece that can pressure f7 after the exchange on c6.",
+          "tip": "How could Black respond to a jump to f5? Which piece can see all the way from c4 to f7?",
+          "explain": "Trade your knight and retreat the bishop to c4. The open diagonal through d5 and e6 puts pressure on f7. You don’t win the pawn: the rook guards it. Before trading, find a job for the piece you’ll keep.",
+          "contrast": "Now g6 can chase the knight after the very same jump to f5. The knight has other squares such as e3, but f5 is no lasting outpost."
+        }
+      }
+    },
+    "chain": {
+      "title": "Build a pawn chain",
+      "summary": "Protect the base without walling in your bishop. Look for a pawn break.",
+      "intro": [
+        "A chain is a diagonal line of pawns protecting one another. The pawn at the back is the base. Check both bishops’ square colours and where the opponent can attack the chain."
+      ],
+      "steps": {
+        "light": {
+          "title": "Bishop on g2",
+          "prompt": "Reinforce d4 if that won’t block your own bishop. Otherwise challenge Black’s centre.",
+          "tip": "What colour is c3? Which bishops travel on that colour?",
+          "explain": "The dark squares c3, d4 and e5 form a chain. Its base shifts from d4 to c3. The light-squared bishop on g2 has a path to d5 while Black’s g7 bishop runs into e5.",
+          "contrast": "After c4 Black can capture and break up the planned chain. A pawn break serves a different aim from reinforcing the base."
+        },
+        "dark": {
+          "title": "Bishop on b2",
+          "prompt": "Reinforce d4 if that won’t block your own bishop. Otherwise challenge Black’s centre.",
+          "tip": "What colour is c3? Which bishops travel on that colour?",
+          "explain": "The b2 bishop already guards d4 through c3. If Black takes on c4 the d5 pawn is drawn away. Recapture from b3 to put your pawns side by side.",
+          "contrast": "c3 does protect d4, but blocks your dark-squared bishop on b2. Pawns on the same colour can get in your way too."
+        }
+      }
+    },
+    "doubled": {
+      "title": "Doubled pawns at work",
+      "summary": "Compare splitting the pawns with using the half-open file while you can.",
+      "intro": [
+        "Two pawns on one file can’t defend each other, but they control different squares. Don’t repair them automatically. Look for threats and rook targets first."
+      ],
+      "steps": {
+        "threat": {
+          "title": "Knight under attack",
+          "prompt": "You have doubled pawns on c2 and c3. Which comes first: knight safety or rook activity?",
+          "tip": "What can Black’s d-pawn capture?",
+          "explain": "The d4 pawn was attacking your e3 knight. One capture saves the knight, wins a pawn and splits your doubled pawns.",
+          "contrast": "The rook has a target on b1, but the b7 pawn is worth less than your knight. Meet the direct threat first."
+        },
+        "file": {
+          "title": "A target on b7",
+          "prompt": "You have doubled pawns on c2 and c3. Which comes first: knight safety or rook activity?",
+          "tip": "What can Black’s d-pawn capture?",
+          "explain": "On d5 the pawn doesn’t threaten your knight. Your rook can attack b7 now. If Black pushes to d4 your c3 pawn can take it.",
+          "contrast": "c4 attacks d5 but gives up control of d4. After d4 your knight is under attack and the pawns are still doubled."
+        }
+      }
+    },
+    "mate-in-3": {
+      "title": "Mate in three",
+      "summary": "Seal an escape route, play the toughest defence and then deliver the full mate.",
+      "intro": [
+        "Work backwards: a rook on a8 mates the king on a7 because the g2 bishop protects it and the b6 pawn blocks an escape. Go back one move and find how to drive the king there."
+      ],
+      "steps": {
+        "net": {
+          "title": "The net",
+          "prompt": "Follow the diagonal from g2. Which check also shuts off a6?",
+          "tip": "The rook needs protection right next to the king.",
+          "explain": "The bishop covers a8 and b7. The rook cuts off the a-file and the eighth rank. Black’s own pawn occupies b6.",
+          "contrast": "The queen on a2 can take a rook on f7. The c7 pawn shields the king, so it isn’t even check."
+        },
+        "defence": {
+          "title": "Defence",
+          "prompt": "Play Black after a rook check. Which defence delays mate the longest?",
+          "tip": "You can also put a piece between the king and rook.",
+          "explain": "Blocking with the rook forces an extra capture. Only then must the king go to a7. Always check escapes, blocks and captures of the attacker.",
+          "contrast": "An immediate retreat leads straight into the net: the rook mates on a8. Don’t count only on the most convenient reply."
+        },
+        "full": {
+          "title": "Full mate",
+          "prompt": "Now play White from the start. Allow for the longest defence."
+        },
+        "practice": {
+          "title": "On your own",
+          "prompt": "Find a fresh mate in three. Count all the replies before you give check."
+        },
+        "challenge": {
+          "title": "Next challenge",
+          "prompt": "One more mate. We aim higher after an unaided solution and lower after a miss or hint."
         }
       }
     }

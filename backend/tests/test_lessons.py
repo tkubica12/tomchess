@@ -7,6 +7,7 @@ import chess
 import httpx
 import pytest
 
+from tomchess.analysis import mates
 from tomchess.engines.core import EngineManager, FakeEngines
 from tomchess.lessons import runs
 from tomchess.lessons.catalog import STEP_TEXT, Lesson, build, catalog
@@ -32,11 +33,15 @@ def fake_engines():
 
 def test_catalog_content_is_complete_and_playable():
     c = catalog()
-    assert {x["id"] for x in c.courses} == {"openings", "mates", "endgames"}
+    assert {x["id"] for x in c.courses} == {"openings", "mates", "endgames", "decisions"}
     for lesson in c.lessons.values():
         assert lesson.title and lesson.summary and lesson.intro
         if lesson.kind == "repertoire":
             for line in lesson.lines:
+                assert line.plans and line.chapters and line.chapters[0]["start"] == 0
+                assert [i for ch in line.chapters for i in range(ch["start"], ch["end"])] == list(range(len(line.decisions)))
+                assert all(0 < ch["end"] - ch["start"] <= 5 for ch in line.chapters)
+                assert line.decisions[:-len(line.plans)] == [n for n in line.nodes if lesson.nodes[n].mover == lesson.side]
                 assert lesson.nodes[line.nodes[-1]].opening, (lesson.id, line.id)
                 board = chess.Board()
                 for node_id in line.nodes:
@@ -65,6 +70,12 @@ def test_english_catalog_teaches_the_same_chess_in_english():
         other = english.lessons[lesson_id]
         assert (other.kind, other.side, other.total) == (lesson.kind, lesson.side, lesson.total)
         assert [(n.uci, n.fen) for n in other.nodes.values()] == [(n.uci, n.fen) for n in lesson.nodes.values()]
+        for line, en in zip(lesson.lines, other.lines, strict=True):
+            assert en.decisions == line.decisions
+            for plan, translated in zip(line.plans, en.plans, strict=True):
+                assert {k: v for k, v in plan.items() if k not in STEP_TEXT} == \
+                    {k: v for k, v in translated.items() if k not in STEP_TEXT}
+                assert all(not czech_only.search(translated[k]) for k in STEP_TEXT)
         assert [{k: v for k, v in s.items() if k not in STEP_TEXT} for s in other.steps] == \
             [{k: v for k, v in s.items() if k not in STEP_TEXT} for s in lesson.steps]
         texts = [other.title, other.summary, *other.intro, *(n.purpose for n in other.nodes.values()),
@@ -261,7 +272,7 @@ def test_lessons_need_login(harness):
 
 def test_overview_and_detail_hide_explanations_until_done(player):
     overview = player.client.get("/api/lessons").json()
-    assert [c["id"] for c in overview["courses"]] == ["openings", "mates", "endgames"]
+    assert [c["id"] for c in overview["courses"]] == ["openings", "mates", "endgames", "decisions"]
     rep = next(ls for ls in overview["courses"][0]["lessons"] if ls["id"] == "rep-white-e4")
     assert rep == {**rep, "kind": "repertoire", "side": "white", "total": 8, "done": 0, "complete": False}
     detail = player.client.get("/api/lessons/back-rank").json()
@@ -380,6 +391,125 @@ def test_repertoire_practice_counts_only_clean_lines_and_masters_the_opening(pla
     assert gains[-1]["amount"] == 30 and set(gains[-1]["badges"]) == {"first_lesson", "opening_mastered"}
     clean = {ln["id"]: ln["clean"] for ln in player.client.get("/api/lessons/rep-black-d4").json()["repertoire"]["lines"]}
     assert set(clean.values()) == {1}
+    # Upgrade: old clean lines survive, without pretending their new plans have already been studied.
+    detail = player.client.get("/api/lessons/rep-black-d4").json()
+    assert detail["complete"] and detail["mastered"] < detail["decisions"]
+    xp = player.client.get("/api/progress").json()["xp"]
+    for line in catalog().get("rep-black-d4").lines:
+        result = player.post("/api/lessons/rep-black-d4/chapter", {
+            "line": line.id, "index": len(line.decisions) - 1, "action": "move", "mode": "practice",
+            "uci": line.plans[0]["target"][0]["uci"]}).json()
+        assert result["xp"] is None and result["lesson"]["complete"]
+    assert result["lesson"]["mastered"] == result["lesson"]["decisions"]
+    assert player.client.get("/api/progress").json()["xp"] == xp
+
+
+def test_chapter_resume_hint_repair_and_unaided_credit(player):
+    path = "/api/lessons/rep-white-e4"
+    lesson = catalog().get("rep-white-e4")
+    line = lesson.line("italian")
+
+    def play(i, uci=None, mode="practice", action="move"):
+        return player.post(path + "/chapter", {"action": action, "index": i, "line": line.id,
+                                               "mode": mode, "uci": uci}).json()
+
+    learn = play(0, "e2e4", mode="learn")
+    assert learn["lesson"]["studied"] == 1 and not learn["lesson"]["mastered"] and not learn["xp"]
+    assert play(0, "e2e4")["lesson"]["mastered"] == 1
+    wrong = play(1, "d2d4")
+    assert not wrong["accepted"] and wrong["lesson"]["mastered"] == 1
+    player.clock.advance(4 * 86400_000)
+    rep = player.client.get(path).json()["repertoire"]
+    assert rep["resume"] == {"line": "italian", "mode": "practice", "index": 1, "answered": False}
+    assert rep["aided"] == [line.decisions[1]]
+    for _ in range(2):
+        fixed = play(1, "g1f3")
+        assert fixed["lesson"]["studied"] == 2 and fixed["lesson"]["mastered"] == 1
+    play(2, action="hint")
+    assert play(2, "f1c4")["lesson"]["mastered"] == 1
+    assert play(1, "g1f3")["lesson"]["mastered"] == 2
+    assert play(2, "f1c4")["lesson"]["mastered"] == 3
+    for i in range(3, 6):
+        assert play(i, lesson.nodes[line.decisions[i]].uci)["lesson"]["done"] == 0
+    assert play(6, line.plans[0]["target"][0]["uci"])["lesson"]["done"] == 1
+    assert player.client.get(path).json()["repertoire"]["resume"]["answered"]
+
+
+def test_import_running_old_practice_and_preserve_hint(player):
+    path = "/api/lessons/rep-black-e4"
+    run = player.post(path + "/practice").json()
+    item = catalog().get("rep-black-e4")
+    line = item.line(run["lineId"])
+    player.post(f"/api/lesson-runs/{run['id']}/move", {"ply": 1, "uci": item.nodes[line.decisions[0]].uci})
+    player.post(f"/api/lesson-runs/{run['id']}/hint")
+    body = {"legacy": run["id"], "action": "open", "mode": "practice", "line": line.id, "index": 1}
+    result = player.post(path + "/chapter", body).json()
+    assert result["progress"]["seen"] == line.decisions[:1] and not result["progress"]["known"]
+    assert result["progress"]["aided"] == line.decisions[1:2]
+    assert player.post(path + "/chapter", {**body, "index": 0}).status_code == 409
+
+
+def test_comparison_records_only_the_requested_goal_and_shows_material(player):
+    for step, expected, accepted in [("pawn", [1, -2, -1], False), ("knight", [1, -2, 1], True)]:
+        path = f"/api/lessons/count/steps/{step}/choose"
+        result = player.post(path, {"uci": "f3e5"}).json()
+        assert result["accepted"] is accepted and result["step"]["done"] is accepted
+        assert [m["balance"] for m in result["target" if accepted else "alternative"]] == expected
+        assert result["explain"] and result["contrast"]
+        assert player.post(path, {"uci": "f3e5"}).json()["xp"] is None
+    series = catalog().get("xray").steps[0]["target"]
+    assert [m["balance"] for m in series] == [1, 0, 1, -2, 1, -8, 1]
+    assert [m["balance"] for m in result["alternative"]] == [0, 0, 1, -2, 1, -2, 3]
+
+
+def test_outpost_trades_keep_different_pieces_and_only_one_knight_can_be_chased():
+    lesson = catalog().get("outpost")
+    for step_id, kept in [("keep-knight", chess.KNIGHT), ("keep-bishop", chess.BISHOP)]:
+        step = lesson.step(step_id)
+        for path in ("target", "alternative"):
+            board = chess.Board(step["fen"])
+            for m in step[path][:3]:
+                board.push_uci(m["uci"])
+            if path == "target":
+                assert board.pieces(kept, chess.WHITE) and step[path][-1]["balance"] == 0
+            if board.piece_at(chess.F5) == chess.Piece(chess.KNIGHT, chess.WHITE):
+                assert (chess.Move.from_uci("g7g6") in board.legal_moves) == (step_id == "keep-bishop")
+
+
+def test_mate_in_three_proves_all_defences_and_teaches_longest_reply():
+    lesson = catalog().get("mate-in-3")
+    defence = lesson.step("defence")
+    board = chess.Board(defence["fen"])
+    assert {m.uci() for m in board.legal_moves} == {defence[k][0]["uci"] for k in ("target", "alternative")}
+    for branch, length in [("target", 2), ("alternative", 1)]:
+        after = board.copy()
+        after.push_uci(defence[branch][0]["uci"])
+        assert len(mates.mate_in(after, 2)) == length * 2 - 1
+    for pid in {p for s in lesson.steps for p in s.get("examples", [])}:
+        p = BANK.get(pid)
+        assert "mateIn3" in p.themes and p.plies == 3
+        b = chess.Board(p.fen)
+        b.push_uci(p.moves[0])
+        for i in (1, 3, 5):
+            b.push_uci(p.moves[i])
+            assert mates.mated_within(b, (5 - i) // 2, list(p.moves[i + 1:])), pid
+            if i < 5:
+                b.push_uci(p.moves[i + 1])
+        assert b.is_checkmate()
+
+
+@pytest.mark.parametrize("helped", [False, True])
+def test_mate_in_three_follows_performance(player, helped):
+    path = "/api/lessons/mate-in-3/steps/"
+    assert player.client.get(path + "full/puzzle").json()["puzzle"]["id"] == "H3fx4"
+    p = BANK.get(player.client.get(path + "practice/puzzle").json()["puzzle"]["id"])
+    if helped:
+        assert player.post(f"/api/puzzles/{p.id}/hint", {"mode": "lesson", "level": 1, "moves": []}).status_code == 200
+    for i in (1, 3, 5):
+        result = player.post(path + f"practice/puzzles/{p.id}/move", {"moves": list(p.moves[1:i]), "uci": p.moves[i]}).json()
+    assert result["outcome"]["lesson"]["stepDone"]
+    next_puzzle = BANK.get(player.client.get(path + "challenge/puzzle").json()["puzzle"]["id"])
+    assert next_puzzle.rating < p.rating if helped else next_puzzle.rating > p.rating
 
 
 def test_lesson_puzzles_count_solved_puzzles_and_finish_the_lesson(player):

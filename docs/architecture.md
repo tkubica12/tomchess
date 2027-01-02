@@ -389,23 +389,29 @@ Odznaky: první rozbor, první úloha, první mat, 10 opravených karet, 50 úlo
 
 ### 4.8 Lekce (VYU-3, VYU-4, VYU-5)
 
-Katalog má tři kurzy: **Zahájení** (repertoár bílými 1.e4 s italskou hrou, černými 1…e5 proti 1.e4 a 1…d5 proti 1.d4, anglické a Rétiho hře), **Maty** (mat jedním a dvěma tahy, poslední řada, slabá pole f7 a f2, mat dámou a věží) a **Koncovky** (opozice, pěšcový průlom, Lucenova pozice, Philidorova obrana). Každý tah repertoáru nese účel, odbočky soupeře nesou názvy z chess-openings.
+Katalog má čtyři kurzy: **Zahájení**, **Jak se rozhodnout**, **Maty a obrana** a **Koncovky**. Výklad je autorský, shodné pozice v obou jazycích přehraje při načtení `python-chess`. Výuka nevyžaduje jazykový model.
 
 | Krok | Jak se hodnotí |
 |---|---|
 | Najdi tah (`find`) | Stockfish (hloubka 18, nejvýš 3 s, MultiPV 5, výsledek v paměti procesu) a stejné hodnocení jako „Procvičit tah“. Kroky s `mate` uznají jen mat. Vysvětlení se ukáže po odpovědi. |
 | Úlohy (`puzzles`) | Úlohy z databáze Lichess na témata kroku kolem ratingu hráče, se stejným ratingem a body jako běžné úlohy. Krok je hotový po stanoveném počtu vyřešených. |
 | Cíl (`goal`) | Partie proti tablebase: dát mat, proměnit pěšce nebo udržet remízu. Server po každém tahu ověří, že hráč neprohospodařil výsledek (výhru, resp. remízu); soupeř hraje nejlepší obranu, mezi remízovými tahy vybere Stockfish ten nejtěžší. Pokus ukončí jen přesný verdikt tablebase nebo fakt na šachovnici: mat, pat, mrtvá remíza, vyčerpaný limit tahů, útočník bez matového materiálu (remíza udržena), pěšec mimo dosah osamělého krále obránce (pravidlo čtverce) nebo nová dáma či věž, kterou osamělý král nevezme (obrana selhala). Odhad Stockfishe ani hranice z osmikamenových tabulek pokus neukončí, jen vedou obránce. Proměna i dokončená obrana se počítají jako úspěch jen s přesným verdiktem tablebase. Bez něj pokus skončí jako neověřený (`undecided`), bez splnění kroku a bez XP. Výsledek proměny jmenuje skutečnou figuru. Mat a proměna mají limit tahů, obrana počet tahů soupeře. Po obnovení stránky se otevře krok s rozehraným pokusem. |
-| Repertoár | „Projít“ ukáže každou linii s účelem tahů a panel Maia s odhadem nejčastějších lidských tahů (Maia-3, stupeň 800) a s tím, zda je repertoár pokrývá. „Procvičit“ (`practice`) vybere linii s nejmenším počtem čistých průchodů a soupeř v něm hraje tahy této linie, Maia netáhne. Tah mimo linii se nezapočítá, aplikace ukáže tah linie („V této linii hrajeme…“) a neoznačí ho za šachovou chybu. Rozehraná linie se po obnovení stránky vrátí do režimu Procvičit. |
+| Repertoár | Část má nejvýš pět rozhodnutí hráče. „Projít“ ukazuje účel tahů a odbočky včetně odhadu Maia. „Procvičit“ hraje stejnou větev. Jiný tah není nutně špatný. Po odchylce nebo nápovědě se opraví dané místo a samostatně se prokáže až při opakování. Každá linie vede k volbě plánu. |
+| Volba (`choice`) | Dva legální plány ze stejné pozice. Hodnotí se splnění popsaného cíle, ne nepatrný rozdíl ve skóre. Po volbě lze přehrát oba důsledky s materiální změnou od výchozí pozice z pohledu hráče. |
 
-Pokus o cíl nebo procvičení je `lessonrun:{id}` (TTL 2 dny). Tah `{uci, ply}` je idempotentní: stejný tah na stejném půltahu vrátí uloženou odpověď, jiný půltah `409 stale_run`, ukončený pokus `409 run_finished`. Nápověda ukáže nejlepší tah z tablebase, resp. očekávaný tah repertoáru, a zapíše se do pokusu. Dokončení kroku a lekce se zapisuje do `progress.lessons` idempotentně podle identifikátoru pokusu.
+Mat třetím tahem používá síť a obě obrany z úlohy H3fx4 (Lichess, CC0), pak celou úlohu a další ověřené příklady podle ratingu. U každého příkladu se v testech dokazují všechny obrany. Po samostatném vyřešení nové navazující úlohy se cíl zvýší o 140, po chybě či pomoci klesne o 100 (posun −300 až +400).
 
-Body: krok 5 XP (`lessonStep:{lekce}:{krok}`), lekce 20 XP a zvládnutý repertoár 30 XP (`lesson:{lekce}`, repertoár je zvládnutý po čistém průchodu všemi liniemi). Odznaky „první lekce“ a „zvládnuté zahájení“.
+`progress.lessons` trvale odděluje projité (`seen`) a samostatně zahrané (`known`) uzly, pomoc (`aided`) a místo návratu (`resume`: linie, rozhodnutí, režim, zda bylo zodpovězeno). Společné začátky se počítají jednou. Čisté linie ze starší verze zachovávají splnění a XP, nikoli domnělé absolvování nového plánu. Rozpracovaný starý pokus lze převzít, dokud existuje.
+
+Pokus o cíl nebo starší procvičení je `lessonrun:{id}` (TTL 2 dny). Tah `{uci, ply}` je idempotentní: stejný tah na stejném půltahu vrátí uloženou odpověď, jiný půltah `409 stale_run`, ukončený pokus `409 run_finished`. Nápověda ukáže nejlepší tah z tablebase, resp. očekávaný tah repertoáru, a zapíše se do pokusu. Dokončení kroku a lekce se zapisuje do `progress.lessons` idempotentně podle identifikátoru pokusu.
+
+Body: krok 5 XP (`lessonStep:{lekce}:{krok}`), lekce 20 XP a zvládnutý repertoár 30 XP (`lesson:{lekce}`, po samostatném zvládnutí všech linií). Odznaky „první lekce“ a „zvládnuté zahájení“.
 
 | Endpoint | Účel |
 |---|---|
 | `GET /api/lessons`, `GET /api/lessons/{id}` | Katalog s pokrokem a detail lekce (kroky, linie, strom repertoáru) |
 | `POST /api/lessons/{id}/steps/{step}/move` | Odpověď `{uci}` v kroku „najdi tah“ |
+| `POST /api/lessons/{id}/chapter`, `POST /api/lessons/{id}/steps/{step}/choose` | Postup vybranou větví a volba mezi dvěma plány |
 | `GET /api/lessons/{id}/steps/{step}/puzzle`, `POST /api/lessons/{id}/steps/{step}/puzzles/{pid}/move` | Další úloha kroku a tah `{moves, uci}` |
 | `POST /api/lessons/{id}/steps/{step}/run`, `POST /api/lessons/{id}/practice` | Nový pokus o cíl a nové procvičení repertoáru |
 | `GET /api/lesson-runs/{id}`, `POST /api/lesson-runs/{id}/move`, `POST /api/lesson-runs/{id}/hint` | Stav pokusu, tah `{uci, ply}` a nápověda |
